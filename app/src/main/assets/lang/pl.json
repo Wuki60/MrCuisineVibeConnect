@@ -1065,5 +1065,7 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Tego ekranu nie można otworzyć z Toque.",
   "Extinction totale": "Głęboki sen",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "W spoczynku uśpienie wyłącza też moduł sprzętowy i cały ekran. Dotknięcie ekranu lub pokrętła budzi wszystko; wcześniej nic nie może się uruchomić, nawet z telefonu.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Podstawa uśpiona: dotknij ekranu robota, aby ją obudzić"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Podstawa uśpiona: dotknij ekranu robota, aby ją obudzić",
+  "Émulation des programmes du Smart": "Emuluj programy Smart",
+  "Ajoute les programmes automatiques du Smart, adaptés aux paliers de température du Connect.": "Dodaje kompatybilne programy automatyczne Smart, dopasowane do poziomów temperatury Connect."
 }
