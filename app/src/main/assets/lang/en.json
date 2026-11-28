@@ -318,8 +318,6 @@
   "Mixer quand même": "Blend anyway",
   "Mode : %s": "Mode: %s",
   "Mode %s : le moteur du robot n'est pas piloté.": "%s mode: the robot's motor is not driven.",
-  "Mode clair": "Light mode",
-  "Mode sombre": "Dark mode",
   "Modifier l'ingrédient": "Edit ingredient",
   "Modifier la recette": "Edit recipe",
   "Moins de personnes": "Fewer people",
@@ -1065,5 +1063,13 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "This screen cannot be opened from Toque.",
   "Extinction totale": "Deep sleep",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "At rest, standby also turns off the motor base and the whole screen. A touch on the screen or the knob wakes everything; nothing can start before, not even from a phone.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it",
+  "Classique doux": "Soft Classic",
+  "Couleurs du thème": "Theme colours",
+  "Réinitialiser les couleurs": "Reset colours",
+  "Rétablit les couleurs du thème sans modifier la lumière de la molette.": "Restores the theme colours without changing the knob light.",
+  "Toque original": "Toque Original",
+  "Clair": "Light",
+  "Sombre uni": "Flat Dark",
+  "Noël": "Christmas"
 }

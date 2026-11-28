@@ -2,6 +2,7 @@ package app.toque
 
 import android.content.Context
 import android.content.SharedPreferences
+import app.toque.ui.ThemePalettes
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
@@ -109,10 +110,37 @@ class Prefs(context: Context) {
 
     // --- Réglages propres à l'interface (apply asynchrone) ---
 
-    /** Couleur d'accent de l'interface (une de Ui.ACCENTS, ou une couleur de la roue que Ui.accepts garde), 0 = celle d'origine. */
+    /** Couleur d'accent de l'interface (une de Ui.ACCENTS, ou une couleur de la roue que Ui.accepts garde), 0 = celle du thème. */
     var accentColor: Int by intPref("accentColor", 0)
-    /** Thème clair (fond clair) ; faux = bleu nuit d'origine. */
-    var lightTheme: Boolean by boolPref("lightTheme", false)
+    /** Stable identity, migrated once from the old Boolean without touching user overrides. */
+    val themeId: String
+        get() {
+            val stored = p.getString("themeId", null)
+            val resolved = ThemePalettes.resolve(stored ?: if (p.getBoolean("lightTheme", false)) "light" else "original")
+            if (stored != resolved.id) {
+                p.edit().putString("themeId", resolved.id).putBoolean("lightTheme", resolved.light).apply()
+            }
+            return resolved.id
+        }
+
+    /** Legacy phone/settings contract: an explicit Boolean selects its built-in palette, keeping the accent. */
+    var lightTheme: Boolean
+        get() = ThemePalettes.resolve(themeId).light
+        set(value) {
+            p.edit().putString("themeId", if (value) "light" else "original")
+                .putBoolean("lightTheme", value).apply()
+        }
+
+    /** Deliberate named selection resets screen accent only when the palette changes; ring choices survive. */
+    fun selectTheme(id: String) {
+        val theme = ThemePalettes.resolve(id)
+        if (themeId == theme.id) return
+        p.edit().putString("themeId", theme.id).putBoolean("lightTheme", theme.light)
+            .putInt("accentColor", 0).apply()
+    }
+
+    /** Zero means the selected theme's default accent, never a hardware/ring reset. */
+    fun resetThemeColours() { accentColor = 0 }
     /** Un téléphone appairé peut lancer une cuisson manuelle (Réglages › Compagnon). */
     var remoteStart: Boolean by boolPref("remoteStart", true)
     /** Recettes : tare automatique en arrivant sur une étape de pesée. */
@@ -162,7 +190,9 @@ class Prefs(context: Context) {
     /** Luminosité de l'anneau allumé : niveau 1 à 5 ; 0 tant que rien n'a été choisi (le blanc propre au robot). */
     var ringLevel: Int by intPref("ringLevel", 0)
     /** Couleur de l'anneau allumé quand le code couleur est coupé (clé de [RingLook.Tint]). */
-    var ringTint: String by stringPref("ringTint", RingLook.Tint.WHITE.key)
+    var ringTint: String
+        get() = p.getString("ringTint", null) ?: ThemePalettes.resolve(themeId).ringTint.key
+        set(v) { p.edit().putString("ringTint", v).apply() }
 
     /**
      * Luminosité de l'anneau pendant la veille : niveau 0 (éteint) à 5, ramené au niveau de l'anneau
@@ -178,7 +208,14 @@ class Prefs(context: Context) {
         set(v) { p.edit().putInt("ringStandbyLevel", v).apply() }
 
     /** Couleur de l'anneau pendant la veille quand le code couleur est coupé (clé de [RingLook.Tint]). */
-    var ringStandbyTint: String by stringPref("ringStandbyTint", RingLook.Tint.WHITE.key)
+    var ringStandbyTint: String
+        get() = p.getString("ringStandbyTint", null) ?: ThemePalettes.resolve(themeId).ringStandbyTint.key
+        set(v) { p.edit().putString("ringStandbyTint", v).apply() }
+
+    /** Opt back into theme tints, preserving brightness, status colours and saved custom mixes. */
+    fun resetRingThemeColours() {
+        p.edit().remove("ringTint").remove("ringStandbyTint").apply()
+    }
 
     /** Couleur personnalisée de l'anneau allumé : son mélange de rouge, de vert et de blanc ; null tant que rien n'est composé. */
     var ringCustom: Rgb?

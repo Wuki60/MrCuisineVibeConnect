@@ -627,10 +627,10 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
         s.machine?.let { m ->
             val ok = m.valid
             chips.addView(Ui.chip(c, m.summary, if (ok) Icon.Kind.POT else Icon.Kind.WARNING,
-                if (ok) Ui.ACCENT_INK else Ui.WARN, if (ok) Ui.ACCENT_DIM else 0x33FFC14D, 15f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+                if (ok) Ui.ACCENT_INK else Ui.WARN, if (ok) Ui.ACCENT_DIM else Ui.WARN_DIM, 15f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         }
         if (own != null && !own.trusted && s.machine != null) {
-            chips.addView(Ui.chip(c, tr("Du téléphone : à vérifier"), Icon.Kind.PHONE, Ui.WARN, 0x33FFC14D, 15f))
+            chips.addView(Ui.chip(c, tr("Du téléphone : à vérifier"), Icon.Kind.PHONE, Ui.WARN, Ui.WARN_DIM, 15f))
         } else if (own != null) {
             chips.addView(Ui.chip(c, if (s.machine == null) tr("Mon réglage : sans le robot") else tr("Mon réglage"), Icon.Kind.EDIT,
                 Ui.ACCENT_INK, Ui.SURFACE2, 15f))

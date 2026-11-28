@@ -322,8 +322,6 @@
   "Mixer quand même": "Triturar igualmente",
   "Mode : %s": "Modo: %s",
   "Mode %s : le moteur du robot n'est pas piloté.": "Modo %s: el motor del robot no se controla.",
-  "Mode clair": "Modo claro",
-  "Mode sombre": "Modo oscuro",
   "Modifier l'ingrédient": "Editar el ingrediente",
   "Modifier la recette": "Editar la receta",
   "Moins de personnes": "Menos personas",
@@ -1065,5 +1063,13 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Esta pantalla no se abre desde Toque.",
   "Extinction totale": "Apagado profundo",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "En reposo, el modo de espera también apaga la base del motor y toda la pantalla. Un toque en la pantalla o en el mando lo despierta todo; antes no puede arrancar nada, ni siquiera desde un teléfono.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base en reposo: toca la pantalla del robot para despertarla"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base en reposo: toca la pantalla del robot para despertarla",
+  "Classique doux": "Clásico suave",
+  "Couleurs du thème": "Colores del tema",
+  "Réinitialiser les couleurs": "Restablecer colores",
+  "Rétablit les couleurs du thème sans modifier la lumière de la molette.": "Restablece los colores del tema sin cambiar la luz del mando.",
+  "Toque original": "Toque original",
+  "Clair": "Claro",
+  "Sombre uni": "Oscuro plano",
+  "Noël": "Navidad"
 }

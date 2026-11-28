@@ -318,7 +318,7 @@ class MainActivity : Activity() {
     /** Applique la couleur d'accent choisie : comme pour la langue, l'interface est reconstruite. */
     fun applyAccent(color: Int) {
         prefs.accentColor = color
-        Ui.setAccent(color)
+        Ui.applyPreferences(prefs)
         reopenSettings = true
         recreate()
     }
@@ -326,8 +326,24 @@ class MainActivity : Activity() {
     /** Applique le thème clair ou sombre : l'interface est reconstruite, on revient aux réglages. */
     fun applyTheme(light: Boolean) {
         prefs.lightTheme = light
-        Ui.setTheme(light)
-        Ui.setAccent(prefs.accentColor)
+        Ui.applyPreferences(prefs)
+        reopenSettings = true
+        recreate()
+    }
+
+    /** Persist named selection before rebuilding and return to the current settings page. */
+    fun applyTheme(id: String) {
+        prefs.selectTheme(id)
+        Ui.applyPreferences(prefs)
+        reopenSettings = true
+        recreate()
+    }
+
+    /** Reset only screen colours; knob preferences remain owned by their own settings page. */
+    fun resetThemeColours() {
+        if (prefs.accentColor == 0) return
+        prefs.resetThemeColours()
+        Ui.applyPreferences(prefs)
         reopenSettings = true
         recreate()
     }
@@ -348,8 +364,7 @@ class MainActivity : Activity() {
                 tr("Le robot n'est pas sur son écran d'accueil : revenez-y sur le robot, puis réessayez"))
         if (light != null) prefs.lightTheme = light
         if (accent != null) prefs.accentColor = accent
-        Ui.setTheme(prefs.lightTheme)
-        Ui.setAccent(if (prefs.accentColor != 0) prefs.accentColor else Ui.ACCENTS[0])
+        Ui.applyPreferences(prefs)
         // Pas de reopenSettings : l'accueil reste l'écran du robot.
         recreate()
         return CommandResult.OK

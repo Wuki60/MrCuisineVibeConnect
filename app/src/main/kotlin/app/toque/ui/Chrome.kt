@@ -72,8 +72,8 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         repeatMode = ValueAnimator.REVERSE
         repeatCount = ValueAnimator.INFINITE
     }
-    private val lid = barChip(tr("Couvercle ouvert"), Icon.Kind.LID, Ui.WARN, 0x33FFC14D)
-    private val bowl = barChip(tr("Bol retiré"), Icon.Kind.POT, Ui.WARN, 0x33FFC14D)
+    private val lid = barChip(tr("Couvercle ouvert"), Icon.Kind.LID, Ui.WARN, Ui.WARN_DIM)
+    private val bowl = barChip(tr("Bol retiré"), Icon.Kind.POT, Ui.WARN, Ui.WARN_DIM)
     private val link = barChip("", Icon.Kind.LINK, Ui.TEXT2)
     /** La pastille de liaison n'a que son icône (vrai robot, base prête, aucune alerte). */
     private var linkQuiet = false
@@ -430,8 +430,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         jobRow.addView(okBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         addView(jobRow, Ui.flp(Ui.MATCH, Ui.WRAP))
         // Alerte : la même carte, en rouge sombre ; en rouge pâle sur le thème clair, où le texte est foncé.
-        faultRow.background = if (Ui.light) Ui.round(0xFFFDE7E7.toInt(), RADIUS, 0xFFEFAFAF.toInt(), 1f)
-            else Ui.round(0xFF3A1416.toInt(), RADIUS, 0xFF6B2529.toInt(), 1f)
+        faultRow.background = Ui.round(Ui.FAULT_BG, RADIUS, Ui.FAULT_BORDER, 1f)
         faultRow.setPadding(Ui.u(TEXT_INSET), Ui.u(INSET), Ui.u(INSET), Ui.u(INSET))
         faultRow.minimumHeight = Ui.u(BUTTON + 2 * INSET)
         faultRow.addView(Icon(a, Icon.Kind.WARNING, Ui.DANGER), LinearLayout.LayoutParams(Ui.u(34), Ui.u(34)).apply { rightMargin = Ui.u(14) })

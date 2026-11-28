@@ -866,6 +866,33 @@ once the interface is rebuilt. Journal: `appearance` « Apparence changée depui
 clair » (no alert). `504 timeout` / `no_answer` as for the other commands. A robot from before this route has no
 `can.setAppearance`: the phone offers nothing; an older phone ignores the flag.
 
+#### Named robot themes and older phones
+
+The robot's local theme IDs do not extend this route or change the wire protocol.
+Light and Soft Classic report `light`; Original, Flat Dark and Christmas report `dark`.
+`robot.accent` is the resolved screen accent, including a palette's default when
+no override is saved. `robot.anyAccent` retains its existing meaning.
+
+| Phone request | Robot behaviour |
+| --- | --- |
+| Echo the reported accent and mode | No rebuild, no appearance journal entry, named theme retained |
+| Change accent only, or change accent while echoing `dark` | Named dark theme retained; only the screen accent override changes |
+| Switch from dark to `light` | Select Light; preserve an explicit screen accent override |
+| Switch from light to `dark` | Select Original; preserve an explicit screen accent override |
+| Send a local ID such as `christmas` or `flat-dark` | `400 bad_request`; no part of the request is applied |
+| Request a change while the interface is busy | Existing `409 busy` rules apply; appearance remains unchanged |
+
+When no accent override exists, a mode transition uses the destination palette's
+default. An unchanged mode is filtered before application, even when an accent
+change accompanies it: `dark` echoed from Christmas does not select Original; `light` echoed from Soft
+Classic does not select Light.
+The same preference rules apply when no activity is open, and the refreshed state
+reports the applied appearance. Explicit ring settings are never rewritten by
+appearance requests; unset decorative tints follow the selected local palette.
+
+Named-theme selection remains on the robot. This compatibility review does not
+claim that an actual released phone APK has been exercised against a physical robot.
+
 ### POST /api/phones/me
 
 Gives this phone (the one whose token is sent, never another) a name on the robot, as the owner can

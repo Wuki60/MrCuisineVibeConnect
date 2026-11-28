@@ -123,7 +123,8 @@ class ManualScreen(
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(20) })
 
         val right = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        right.background = Ui.round(Ui.SURFACE, 26f)
+        right.background = if (Ui.theme.raisedControls) Ui.reliefSurface(26f) else Ui.round(Ui.SURFACE, 26f)
+        if (Ui.theme.raisedControls) right.elevation = Ui.uf(Ui.theme.cardElevation)
         right.setPadding(Ui.u(18), Ui.u(14), Ui.u(18), Ui.u(18))
         ring = TempRing(c)
         right.addView(ring, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))

@@ -253,10 +253,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
 
     private fun screenPage(p: LinearLayout) {
         group(p, tr("Apparence"))
-        val themes = listOf("dark" to tr("Mode sombre"), "light" to tr("Mode clair"))
-        p.addView(choice(tr("Thème"), dropdown(themes, if (a.prefs.lightTheme) "light" else "dark") { code ->
-            val light = code == "light"
-            if (light != a.prefs.lightTheme) a.applyTheme(light)
+        // Persist stable IDs; labels are resolved in the current interface language.
+        val themes = Ui.themes.map { it.id to it.displayName }
+        p.addView(choice(tr("Thème"), dropdown(themes, a.prefs.themeId) { id ->
+            a.applyTheme(id)
         }), Ui.lp(t = 8, b = 8))
         line(p)
         // Couleur d'accent : les dix d'origine sur une ligne ; toute autre couleur par la roue. Une couleur
@@ -272,6 +272,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val ten = Ui.horizontal(c)
         for (color in Ui.ACCENTS) ten.addView(swatch(color), LinearLayout.LayoutParams(Ui.u(52), Ui.u(52)).apply { rightMargin = Ui.u(12) })
         p.addView(ten, Ui.lp(t = 10, b = 10))
+        p.addView(Ui.button(c, tr("Réinitialiser les couleurs"), Ui.Style.SECONDARY, height = 52, textSize = 18f) {
+            a.resetThemeColours()
+        }, Ui.lp(t = 4))
+        p.addView(hint(tr("Rétablit les couleurs du thème sans modifier la lumière de la molette.")), Ui.lp(t = 4, b = 8))
         // L'image de l'anneau se prépare déjà (une fois par processus) : la roue s'ouvre complète.
         AccentWheel.Ring.get(Ui.u(AccentWheelScreen.RING)) {}
 
