@@ -67,6 +67,11 @@ data class Snapshot(
     val txFrames: Long = 0,
     val rxFrames: Long = 0,
     val invalidFrames: Long = 0,
+    /**
+     * Extinction totale : la base a coupé ses relais et ne répond peut-être plus, rien ne démarre tant que
+     * l'écran du robot ne l'a pas réveillée ([MachineController.setStandby]). Les mesures datent d'avant.
+     */
+    val standby: Boolean = false,
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
     val hasFault: Boolean get() = faultCode.isNotEmpty()
@@ -105,7 +110,7 @@ data class Snapshot(
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed, "jobFerment" to jobFerment,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
-        "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
+        "rxFrames" to rxFrames, "invalidFrames" to invalidFrames, "standby" to standby,
     )
 
     companion object {
@@ -134,6 +139,7 @@ data class Snapshot(
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),
+                standby = b("standby"),
             )
         }
     }

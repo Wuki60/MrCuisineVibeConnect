@@ -650,9 +650,14 @@ class ControllerTest {
         b.c.tick()
         assertEquals(LinkState.READY, b.c.snapshot().link)
         assertFalse(b.c.snapshot().hasFault)
+        // L'instantané le dit (le Compagnon le répète aux téléphones), et le garde d'un processus à l'autre.
+        val asleep = b.c.snapshot()
+        assertTrue(asleep.standby)
+        assertEquals(asleep, app.toque.core.machine.Snapshot.fromMap(asleep.toMap()))
         b.c.setStandby(false)
         val wakeFrame = b.c.tick()
         assertEquals(Operation.STOP.wire, wakeFrame[3].toInt() and 0xFF)
+        assertFalse(b.c.snapshot().standby)
     }
 
     @Test fun nothingStartsDuringStandbyAndWakingTwiceKeepsLinkLossDetection() {

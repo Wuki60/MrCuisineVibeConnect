@@ -650,7 +650,7 @@ class CompanionHub(
         a.jobSpeed == b.jobSpeed && a.jobTempLevel == b.jobTempLevel && a.jobReverse == b.jobReverse &&
         a.accessory == b.accessory && a.hotBlendConfirmed == b.hotBlendConfirmed && a.turboActive == b.turboActive &&
         a.motorOn == b.motorOn && a.heaterOn == b.heaterOn && a.hot == b.hot && a.waitingStop == b.waitingStop &&
-        a.hasSample == b.hasSample
+        a.hasSample == b.hasSample && a.standby == b.standby
 
     /** Température et poids inchangés depuis [a]. */
     private fun sameTelemetry(a: Snapshot?, b: Snapshot): Boolean = a != null &&
@@ -1017,14 +1017,17 @@ class CompanionHub(
 
     /**
      * Règle de lancement d'une cuisson manuelle depuis un téléphone (conditions 1 à 5 de
-     * docs/COMPANION.md §6) : interrupteur du robot, base prête, rien en cours, pas de recette
+     * docs/COMPANION.md §6) : interrupteur du robot, base prête et éveillée, rien en cours, pas de recette
      * ouverte, couvercle fermé et bol en place. Les réglages sont vérifiés à part ([prepareStartLocked]).
+     * Base en veille (extinction totale) : le refus du contrôleur, dit ici pour que le téléphone le sache
+     * avant d'avoir réglé sa cuisson.
      */
     private fun startLocked(): Permission {
         val s = snap ?: Snapshot()
         val st = if (s.jobActive) s.state else null
         return when {
             !remoteStart -> Permission.no("disabled", tr("Lancement depuis le téléphone coupé sur le robot"))
+            s.standby -> Permission.no("standby", tr("Base en veille : touchez l'écran du robot pour la réveiller"))
             s.link != LinkState.READY || !s.hasSample -> Permission.no("link", tr("Base moteur non prête"))
             s.hasFault -> Permission.no("fault", tr("Alerte en cours : voyez le robot"))
             (st != null && !ended(st)) || s.turboActive -> Permission.no("busy", tr("Un programme est déjà en cours sur le robot"))
@@ -1239,9 +1242,9 @@ class CompanionHub(
         SessionWire(c.recipeId, c.title, c.servings, c.steps.size, c.current, c.done.sorted(), c.running,
             c.waitingFor.key, startedAt, c.steps.mapIndexed { i, st -> Wires.step(i, st.step, st.weighedG, st.hotBlendOnRobot) })
 
-    /** `machine.weightValid` : une vraie pesée (base prête, balance normale, moteur et Turbo arrêtés). */
+    /** `machine.weightValid` : une vraie pesée (base prête et éveillée, balance normale, moteur et Turbo arrêtés). */
     private fun weightValid(s: Snapshot): Boolean = s.hasSample && s.link == LinkState.READY && s.scaleState == "normal" &&
-        !s.motorOn && !s.turboActive && RobotProfiles.active.capabilities.scale
+        !s.motorOn && !s.turboActive && !s.standby && RobotProfiles.active.capabilities.scale
 
     /** `machine.heating` : Toque fait chauffer la base (le programme en cours a une température). */
     private fun heating(s: Snapshot): Boolean = s.jobActive && s.state == JobState.RUNNING && s.jobTempC > 0 && !s.hasFault
@@ -1252,8 +1255,8 @@ class CompanionHub(
         return Permissions(no, no, no, no, no, no, no, no, no, no, no, no, no, Permission.YES, no)
     }
 
-    private fun tempKnown(s: Snapshot): Boolean =
-        RobotProfiles.active.capabilities.measuresTemperature || s.heaterOn || (s.jobActive && s.jobTempLevel > 0)
+    private fun tempKnown(s: Snapshot): Boolean = !s.standby &&
+        (RobotProfiles.active.capabilities.measuresTemperature || s.heaterOn || (s.jobActive && s.jobTempLevel > 0))
 
     /**
      * Consigne en °C de la cuisson : celle que la base renvoie quand elle n'est pas dans la table de
@@ -1275,7 +1278,7 @@ class CompanionHub(
         val wall = clock.wallMs()
         val machine = MachineWire(s.link.name, s.link.label, s.ready, s.faultCode, s.faultMessage, s.hasSample,
             s.actualTempC, s.targetTempC, s.hot, s.weightG, s.scaleStable, s.lidOpen, s.bowlDetected, s.bowlRemoved,
-            s.motorOn, s.heaterOn, s.turboActive, tempKnown(s), weightValid(s), heating(s))
+            s.motorOn, s.heaterOn, s.turboActive, tempKnown(s), weightValid(s), heating(s), s.standby)
         val job = if (!s.jobActive) null else {
             val pause = if (s.state != JobState.PAUSED) null else {
                 val autoAt = if (pauseSinceWall > 0) pauseSinceWall + pauseMaxMs else 0L

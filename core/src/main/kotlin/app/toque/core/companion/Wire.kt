@@ -248,12 +248,12 @@ data class MachineWire(
     val turbo: Boolean = false,
     /**
      * La base mesure la température en ce moment. Faux sur le Smart hors chauffe (sa base ne mesure
-     * qu'en chauffant) : [tempC] n'est alors pas une mesure, le téléphone ne l'affiche pas. Toujours vrai
-     * sur le Connect. À lire avec [hasSample]. Écrit seulement quand il est faux : absent = vrai.
+     * qu'en chauffant) et sur un Connect en extinction totale ([standby]) : [tempC] n'est alors pas une
+     * mesure, le téléphone ne l'affiche pas. À lire avec [hasSample]. Écrit seulement quand il est faux : absent = vrai.
      */
     val tempKnown: Boolean = true,
     /**
-     * [weightG] est une vraie pesée : base prête, balance en état normal, moteur et Turbo arrêtés (lame en
+     * [weightG] est une vraie pesée : base prête et éveillée, balance en état normal, moteur et Turbo arrêtés (lame en
      * marche, la base du Connect envoie 0). Écrit seulement quand il est faux : absent = vrai (ou robot plus ancien).
      */
     val weightValid: Boolean = true,
@@ -263,6 +263,12 @@ data class MachineWire(
      * (absent : robot plus ancien, se fier à [heaterOn]).
      */
     val heating: Boolean = false,
+    /**
+     * Extinction totale du Connect : la base dort, rien ne démarre tant que l'écran du robot n'a pas été
+     * touché ([Permissions.start] le dit aussi, code `standby`) ; [tempKnown] et [weightValid] sont alors
+     * faux. Écrit seulement quand il est vrai : absent = base éveillée, ou robot plus ancien, qui ne le dit pas.
+     */
+    val standby: Boolean = false,
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf<String, Any?>("link" to link, "linkLabel" to linkLabel, "ready" to ready,
         "faultCode" to faultCode, "faultMessage" to faultMessage, "hasSample" to hasSample, "tempC" to tempC,
@@ -272,6 +278,7 @@ data class MachineWire(
         if (!tempKnown) put("tempKnown", false)
         if (!weightValid) put("weightValid", false)
         put("heating", heating)
+        if (standby) put("standby", true)
     }
 
     companion object {
@@ -279,7 +286,7 @@ data class MachineWire(
             W.b(m, "ready"), W.s(m, "faultCode"), W.s(m, "faultMessage"), W.b(m, "hasSample"), W.i(m, "tempC"),
             W.i(m, "targetTempC"), W.b(m, "hot"), W.i(m, "weightG"), W.b(m, "scaleStable"), W.b(m, "lidOpen"),
             W.b(m, "bowlDetected"), W.b(m, "bowlRemoved"), W.b(m, "motorOn"), W.b(m, "heaterOn"), W.b(m, "turbo"),
-            m["tempKnown"] as? Boolean ?: true, m["weightValid"] as? Boolean ?: true, W.b(m, "heating"))
+            m["tempKnown"] as? Boolean ?: true, m["weightValid"] as? Boolean ?: true, W.b(m, "heating"), W.b(m, "standby"))
     }
 }
 

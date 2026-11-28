@@ -997,6 +997,7 @@ class MachineController(
             txFrames = txFrames,
             rxFrames = rxFrames,
             invalidFrames = parser.invalidFrames,
+            standby = standby,
         )
     }
 }

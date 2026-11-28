@@ -223,14 +223,20 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
 
     private fun state(r: HttpRequest, phone: Phone): HttpResponse {
         val since = r.query["since"]
+        var me = phone
         if (since != null) {
             val n = since.toLongOrNull() ?: return badParam("since")
             val wait = intParam(r, "wait", 20, 0, hub.limits.maxLongPollMs / 1000) ?: return badParam("wait")
             // quiet=1 : la télémesure seule (température, poids) ne répond pas (téléphone en arrière-plan).
             // replace=1 : cette attente remplace celle que le même téléphone a peut-être laissée en cours.
             hub.awaitChange(n, wait * 1000, r.query["quiet"] == "1", if (r.query["replace"] == "1") phone.id else null)
+            // Pendant l'attente, le robot a pu renommer ce téléphone, le mettre en lecture seule ou le retirer :
+            // la réponse le décrit tel qu'il est maintenant. Avec celui d'avant l'attente, elle porterait la
+            // nouvelle révision et l'ancien « me » et « can », et le téléphone ne les relirait pas avant la suivante.
+            me = hub.pairing.authenticate(bearer(r))
+                ?: return ApiError.response(401, "unauthorized", tr("Ce téléphone n'est pas appairé avec le robot"))
         }
-        return ok(hub.state(phone).toMap())
+        return ok(hub.state(me).toMap())
     }
 
     private fun journal(r: HttpRequest, phone: Phone): HttpResponse {
