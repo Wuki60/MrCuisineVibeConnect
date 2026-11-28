@@ -1065,5 +1065,8 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "This screen cannot be opened from Toque.",
   "Extinction totale": "Deep sleep",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "At rest, standby also turns off the motor base and the whole screen. A touch on the screen or the knob wakes everything; nothing can start before, not even from a phone.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it",
+  "Monter %s": "Move %s up",
+  "Descendre %s": "Move %s down",
+  "Ordre par défaut": "Default order"
 }

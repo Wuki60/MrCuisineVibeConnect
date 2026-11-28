@@ -121,6 +121,11 @@ class Prefs(context: Context) {
     var chainSteps: Boolean by boolPref("chainSteps", true)
     /** Programmes masqués de l'écran Programmes (noms de [app.toque.core.robot.Feature]), d'après #130. */
     var hiddenPrograms: Set<String> by stringSetPref("hiddenPrograms")
+
+    /** Ordre des programmes de l'écran Programmes (noms de `Feature`) ; vide = l'ordre d'origine. */
+    var programOrder: List<String>
+        get() = (p.getString("programOrder", "") ?: "").split(',').filter { it.isNotEmpty() }
+        set(v) { p.edit().putString("programOrder", v.joinToString(",")).save(false) }
     var sound: Boolean by boolPref("sound", true)
     /** Mise en veille de l'écran après ce nombre de minutes sans geste (0 : jamais). */
     var standbyMinutes: Int by intPref("standbyMinutes", 10)

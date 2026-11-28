@@ -22,6 +22,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.RootShell
 import app.toque.core.machine.Snapshot
+import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.time.ZoneLookup
 import app.toque.core.update.Release
@@ -131,6 +132,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         // ---- À droite, une page par famille dans une même carte : seule celle de la famille ouverte se voit.
         val box = Ui.vertical(c)
         box.setPadding(Ui.u(24), Ui.u(6), Ui.u(24), Ui.u(10))
+        box.clipToPadding = false
+        box.clipChildren = false
         for (f in families) {
             val page = Ui.vertical(c)
             pages += page
@@ -549,24 +552,88 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         bowl.addView(button, Ui.lp(Ui.WRAP, Ui.WRAP, l = 16))
         p.addView(bowl, Ui.lp(t = 2, b = 8))
 
-        // Programmes affichés (#130, partie « masquer ») : au moins un reste visible.
+        // Programmes affichés (#130) et leur ordre : au moins un reste visible, ▲ ▼ déplacent d'un cran.
         group(p, tr("Programmes"))
-        p.addView(hint(tr("Programmes affichés sur l'écran Programmes :")), Ui.lp(t = 4, b = 4))
-        val features = ProgramsScreen.features()
-        val switches = ArrayList<LinearLayout>()
-        for (f in features) {
-            switches += toggle(f.label, f.name !in a.prefs.hiddenPrograms) { on ->
-                val hidden = a.prefs.hiddenPrograms.toMutableSet()
-                if (on) hidden.remove(f.name) else hidden.add(f.name)
-                if (features.all { it.name in hidden }) {
-                    a.toast(tr("Gardez au moins un programme affiché"), Ui.WARN)
-                    // Remet l'interrupteur sur « affiché » (son clic le rallume et enregistre l'état d'avant).
-                    switches[features.indexOf(f)].let { row -> row.post { row.performClick() } }
-                } else {
-                    a.prefs.hiddenPrograms = hidden
+        // Le titre du groupe et, à sa droite, le bouton d'ordre d'origine (montré seulement si l'ordre a changé).
+        val title = p.getChildAt(p.childCount - 1)
+        p.removeView(title)
+        val list = Ui.vertical(c)
+        val reset = Ui.button(c, tr("Ordre par défaut"), Ui.Style.SECONDARY, height = 40, textSize = 16f) {
+            a.prefs.programOrder = emptyList()
+            renderPrograms(list, it, null)
+        }
+        // Titre et sous-titre à gauche, le bouton centré sur les deux.
+        val texts = Ui.vertical(c)
+        texts.addView(title, Ui.lp())
+        texts.addView(hint(tr("Programmes affichés sur l'écran Programmes :")), Ui.lp(t = 4))
+        val head = Ui.horizontal(c)
+        head.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        head.addView(reset, Ui.lp(Ui.WRAP, Ui.WRAP))
+        p.addView(head, Ui.lp(t = 14, b = 4))
+        // La liste déborde de la marge de la page (24 de chaque côté) pour que le clignotement aille de bord à bord.
+        p.clipChildren = false
+        list.clipChildren = false
+        p.addView(list, Ui.lp(l = -24, r = -24))
+        renderPrograms(list, reset, null)
+    }
+
+    /** Les lignes de la liste des programmes : ▲ ▼, le nom, l'interrupteur « affiché ». [moved] : la ligne à mettre en évidence. */
+    private fun renderPrograms(list: LinearLayout, reset: View, moved: Feature?) {
+        val features = ProgramsScreen.features(a.prefs.programOrder)
+        list.removeAllViews()
+        reset.visibility = if (features == ProgramsScreen.features()) View.GONE else View.VISIBLE
+        fun move(f: Feature, by: Int) {
+            val order = features.toMutableList()
+            val i = order.indexOf(f)
+            val j = i + by
+            if (j !in order.indices) return
+            order[i] = order[j]
+            order[j] = f
+            a.prefs.programOrder = order.map { it.name }
+            renderPrograms(list, reset, f)
+        }
+        for ((i, f) in features.withIndex()) {
+            val hidden = f.name in a.prefs.hiddenPrograms
+            // Zone tactile sur toute la hauteur de la ligne ; le rond (38) y est centré, à 8 des deux côtés.
+            fun arrow(symbol: String, up: Boolean, enabled: Boolean): View =
+                FrameLayout(c).apply {
+                    val disc = FrameLayout(c).apply {
+                        addView(Ui.text(c, symbol, 16f, Ui.TEXT), Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+                        background = Ui.pressable(Ui.round(Ui.SURFACE3, 19f), 19f)
+                        isDuplicateParentStateEnabled = true
+                    }
+                    addView(disc, Ui.flp(Ui.u(38), Ui.u(38), Gravity.CENTER))
+                    isClickable = true
+                    isFocusable = true
+                    contentDescription = if (up) tr("Monter %s", f.label) else tr("Descendre %s", f.label)
+                    setOnClickListener { move(f, if (up) -1 else 1) }
+                    Ui.setButtonEnabled(this, enabled)
                 }
+            val row = toggle(f.label, !hidden) { on ->
+                val set = a.prefs.hiddenPrograms.toMutableSet()
+                if (on) set.remove(f.name) else set.add(f.name)
+                if (features.all { it.name in set }) {
+                    a.toast(tr("Gardez au moins un programme affiché"), Ui.WARN)
+                    // Remet l'interrupteur sur « affiché » : rien n'a été enregistré.
+                } else {
+                    a.prefs.hiddenPrograms = set
+                }
+                renderPrograms(list, reset, null)
             }
-            p.addView(switches.last(), Ui.lp(t = 6))
+            row.setPadding(Ui.u(24), 0, Ui.u(24), 0)
+            row.getChildAt(0).alpha = if (hidden) 0.55f else 1f
+            // Nom, 32, ▲, 0, ▼, 24, interrupteur (zones tactiles : rond de 38 + 8 de chaque côté).
+            val zone = Ui.u(38 + 16)
+            row.addView(arrow("\u25B2", true, i > 0), 1, Ui.lp(zone, Ui.MATCH, l = 32))
+            row.addView(arrow("\u25BC", false, i < features.size - 1), 2, Ui.lp(zone, Ui.MATCH))
+            (row.getChildAt(3).layoutParams as LinearLayout.LayoutParams).leftMargin = Ui.u(24)
+            if (f == moved) {
+                // Un clignotement de la couleur de l'appli, très transparent.
+                row.background = ColorDrawable((Ui.ACCENT and 0xFFFFFF) or 0x33000000)
+                row.postDelayed({ row.background = null }, 300)
+                row.post { row.requestRectangleOnScreen(android.graphics.Rect(0, -Ui.u(8), row.width, row.height + Ui.u(8)), false) }
+            }
+            list.addView(row, Ui.lp(t = 6))
         }
     }
 
