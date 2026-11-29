@@ -1065,5 +1065,12 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "This screen cannot be opened from Toque.",
   "Extinction totale": "Deep sleep",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "At rest, standby also turns off the motor base and the whole screen. A touch on the screen or the knob wakes everything; nothing can start before, not even from a phone.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it",
+  "Pas de préchauffage en cours": "No preheat in progress",
+  "Le robot ne peut pas passer le préchauffage": "The robot cannot skip the preheat",
+  "Passer le préchauffage": "Skip preheat",
+  "Préchauffage · %s": "Preheating · %s",
+  "Préchauffage jusqu'à l'ébullition, puis %s de cuisson": "Preheating until boiling, then %s of cooking",
+  "Préchauffer avant la cuisson vapeur (jusqu'à l'ébullition, 10 min au plus)": "Preheat before steaming (until boiling, 10 min at most)",
+  "Comme l'appli d'origine, le temps de cuisson vapeur ne commence qu'une fois l'eau à ébullition : les durées des recettes sont écrites pour cela. Le préchauffage peut être passé pendant qu'il chauffe.": "As in the original app, the steaming time only starts once the water boils: recipe durations are written for that. The preheat can be skipped while it heats."
 }

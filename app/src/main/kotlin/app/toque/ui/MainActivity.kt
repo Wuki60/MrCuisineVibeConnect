@@ -33,6 +33,7 @@ import app.toque.core.machine.Accessory
 import app.toque.core.machine.EventType
 import app.toque.core.machine.Limits
 import app.toque.core.machine.JobSpec
+import app.toque.core.machine.Programs
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.PauseReason
 import app.toque.core.machine.SafetyPolicy
@@ -892,7 +893,9 @@ class MainActivity : Activity() {
      * Démarre un programme ; si le contenu est chaud, demande d'abord la confirmation
      * de mixage (comme l'appli d'origine, mais avant tout mouvement).
      */
-    fun startJob(spec: JobSpec, onHotConfirmed: () -> Unit = {}, onHotAsked: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
+    fun startJob(requested: JobSpec, onHotConfirmed: () -> Unit = {}, onHotAsked: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
+        // Vapeur (écran Programmes, étapes de recette) : préchauffage d'abord, si le réglage le demande.
+        val spec = if (prefs.steamPreheat) Programs.withSteamPreheat(requested) else requested
         machine.start(spec) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
                 onHotAsked()

@@ -144,6 +144,16 @@ interface CompanionHost {
     fun clear(): CommandResult =
         CommandResult.refuse("unsupported", tr("Le robot ne peut pas fermer le programme terminé"))
 
+    /** L'hôte sait passer le préchauffage de la vapeur ([skipPreheat]). Par défaut : non (hôte plus ancien). */
+    val skipsPreheat: Boolean get() = false
+
+    /**
+     * Sur le fil principal : MachineClient.skipPreheat, comme le bouton « Passer le préchauffage » du
+     * robot (la cuisson vapeur commence tout de suite, avec toute sa durée). Par défaut : refusé.
+     */
+    fun skipPreheat(): CommandResult =
+        CommandResult.refuse("unsupported", tr("Le robot ne peut pas passer le préchauffage"))
+
     fun catalog(query: CatalogQuery): CatalogPageWire
 
     /** Recette telle qu'elle s'afficherait sur le robot (quantités adaptées comprises), ou null. */

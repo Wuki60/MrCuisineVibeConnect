@@ -520,6 +520,15 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(toggle(tr("Tare automatique aux étapes de pesée des recettes"), a.prefs.autoTareSteps) { a.prefs.autoTareSteps = it }, Ui.lp(t = 8))
         p.addView(hint(tr("En passant à une étape « Pesez… », la balance repart de zéro : seul ce que vous ajoutez est compté. Jamais pendant un programme.")),
             Ui.lp(t = 4, b = 8))
+        // Vapeur : seulement sur un robot qui mesure la température du bol (le Smart garde son propre programme).
+        if (a.prefs.robot.capabilities.measuresTemperature) {
+            line(p)
+            p.addView(toggle(tr("Préchauffer avant la cuisson vapeur (jusqu'à l'ébullition, 10 min au plus)"), a.prefs.steamPreheat) {
+                a.prefs.steamPreheat = it
+            }, Ui.lp(t = 8))
+            p.addView(hint(tr("Comme l'appli d'origine, le temps de cuisson vapeur ne commence qu'une fois l'eau à ébullition : les durées des recettes sont écrites pour cela. Le préchauffage peut être passé pendant qu'il chauffe.")),
+                Ui.lp(t = 4, b = 8))
+        }
 
         // Balance (0.8.2) : zéro au retour du bol vide.
         group(p, tr("Balance"))

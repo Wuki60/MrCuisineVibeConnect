@@ -736,7 +736,29 @@ class CompanionHub(
             else Permission.no("unsupported", tr("Le robot ne change pas son apparence depuis le téléphone"))
         val own = if (host.takesOwnSteps) Permission.YES else Permission.no("unsupported", tr("Le robot ne prend pas votre réglage depuis le téléphone"))
         return Permissions(pause, resumeLocked(), stop, adjust, tare, Permission.YES, remove, startLocked(), clearLocked(),
-            favorite, stopRecipeLocked(), edit, look, Permission.YES, own)
+            favorite, stopRecipeLocked(), edit, look, Permission.YES, own, skipPreheatLocked())
+    }
+
+    /** « Passer le préchauffage » : une vapeur préchauffe (et l'hôte sait le passer). */
+    private fun skipPreheatLocked(): Permission {
+        val s = snap ?: Snapshot()
+        return when {
+            !host.skipsPreheat -> Permission.no("unsupported", tr("Le robot ne peut pas passer le préchauffage"))
+            !s.jobActive || !s.preheating || ended(s.state) -> Permission.no("no_preheat", tr("Pas de préchauffage en cours"))
+            s.hasFault -> Permission.no("fault", tr("Alerte en cours : voyez le robot"))
+            else -> Permission.YES
+        }
+    }
+
+    /**
+     * Passe le préchauffage de la vapeur depuis [phone], comme le bouton du robot : permis à tout
+     * téléphone appairé pendant un préchauffage. Le robot refait ses propres vérifications
+     * (MachineController.skipPreheat).
+     */
+    internal fun skipPreheat(phone: Phone): CommandResult {
+        val p = synchronized(lock) { skipPreheatLocked() }
+        if (!p.allowed) return refused(p)
+        return host.skipPreheat()
     }
 
     /** « Arrêter la recette » : une recette guidée est ouverte sur le robot (et l'hôte sait l'arrêter). */
@@ -1249,7 +1271,7 @@ class CompanionHub(
     /** Ce que peut un téléphone en lecture seule : rien commander (il peut seulement se renommer). */
     private fun readOnlyPermissions(): Permissions {
         val no = Permission.no("read_only", tr("Ce téléphone est en lecture seule : les commandes se font sur le robot"))
-        return Permissions(no, no, no, no, no, no, no, no, no, no, no, no, no, Permission.YES, no)
+        return Permissions(no, no, no, no, no, no, no, no, no, no, no, no, no, Permission.YES, no, no)
     }
 
     private fun tempKnown(s: Snapshot): Boolean =
@@ -1284,9 +1306,9 @@ class CompanionHub(
                     lidTaint || !pauseKnown, pauseBowl || s.bowlRemoved)
             }
             JobWire(s.jobKind, runCatching { JobKind.valueOf(s.jobKind).label }.getOrElse { s.jobKind }, s.jobLabel,
-                s.jobState, s.state == JobState.RUNNING, s.endReason, s.phaseIndex, s.phaseCount, s.elapsedMs, s.totalMs,
+                s.jobState, s.state == JobState.RUNNING && !s.preheating, s.endReason, s.phaseIndex, s.phaseCount, s.elapsedMs, s.totalMs,
                 s.remainingMs, s.jobSpeed, s.jobTempLevel, s.jobTempC, s.jobReverse, s.accessory,
-                s.hotBlendConfirmed, jobStartedAt, s.waitingStop, pause, s.jobFerment)
+                s.hotBlendConfirmed, jobStartedAt, s.waitingStop, pause, s.jobFerment, s.preheating)
         }
         val sess = session?.let { sessionWire(it, sessionStartedAt) }
         val left = if (session == null) suspended?.let { sessionWire(it, suspendedStartedAt) } else null

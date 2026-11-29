@@ -196,7 +196,8 @@ class MachineService : Service() {
             a.waitingStop == b.waitingStop && a.jobSpeed == b.jobSpeed && a.jobTempLevel == b.jobTempLevel &&
             a.jobTempC == b.jobTempC && a.jobProgram == b.jobProgram && a.jobReverse == b.jobReverse &&
             a.accessory == b.accessory && a.hotBlendConfirmed == b.hotBlendConfirmed &&
-            a.jobFerment == b.jobFerment && a.turboActive == b.turboActive &&
+            a.jobFerment == b.jobFerment && a.preheating == b.preheating && a.preheatElapsedMs == b.preheatElapsedMs &&
+            a.turboActive == b.turboActive &&
             a.wireOperation == b.wireOperation && a.wireSpeed == b.wireSpeed &&
             a.wireTempLevel == b.wireTempLevel && a.invalidFrames == b.invalidFrames
 
@@ -279,6 +280,7 @@ class MachineService : Service() {
                 else l.post { c -> reply(to, id, c.startJob(spec)) }
             }
             Ipc.PAUSE -> l.post { c -> reply(to, id, c.pause()) }
+            Ipc.SKIP_PREHEAT -> l.post { c -> reply(to, id, c.skipPreheat()) }
             Ipc.RESUME -> {
                 val hot = data.getBoolean("hot")
                 l.post { c -> reply(to, id, c.resume(hot)) }

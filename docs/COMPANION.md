@@ -284,6 +284,7 @@ response has `Connection: close`, `Cache-Control: no-store` (images: `private, m
 | POST | `/api/machine/adjust` | yes | change duration, temperature, speed |
 | POST | `/api/machine/start` | yes | start a manual cooking (see policy) |
 | POST | `/api/machine/clear` | yes | close the ended job shown on the robot (its OK button) |
+| POST | `/api/machine/skip-preheat` | yes | skip the steaming preheat (its « Passer le préchauffage ») |
 | POST | `/api/session/stop` | yes | stop the guided recipe open on the robot (its « Arrêter la recette ») |
 | POST | `/api/robot/appearance` | yes | set the robot's colour and/or theme (Settings › Screen) |
 | POST | `/api/phones/me` | yes | rename this phone (its own name only) |
@@ -825,6 +826,16 @@ OK, or an OK after the robot's own, is that refusal and does nothing. Reply `{"o
 sent once a snapshot no longer shows the job (at most 2 s after the robot accepted): the state of that
 revision already has `job` `null`. `504 timeout` / `no_answer` as for the other commands.
 
+### POST /api/machine/skip-preheat
+
+Empty body. Does what « Passer le préchauffage » on the robot does during the preheat of a steaming
+(Connect, `state.job.preheating`): the steaming starts at once, with its whole duration. Allowed from any
+paired phone while a preheat is shown (`state.can.skipPreheat`); otherwise `409 no_preheat`
+(`unsupported` from a robot that cannot do it, `fault` during an alert). The robot re-checks it
+(`MachineController.skipPreheat`) before acting. Reply `{"ok":true,"revision":…}`; `504 timeout` /
+`no_answer` as for the other commands. An older robot answers `401`/`404` for this path and has no
+`can.skipPreheat` (reads as not allowed): show no button.
+
 ### POST /api/session/stop
 
 Empty body. Does what « Arrêter la recette » of the robot's guided-cooking screen does once its dialog is confirmed
@@ -985,7 +996,8 @@ differ, so compute countdowns from the moment the response arrived, not from `se
 | `kind`, `kindLabel` | `MANUAL`, `KNEAD`, `STEAM`, `TOAST` (`TURBO` never appears as a job) |
 | `label` | job title (recipe title, "Cuisson manuelle", "Nettoyage"…) |
 | `state` | `STARTING`, `RUNNING`, `STOPPING`, `PAUSED`, `FINISHED`, `ABORTED` |
-| `counting` | `state == RUNNING`: extrapolate `remainingMs` locally only then |
+| `counting` | `state == RUNNING` and no steaming preheat: extrapolate `remainingMs` locally only then |
+| `preheating` | `true` during the preheat of a steaming (Connect, setting « Préchauffer avant la cuisson vapeur », on by default): the robot heats with the steaming setting until the bowl reaches boiling (95 °C measured) or 10 min at most, then the steaming duration starts. Meanwhile `remainingMs` is the whole steaming duration and does not count down (`counting` `false`), `elapsedMs` stays 0. Written only when `true`; absent on an older robot (no preheat there). Toque newer than 0.13.0 |
 | `endReason` | why it ended ("Terminé", "Arrêté", "Pause trop longue : programme annulé", fault text) |
 | `phaseIndex`, `phaseCount` | current phase; a manual job has 1 phase (only those are adjustable) |
 | `ferment` | `true` for a fermentation (the Connect's Yaourt program): a `MANUAL` job with one phase, blade stopped, lukewarm, that lasts hours (up to 12 h) and is not tuned like a manual cooking; show it as a program. Written only when `true`; absent on an older robot, where such a job is the only `MANUAL` one longer than 99 min |
@@ -1165,6 +1177,7 @@ Each pause, step end and job end appears once. A job end inside a recipe gives `
 | Rename this phone | yes, each phone its own name only (`can.renamePhone`) | the phone is still paired | `bad_request` (400) |
 | Put this phone in read-only | yes, each phone itself only, one way (`POST /api/phones/me/read-only`) | the phone is still paired | |
 | Anything else, from a read-only phone | **never** (`403 read_only`) | the owner gives the controls back on the robot | `read_only` |
+| Skip the steaming preheat | yes, any paired phone (`can.skipPreheat`) | a steaming job is in its preheat (`job.preheating`), no fault; the steaming then runs its whole duration | `no_preheat`, `fault`, `unsupported`, controller codes |
 | Clear an ended job (OK) | yes, any paired phone | the robot shows a job `FINISHED` or `ABORTED` (whoever started or stopped it); only removes it from the display | `nothing_ended` |
 | Start a manual cooking | yes, if the robot's switch « Lancement depuis le téléphone » is on | (1) switch on; (2) link `READY`, a sample, no fault; (3) no job starting, running, stopping or paused, no Turbo (a finished job still shown is fine); (4) no guided recipe open on the robot; (5) lid closed, bowl in place (detected, not removed); (6) settings inside the bounds of the robot's Cuisson manuelle screen; (7) `SafetyPolicy.checkJob` finds no violation, hot blend included. `state.can.start` reflects (1)–(5). | `disabled`, `link`, `fault`, `busy`, `recipe`, `lid`, `bowl`, bounds codes, `hot_blend`, controller codes (`standby`: the Connect is in deep sleep, Toque 0.13.0, until its screen is touched) |
 | Start a recipe, a step, a program | **never** (no endpoint) | | |

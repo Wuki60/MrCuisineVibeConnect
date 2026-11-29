@@ -462,6 +462,7 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
             "stop" -> hub.stop(phone)
             "tare" -> hub.tare(phone)
             "clear" -> hub.clear(phone)
+            "skip-preheat" -> hub.skipPreheat(phone)
             "adjust" -> {
                 val (m, err) = body(r)
                 if (err != null) return err
@@ -498,7 +499,7 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
     }, result.code, result.message)
 
     companion object {
-        val MACHINE = setOf("pause", "resume", "stop", "tare", "adjust", "start", "clear")
+        val MACHINE = setOf("pause", "resume", "stop", "tare", "adjust", "start", "clear", "skip-preheat")
         const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
         val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")

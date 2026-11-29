@@ -382,6 +382,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
     private val tempChip = Ui.chip(a, "", Icon.Kind.THERMO, Ui.TEXT)
     private val dirChip = Ui.chip(a, tr("Inverse"), Icon.Kind.REVERSE, Ui.COOL)
     private val pauseBtn: LinearLayout
+    /** Vapeur : passer le préchauffage, visible seulement pendant celui-ci. */
+    private val skipBtn: LinearLayout
     private val stopBtn: LinearLayout
     private val okBtn: LinearLayout
     private val faultText = Ui.text(a, "", 19f, Ui.TEXT, Ui.MEDIUM)
@@ -425,6 +427,11 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             a.machine.stop()
         }
         okBtn = Ui.button(a, "OK", Ui.Style.SECONDARY, Icon.Kind.CHECK, height = BUTTON) { a.machine.clearFinished() }
+        skipBtn = Ui.button(a, tr("Passer le préchauffage"), Ui.Style.SECONDARY, Icon.Kind.CHEVRON, height = BUTTON, textSize = 18f) {
+            a.machine.skipPreheat { a.refusal(it) }
+        }
+        skipBtn.visibility = View.GONE
+        jobRow.addView(skipBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6))
         jobRow.addView(pauseBtn, Ui.lp(Ui.u(84), Ui.WRAP, l = 6))
         jobRow.addView(stopBtn, Ui.lp(Ui.u(84), Ui.WRAP, l = 10))
         jobRow.addView(okBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
@@ -481,13 +488,15 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             showTurbo(s.turboRemainingMs)
             removeCallbacks(turboFrame)
             postOnAnimation(turboFrame)
-            setButtons(running = false, ended = false, turbo = true)
+            setButtons(running = false, ended = false, turbo = true, preheating = false)
             return
         }
         Ui.setText(label, s.jobLabel)
         Ui.setText(state, when (st) {
             JobState.STARTING -> if (s.elapsedMs == 0L) tr("Démarrage…") else tr("Reprise…")
-            JobState.RUNNING -> if (s.waitingStop) tr("Changement de sens…") else if (s.phaseCount > 1) tr("En cours · phase %d/%d", s.phaseIndex + 1, s.phaseCount) else tr("En cours")
+            // Vapeur : la durée affichée est celle de la cuisson qui suivra, elle ne décompte pas encore.
+            JobState.RUNNING -> if (s.preheating) tr("Préchauffage · %s", Ui.clock(s.preheatElapsedMs))
+                else if (s.waitingStop) tr("Changement de sens…") else if (s.phaseCount > 1) tr("En cours · phase %d/%d", s.phaseIndex + 1, s.phaseCount) else tr("En cours")
             JobState.STOPPING -> tr("Arrêt du moteur…")
             JobState.PAUSED -> when (s.pauseReason) {
                 "LID" -> tr("Pause : couvercle ouvert")
@@ -520,7 +529,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         val dirVis = if (s.jobReverse && s.jobKind == "MANUAL") View.VISIBLE else View.GONE
         if (dirChip.visibility != dirVis) dirChip.visibility = dirVis
         val ended = st == JobState.FINISHED || st == JobState.ABORTED
-        setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false)
+        setButtons(running = st != JobState.PAUSED, ended = ended, turbo = false, preheating = s.preheating)
     }
 
     /** Décompte du Turbo : les secondes entières qui restent (3, 2, 1) et la barre, pleine au départ, qui se vide. */
@@ -545,14 +554,17 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         super.onDetachedFromWindow()
     }
 
-    private fun setButtons(running: Boolean, ended: Boolean, turbo: Boolean) {
+    private fun setButtons(running: Boolean, ended: Boolean, turbo: Boolean, preheating: Boolean) {
+        val skipVis = if (preheating && !ended && !turbo) View.VISIBLE else View.GONE
+        if (skipBtn.visibility != skipVis) skipBtn.visibility = skipVis
         pauseBtn.visibility = if (ended || turbo) View.GONE else View.VISIBLE
         // Turbo : le bouton Stop reste, un second moyen d'arrêter (en plus du relâchement et de la durée
         // maximale d'un appui, Limits.MAX_MS_TURBO_PRESS).
         stopBtn.visibility = if (ended) View.GONE else View.VISIBLE
         okBtn.visibility = if (ended) View.VISIBLE else View.GONE
         (pauseBtn.getChildAt(0) as Icon).set(if (running) Icon.Kind.PAUSE else Icon.Kind.PLAY)
-        chips.visibility = if (turbo) View.GONE else View.VISIBLE
+        // Préchauffage : le bouton « Passer » prend la place des pastilles.
+        chips.visibility = if (turbo || preheating) View.GONE else View.VISIBLE
     }
 
     companion object {
