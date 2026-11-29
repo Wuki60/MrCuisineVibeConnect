@@ -8,15 +8,19 @@ import app.toque.companion.RobotCompanion
 import app.toque.core.companion.WaitingEnd
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.machine.Accessory
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.Portions
 import app.toque.core.recipes.UserRecipes
+import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.KnobFocus
 import app.toque.ui.MachineBar
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.TimerPanel
+import app.toque.ui.Timers
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 import app.toque.ui.WallClock
@@ -36,8 +40,19 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private lateinit var settingsSub: TextView
     private lateinit var resumeCard: LinearLayout
     private lateinit var resumeText: TextView
-    private lateinit var knobChip: LinearLayout
     private lateinit var shortcuts: LinearLayout
+    private lateinit var scaleRow: LinearLayout
+    private lateinit var knobChip: LinearLayout
+    private lateinit var weightValue: TextView
+    private lateinit var tempValue: TextView
+    private lateinit var tempIcon: Icon
+    private lateinit var lidIcon: Icon
+    private lateinit var faultIcon: Icon
+    private lateinit var modeIcon: Icon
+    private lateinit var timerChip: LinearLayout
+    private lateinit var timerText: TextView
+    private lateinit var timerCount: TextView
+    private lateinit var turboBtn: HoldButton
     private lateinit var receivedCard: LinearLayout
     private lateinit var receivedTitle: TextView
     private lateinit var receivedLabel: TextView
@@ -49,6 +64,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     /** Titre de la recette guidée cherché dans la base (catalogue pas encore chargé) : une fois par recette. */
     private var titleLookup = ""
     private var unsub: (() -> Unit)? = null
+    private var unsubTimers: (() -> Unit)? = null
     private var unsubCompanion: (() -> Unit)? = null
     /** Ce qui s'adapte dans une tuile quand la barre du bas lui prend de la hauteur. */
     private class TileParts(val top: View, val text: View, val sub: TextView)
@@ -64,11 +80,89 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
     override fun build(): View {
         val root = Ui.horizontal(c, Gravity.TOP)
-        root.setPadding(Ui.u(28), Ui.u(10), Ui.u(24), Ui.u(24))
+        root.setPadding(Ui.u(28), Ui.u(20), Ui.u(24), Ui.u(24))
 
-        val left = Ui.vertical(c)
+        val left = Ui.vertical(c).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val headerRow = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
+            minimumHeight = Ui.u(38)
+        }
         greeting = Ui.text(c, "", 24f, Ui.TEXT2, Ui.LIGHT)
-        left.addView(greeting, Ui.lp(t = 8))
+        headerRow.addView(greeting, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+
+        // Cluster de statut compact réservé (minuteur, température, couvercle, etc.)
+        val statusCluster = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
+            minimumHeight = Ui.u(38)
+        }
+        timerChip = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
+            setPadding(Ui.u(10), Ui.u(4), Ui.u(10), Ui.u(4))
+            background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 14f, Ui.ACCENT, 1.5f), 14f)
+            addView(Icon(c, Icon.Kind.TIMER, Ui.ACCENT), LinearLayout.LayoutParams(Ui.u(18), Ui.u(18)).apply { rightMargin = Ui.u(6) })
+            timerText = Ui.text(c, "", 15f, Ui.ACCENT, Ui.MEDIUM)
+            addView(timerText)
+            timerCount = Ui.text(c, "", 13f, Ui.ON_ACCENT, Ui.BOLD).apply {
+                gravity = Gravity.CENTER
+                background = Ui.round(Ui.ACCENT, 10f)
+                minWidth = Ui.u(20)
+                setPadding(Ui.u(4), 0, Ui.u(4), 0)
+            }
+            addView(timerCount, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(20)).apply { leftMargin = Ui.u(6) })
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener { TimerPanel.open(a) }
+        }
+        statusCluster.addView(timerChip, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { rightMargin = Ui.u(8) })
+        val tempChip = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
+            setPadding(Ui.u(10), Ui.u(4), Ui.u(10), Ui.u(4))
+            background = Ui.round(Ui.SURFACE2, 14f, Ui.STROKE, 1f)
+            tempIcon = Icon(c, Icon.Kind.THERMO, Ui.TEXT2)
+            addView(tempIcon, LinearLayout.LayoutParams(Ui.u(18), Ui.u(18)).apply { rightMargin = Ui.u(6) })
+            tempValue = Ui.text(c, "0 °C", 15f, Ui.TEXT2, Ui.REGULAR)
+            addView(tempValue)
+        }
+        statusCluster.addView(tempChip)
+        lidIcon = Icon(c, Icon.Kind.LID, Ui.WARN).apply {
+            visibility = View.GONE
+        }
+        statusCluster.addView(lidIcon, LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { leftMargin = Ui.u(8) })
+
+        faultIcon = Icon(c, Icon.Kind.WARNING, Ui.WARN).apply {
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener {
+                val s = a.snapshot
+                val msg = if (s.hasFault) s.faultMessage else when (s.link) {
+                    app.toque.core.machine.LinkState.LOST -> tr("Connexion perdue")
+                    app.toque.core.machine.LinkState.OFFLINE -> tr("Base non connectée")
+                    app.toque.core.machine.LinkState.ARMING -> tr("Connexion…")
+                    else -> tr("Alerte")
+                }
+                a.toast(msg, if (s.link == app.toque.core.machine.LinkState.ARMING) Ui.TEXT2 else Ui.WARN)
+            }
+        }
+        statusCluster.addView(faultIcon, LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { leftMargin = Ui.u(8) })
+
+        modeIcon = Icon(c, Icon.Kind.INFO, Ui.COOL).apply {
+            visibility = View.GONE
+            isClickable = true
+            setOnClickListener {
+                val mode = a.prefs.mode
+                val name = when (mode) {
+                    app.toque.Prefs.Mode.DEMO -> tr("Démo")
+                    app.toque.Prefs.Mode.TWIN -> tr("Jumeau (PC)")
+                    else -> tr("Machine réelle")
+                }
+                val msg = tr("Mode : %s", name)
+                a.toast(msg, Ui.COOL)
+            }
+        }
+        statusCluster.addView(modeIcon, LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { leftMargin = Ui.u(8) })
+
+        headerRow.addView(statusCluster, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(38)))
+        left.addView(headerRow, Ui.lp(Ui.MATCH, Ui.WRAP, t = 4))
+
         clock = Ui.text(c, "", 132f, Ui.TEXT, Ui.THIN)
         left.addView(clock, Ui.lp(t = 2))
         date = Ui.text(c, "", 22f, Ui.TEXT2, Ui.LIGHT)
@@ -80,75 +174,168 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         knobChip.setOnClickListener { a.push(KnobSetupScreen(a)) }
         left.addView(knobChip, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
 
-        val search = Ui.horizontal(c)
-        search.setPadding(Ui.u(24), 0, Ui.u(24), 0)
-        search.background = Ui.pressable(Ui.round(Ui.SURFACE, 36f, Ui.STROKE, 1f), 36f)
-        search.addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(28), Ui.u(28)).apply { rightMargin = Ui.u(14) })
-        searchHint = Ui.ellipsize(Ui.text(c, tr("Rechercher une recette…"), 21f, Ui.TEXT3))
-        search.addView(searchHint, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        search.isClickable = true
-        search.setOnClickListener { a.push(RecipesScreen(a, focusSearch = true)) }
-        left.addView(search, Ui.lp(Ui.MATCH, Ui.u(72), t = 34))
+        // Rangée 1 : Champ de recherche et boutons d'accès rapide
+        shortcuts = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        val searchBar = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
+            minimumHeight = Ui.u(50)
+            setPadding(Ui.u(16), 0, Ui.u(16), 0)
+            background = Ui.pressable(Ui.round(Ui.SURFACE, 22f, Ui.STROKE, 1f), 22f)
+            addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(22), Ui.u(22)).apply { rightMargin = Ui.u(12) })
+            searchHint = Ui.ellipsize(Ui.text(c, tr("Rechercher une recette…"), 16f, Ui.TEXT2, Ui.REGULAR))
+            addView(searchHint, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+            isClickable = true
+            setOnClickListener { a.push(RecipesScreen(a, focusSearch = true)) }
+        }
+        shortcuts.addView(searchBar, LinearLayout.LayoutParams(0, Ui.u(50), 1f).apply { rightMargin = Ui.u(10) })
 
-        // Raccourcis sous la recherche : dernières recettes cuisinées, et les plus cuisinées.
-        shortcuts = Ui.horizontal(c)
-        val recent = Ui.button(c, tr("Récentes"), Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 56, textSize = 18f) {
-            a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.RECENT))
+        val recentBtn = Ui.horizontal(c, Gravity.CENTER).apply {
+            background = Ui.pressable(Ui.round(Ui.SURFACE2, 22f, Ui.STROKE, 1f), 22f)
+            addView(Icon(c, Icon.Kind.CLOCK, Ui.TEXT), LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)))
+            isClickable = true
+            setOnClickListener { a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.RECENT)) }
         }
-        shortcuts.addView(recent, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
-        val most = Ui.button(c, tr("Fréquentes"), Ui.Style.SECONDARY, Icon.Kind.FLAME, height = 56, textSize = 18f) {
-            a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.MOST))
+        shortcuts.addView(recentBtn, LinearLayout.LayoutParams(Ui.u(50), Ui.u(50)).apply { rightMargin = Ui.u(8) })
+
+        val freqBtn = Ui.horizontal(c, Gravity.CENTER).apply {
+            background = Ui.pressable(Ui.round(Ui.SURFACE2, 22f, Ui.STROKE, 1f), 22f)
+            addView(Icon(c, Icon.Kind.FLAME, Ui.TEXT), LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)))
+            isClickable = true
+            setOnClickListener { a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.MOST)) }
         }
-        shortcuts.addView(most, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        left.addView(shortcuts, Ui.lp(Ui.MATCH, Ui.WRAP, t = 14))
+        shortcuts.addView(freqBtn, LinearLayout.LayoutParams(Ui.u(50), Ui.u(50)))
+        left.addView(shortcuts, Ui.lp(Ui.MATCH, Ui.WRAP, t = 28))
 
         // Recette envoyée par un téléphone : elle attend ici, rien ne démarre.
         receivedCard = receivedCard()
+        receivedCard.visibility = View.GONE
         left.addView(receivedCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
 
-        resumeCard = Ui.horizontal(c)
-        resumeCard.setPadding(Ui.u(22), Ui.u(16), Ui.u(18), Ui.u(16))
-        resumeCard.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 24f), 24f)
-        resumeCard.addView(Icon(c, Icon.Kind.PLAY, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(14) })
-        resumeText = Ui.ellipsize(Ui.text(c, "", 19f, Ui.TEXT, Ui.MEDIUM), 2)
+        resumeCard = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
+            minimumHeight = Ui.u(50)
+            setPadding(Ui.u(16), 0, Ui.u(10), 0)
+            background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 22f), 22f)
+            visibility = View.GONE
+        }
+        resumeCard.addView(Icon(c, Icon.Kind.PLAY, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(12) })
+        resumeText = Ui.ellipsize(Ui.text(c, "", 17f, Ui.TEXT, Ui.MEDIUM), 1)
+        knobTargets += searchBar to 22f
+        knobTargets += recentBtn to 22f
+        knobTargets += freqBtn to 22f
+        knobTargets += receivedCard to 24f
+        knobTargets += resumeCard to 22f
         resumeCard.addView(resumeText, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        // Zone de toucher plus grande que l'icône (au doigt, sur la carte).
         val cancel = android.widget.FrameLayout(c)
-        cancel.addView(Icon(c, Icon.Kind.CLOSE, Ui.TEXT2), Ui.flp(Ui.u(24), Ui.u(24), Gravity.CENTER))
-        cancel.background = Ui.pressable(Ui.round(0, 28f), 28f)
+        cancel.addView(Icon(c, Icon.Kind.CLOSE, Ui.TEXT2), Ui.flp(Ui.u(20), Ui.u(20), Gravity.CENTER))
+        cancel.background = Ui.pressable(Ui.round(0, 20f), 20f)
         cancel.isClickable = true
         cancel.contentDescription = tr("Abandonner la recette")
         cancel.setOnClickListener { abandonGuided() }
-        resumeCard.addView(cancel, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)).apply { leftMargin = Ui.u(8) })
+        resumeCard.addView(cancel, LinearLayout.LayoutParams(Ui.u(44), Ui.u(44)).apply { leftMargin = Ui.u(6) })
         resumeCard.isClickable = true
         resumeCard.setOnClickListener {
             val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
             if (r != null) a.push(CookScreen(a, r, a.prefs.guidedStep)) else { a.prefs.guidedRecipe = ""; refresh() }
         }
-        knobTargets += search to 36f
-        knobTargets += recent to 28f
-        knobTargets += most to 28f
-        knobTargets += receivedCard to 24f
-        knobTargets += resumeCard to 24f
-        left.addView(resumeCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
+        // Rangée 3 : Bouton Turbo instantané à maintien (calé en bas, flush avec les cartes de droite)
+        left.addView(resumeCard, Ui.lp(Ui.MATCH, Ui.u(50), t = 28))
+
+        // Espacement flexible supérieur (pesée centrée entre le bandeau et Turbo)
+        left.addView(Ui.spacer(c, weight = 1f))
+
+        // Rangée 2 : Affichage de pesée grand format (sans cadre)
+        scaleRow = Ui.horizontal(c, Gravity.BOTTOM).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val weightArea = Ui.horizontal(c, Gravity.CENTER_HORIZONTAL or Gravity.BOTTOM).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        val weightCluster = Ui.horizontal(c, Gravity.BOTTOM).apply {
+            clipChildren = false
+            clipToPadding = false
+        }
+        weightCluster.addView(Icon(c, Icon.Kind.SCALE, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(38), Ui.u(38)).apply {
+            rightMargin = Ui.u(14)
+            bottomMargin = Ui.u(-2)
+        })
+        val weightBox = Ui.horizontal(c, Gravity.BOTTOM).apply {
+            clipChildren = false
+            clipToPadding = false
+            translationY = Ui.uf(16f)
+        }
+        weightValue = Ui.text(c, "0", 72f, Ui.TEXT, Ui.THIN).apply {
+            includeFontPadding = false
+        }
+        weightBox.addView(weightValue)
+        val weightUnit = Ui.text(c, "g", 22f, Ui.TEXT2, Ui.REGULAR).apply {
+            includeFontPadding = false
+        }
+        weightBox.addView(weightUnit, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply {
+            leftMargin = Ui.u(6)
+        })
+        weightCluster.addView(weightBox)
+        weightArea.addView(weightCluster, Ui.lp(Ui.WRAP, Ui.WRAP))
+        scaleRow.addView(weightArea, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+
+        val tareBtn = Ui.vertical(c, Gravity.CENTER).apply {
+            setPadding(Ui.u(14), Ui.u(8), Ui.u(14), Ui.u(8))
+            background = Ui.pressable(Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f), 16f)
+            addView(Icon(c, Icon.Kind.SYNC, Ui.TEXT), LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)))
+            addView(Ui.text(c, tr("Tare"), 13f, Ui.TEXT, Ui.MEDIUM), Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
+            isClickable = true
+            setOnClickListener { a.machine.tare() }
+        }
+        scaleRow.addView(tareBtn, LinearLayout.LayoutParams(Ui.u(64), Ui.WRAP))
+        knobTargets += tareBtn to 16f
+        scaleRow.isClickable = true
+        scaleRow.setOnClickListener { a.push(ScaleScreen(a)) }
+        left.addView(scaleRow, Ui.lp(Ui.MATCH, Ui.WRAP))
+
+        // Espacement flexible inférieur
+        left.addView(Ui.spacer(c, weight = 1f))
+
+        val bottomActions = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        turboBtn = HoldButton(c, tr("Turbo"), onDown = {
+            a.machine.turboDown(Accessory.BLADE) { v -> if (!v.ok) a.refusal(v) }
+        }, onUp = { a.machine.turboUp() })
+        bottomActions.addView(turboBtn, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP))
+        knobTargets += turboBtn to 32f
+        val timerBtn = Ui.button(c, tr("Minuteur"), Ui.Style.SECONDARY, Icon.Kind.TIMER) {
+            TimerPanel.open(a)
+        }.apply {
+            (getChildAt(0).layoutParams as LinearLayout.LayoutParams).apply {
+                width = Ui.u(32)
+                height = Ui.u(32)
+                rightMargin = Ui.u(12)
+            }
+        }
+        bottomActions.addView(timerBtn, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.u(12) })
+        knobTargets += timerBtn to 32f
+        left.addView(bottomActions, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply {
+            gravity = Gravity.CENTER_HORIZONTAL
+        })
         root.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 0.42f).apply { rightMargin = Ui.u(28) })
 
+        tiles.clear()
         val grid = Ui.vertical(c)
         val row1 = Ui.horizontal(c)
         val row2 = Ui.horizontal(c)
-        val (t1, s1) = tile(Icon.Kind.BOOK, tr("Recettes")) { a.push(RecipesScreen(a)) }
+        val (t1, s1) = tile(0, Icon.Kind.BOOK, tr("Recettes")) { a.push(RecipesScreen(a)) }
         recipesSub = s1
         recipesTile = t1
         row1.addView(t1, tileLp(true))
-        row1.addView(tile(Icon.Kind.POT, tr("Cuisson\nmanuelle"), hasSub = false) { a.push(ManualScreen(a)) }.first, tileLp(true))
-        row1.addView(tile(Icon.Kind.KNEAD, tr("Programmes"), if (RobotProfiles.active.capabilities.has(Feature.YOGURT))
-            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }.first, tileLp(false))
-        row2.addView(tile(Icon.Kind.SCALE, tr("Balance"), tr("Peser au gramme")) { a.push(ScaleScreen(a)) }.first, tileLp(true))
-        val (t5, s5) = tile(Icon.Kind.STAR, tr("Favoris")) { a.push(RecipesScreen(a, favorites = true)) }
+        val (t2, _) = tile(1, Icon.Kind.POT, tr("Cuisson\nmanuelle"), tr("Ajuster à la main")) { a.push(ManualScreen(a)) }
+        row1.addView(t2, tileLp(true))
+        val (t3, _) = tile(2, Icon.Kind.KNEAD, tr("Programmes"), if (RobotProfiles.active.capabilities.has(Feature.YOGURT))
+            tr("Pétrir, vapeur, yaourt, nettoyage") else tr("Pétrir, vapeur, rissoler, nettoyage")) { a.push(ProgramsScreen(a)) }
+        row1.addView(t3, tileLp(false))
+        val (t4, _) = tile(3, Icon.Kind.SCALE, tr("Balance"), tr("Peser au gramme")) { a.push(ScaleScreen(a)) }
+        row2.addView(t4, tileLp(true))
+        val (t5, s5) = tile(4, Icon.Kind.STAR, tr("Favoris"), tr("Aucun favori")) { a.push(RecipesScreen(a, favorites = true)) }
         favSub = s5
         row2.addView(t5, tileLp(true))
-        // Sous-titre seulement quand une nouvelle version de Toque attend d'être installée.
-        val (t6, s6) = tile(Icon.Kind.SETTINGS, tr("Réglages")) { a.push(SettingsScreen(a)) }
+        val (t6, s6) = tile(5, Icon.Kind.SETTINGS, tr("Réglages"), "") { a.push(SettingsScreen(a)) }
         settingsSub = s6
         settingsSub.setTextColor(Ui.ACCENT_INK)
         row2.addView(t6, tileLp(false))
@@ -181,7 +368,13 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
         override fun mark(i: Int, on: Boolean) = KnobFocus.frame(knobTargets[i].first, on, knobTargets[i].second)
         override fun activate(i: Int) {
-            knobTargets[i].first.performClick()
+            val v = knobTargets[i].first
+            if (v === turboBtn) {
+                if (a.snapshot.turboActive) a.machine.turboUp()
+                else a.machine.turboDown(Accessory.BLADE) { r -> if (!r.ok) a.refusal(r) }
+            } else {
+                v.performClick()
+            }
         }
     }
 
@@ -233,29 +426,33 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
     private fun tileLp(gap: Boolean) = LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { if (gap) rightMargin = Ui.u(16) }
 
-    private fun tile(icon: Icon.Kind, title: String, sub: String = "", hasSub: Boolean = true, onClick: () -> Unit): Pair<LinearLayout, TextView> {
-        // Tuile centrée : grande pastille d'icône, titre et sous-titre dessous. La pastille est à la
-        // même hauteur dans toutes les tuiles, quel que soit le texte (une ou deux lignes, avec ou
-        // sans sous-titre) : espace fixe au-dessus, texte accroché sous la pastille.
+    private fun tile(index: Int, icon: Icon.Kind, title: String, sub: String = "", hasSub: Boolean = true, onClick: () -> Unit): Pair<LinearLayout, TextView> {
+        // Tuile géométriquement alignée : pastille centrée exactement entre le haut et le titre, zone de texte calée en bas.
         val t = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
         t.setPadding(Ui.u(14), Ui.u(14), Ui.u(14), Ui.u(14))
         t.background = Ui.pressable(Ui.round(Ui.SURFACE, 26f, Ui.STROKE, 1f), 26f)
-        t.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
+
+        // Secteur supérieur : pastille 84x84 strictement centrée entre le bord haut et le titre
+        // Le padding bas de 14dp compense le padding haut de la tuile (14dp), garantissant une équidistance optique parfaite.
+        val topSector = android.widget.FrameLayout(c).apply {
+            setPadding(0, 0, 0, Ui.u(14))
+        }
         val badge = android.widget.FrameLayout(c)
-        // Le rond prend la couleur choisie (Réglages › Apparence) et l'icône se dessine dessus en foncé.
-        // Pastille un peu plus grande : sur l'écran 7" du robot, les traits fins paraissaient flous.
-        badge.background = Ui.round(Ui.ACCENT, 48f)
-        badge.addView(Icon(c, icon, Ui.ON_ACCENT), Ui.flp(Ui.u(52), Ui.u(52), Gravity.CENTER))
-        t.addView(badge, LinearLayout.LayoutParams(Ui.u(92), Ui.u(92)))
+        badge.background = Ui.round(Ui.ACCENT, 44f)
+        badge.addView(Icon(c, icon, Ui.ON_ACCENT), Ui.flp(Ui.u(46), Ui.u(46), Gravity.CENTER))
+        topSector.addView(badge, Ui.flp(Ui.u(84), Ui.u(84), Gravity.CENTER))
+        t.addView(topSector, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+
+        // Secteur inférieur : zone de texte à hauteur fixe pour aligner horizontalement tous les titres et sous-titres
         val text = Ui.vertical(c, Gravity.CENTER_HORIZONTAL or Gravity.TOP)
-        text.addView(Ui.text(c, title, 22f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
-        val s = Ui.ellipsize(Ui.text(c, sub, 15f, Ui.TEXT2).apply { gravity = Gravity.CENTER }, 2)
+        text.addView(Ui.text(c, title, 21f, Ui.TEXT, Ui.MEDIUM).apply { gravity = Gravity.CENTER }, Ui.lp(Ui.WRAP, Ui.WRAP))
+        val s = Ui.ellipsize(Ui.text(c, sub, 14f, Ui.TEXT2).apply { gravity = Gravity.CENTER }, 2)
         if (hasSub) text.addView(s, Ui.lp(Ui.WRAP, Ui.WRAP, t = 4))
-        // Deux tiers de la place libre au texte : deux lignes de sous-titre y tiennent en entier.
-        t.addView(text, LinearLayout.LayoutParams(Ui.MATCH, 0, 2f))
+        t.addView(text, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(76)))
+
         t.isClickable = true
         t.setOnClickListener { onClick() }
-        tiles += TileParts(t.getChildAt(0), text, s)
+        tiles += TileParts(topSector, text, s)
         knobTargets += t to 26f
         return t to s
     }
@@ -269,13 +466,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         if (on == compact) return
         compact = on
         for (p in tiles) {
-            (p.text.layoutParams as LinearLayout.LayoutParams).weight = if (on) 8f else 2f
+            (p.text.layoutParams as LinearLayout.LayoutParams).height = Ui.u(if (on) 56 else 76)
             p.sub.maxLines = if (on) 1 else 2
             p.text.requestLayout()
         }
     }
-
-    override fun onSnapshot(s: Snapshot) = setCompact(MachineBar.shownFor(s))
 
     private fun refreshClock() {
         // Après une coupure de courant, la tablette se croit en 2010 : rien de faux tant que l'heure n'est pas réglée.
@@ -330,7 +525,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         settingsSub.text = if (update != null) tr("Version %s disponible", update.version) else ""
         settingsSub.visibility = if (update != null) View.VISIBLE else View.GONE
         val title = guidedTitle()
-        resumeCard.visibility = if (title != null) View.VISIBLE else View.GONE
+        val hasActiveRecipe = title != null
+        resumeCard.visibility = if (hasActiveRecipe) View.VISIBLE else View.GONE
+        if (::scaleRow.isInitialized) {
+            scaleRow.visibility = if (hasActiveRecipe) View.GONE else View.VISIBLE
+        }
         if (title != null) resumeText.text = tr("Reprendre « %s » — étape %d", title, a.prefs.guidedStep + 1)
         refreshReceived()
     }
@@ -379,22 +578,24 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             receivedLabel.text = if (w.servings > 0) tr("Reçue du téléphone") + " · " + Portions.label(w.servings, unit) else tr("Reçue du téléphone")
         }
         val both = w != null && resumeCard.visibility == View.VISIBLE
-        shortcuts.visibility = if (both) View.GONE else View.VISIBLE
+        if (::scaleRow.isInitialized) {
+            scaleRow.visibility = if (w != null || resumeCard.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+        }
         // Les deux cartes plus serrées, la recette en cours sur une ligne ; le rappel du bouton rotatif
         // (aussi dans Réglages › Outils) revient dès qu'une carte s'en va.
         if (both) knobChip.visibility = View.GONE
         val pad = if (both) 10 else 16
         receivedCard.setPadding(Ui.u(22), Ui.u(pad), Ui.u(12), Ui.u(pad))
-        resumeCard.setPadding(Ui.u(22), Ui.u(pad), Ui.u(18), Ui.u(pad))
-        resumeText.maxLines = if (both) 1 else 2
-        (resumeCard.layoutParams as LinearLayout.LayoutParams).topMargin = Ui.u(if (both) 10 else 16)
+        (resumeCard.layoutParams as LinearLayout.LayoutParams).topMargin = Ui.u(if (w != null) 10 else 28)
         resumeCard.requestLayout()
     }
 
     override fun onShow() {
         refreshClock()
         refresh()
+        refreshTimers()
         unsub = a.app.recipes.onChange { refresh() }
+        unsubTimers = Timers.of(a).listen { refreshTimers() }
         unsubCompanion = a.app.companion?.onChange { ch -> if (ch == RobotCompanion.Change.WAITING) refreshReceived() }
         a.updates.onChange = { refresh() }
         view.removeCallbacks(tick)
@@ -405,10 +606,25 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         // De retour sur l'accueil, le premier cran repart de la recette en cours (ou de « Recettes »).
         knob.reset()
         unsub?.invoke()
+        unsubTimers?.invoke()
+        unsubTimers = null
         unsubCompanion?.invoke()
         unsubCompanion = null
         a.updates.onChange = null
         view.removeCallbacks(tick)
+    }
+
+    private fun refreshTimers() {
+        if (!::timerChip.isInitialized) return
+        val t = Timers.of(a)
+        val running = t.running
+        val first = running.firstOrNull()
+        timerChip.visibility = if (first == null) View.GONE else View.VISIBLE
+        if (first == null) return
+        val text = Ui.clock(first.remaining(t.now()))
+        if (timerText.text.toString() != text) timerText.text = text
+        timerCount.text = running.size.toString()
+        timerCount.visibility = if (running.size > 1) View.VISIBLE else View.GONE
     }
 
     /** Retire la recette en cours de l'accueil (sans toucher à un programme qui tourne). */
@@ -423,6 +639,51 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             a.prefs.guidedStep = 0
             a.app.companion?.hub?.clearSuspended()
             refresh()
+        }
+    }
+
+    override fun onSnapshot(s: Snapshot) {
+        setCompact(MachineBar.shownFor(s))
+        if (!::weightValue.isInitialized) return
+        weightValue.text = if (!s.hasSample) "—" else "${s.weightG}"
+        if (::tempValue.isInitialized) {
+            tempValue.text = "${s.actualTempC} °C"
+            val col = if (s.actualTempC >= 40) Ui.tempColor(s.actualTempC) else Ui.TEXT2
+            tempValue.setTextColor(col)
+            tempIcon.color = col
+        }
+        if (::lidIcon.isInitialized) {
+            lidIcon.visibility = if (s.hasSample && s.lidOpen) View.VISIBLE else View.GONE
+        }
+        if (::faultIcon.isInitialized) {
+            val hasFaultOrLost = s.hasFault || s.link == app.toque.core.machine.LinkState.LOST || s.link == app.toque.core.machine.LinkState.OFFLINE
+            val arming = s.link == app.toque.core.machine.LinkState.ARMING
+            if (hasFaultOrLost) {
+                faultIcon.color = Ui.WARN
+                faultIcon.visibility = View.VISIBLE
+            } else if (arming) {
+                faultIcon.color = Ui.TEXT2
+                faultIcon.visibility = View.VISIBLE
+            } else {
+                faultIcon.visibility = View.GONE
+            }
+        }
+        if (::modeIcon.isInitialized) {
+            when (a.prefs.mode) {
+                app.toque.Prefs.Mode.DEMO -> {
+                    modeIcon.set(Icon.Kind.INFO)
+                    modeIcon.color = Ui.COOL
+                    modeIcon.visibility = View.VISIBLE
+                }
+                app.toque.Prefs.Mode.TWIN -> {
+                    modeIcon.set(Icon.Kind.LINK)
+                    modeIcon.color = Ui.COOL
+                    modeIcon.visibility = View.VISIBLE
+                }
+                app.toque.Prefs.Mode.HARDWARE -> {
+                    modeIcon.visibility = View.GONE
+                }
+            }
         }
     }
 }
