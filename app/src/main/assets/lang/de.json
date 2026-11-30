@@ -1065,5 +1065,7 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Dieser Bildschirm lässt sich nicht aus Toque öffnen.",
   "Extinction totale": "Tiefschlaf",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "Im Ruhezustand schaltet der Standby auch den Motorsockel und den ganzen Bildschirm aus. Eine Berührung des Bildschirms oder des Drehknopfs weckt alles auf; vorher kann nichts starten, auch nicht vom Handy aus.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Sockel im Standby: Berühren Sie den Bildschirm des Roboters, um ihn zu wecken"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Sockel im Standby: Berühren Sie den Bildschirm des Roboters, um ihn zu wecken",
+  "Émulation des programmes du Smart": "Smart-Programme emulieren",
+  "Ajoute les programmes automatiques du Smart, adaptés aux paliers de température du Connect.": "Fügt kompatible Smart-Automatikprogramme hinzu, angepasst an die Temperaturstufen des Connect."
 }

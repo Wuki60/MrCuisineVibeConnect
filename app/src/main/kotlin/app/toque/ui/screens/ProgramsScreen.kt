@@ -28,7 +28,7 @@ import app.toque.ui.Ui
 class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(a) {
     override val title = tr("Programmes")
 
-    private class Prog(
+    private data class Prog(
         val feature: Feature, val icon: Icon.Kind, val name: String, val text: String,
         var seconds: Int, val min: Int, val max: Int, val step: Int,
         /** Température réglable (programmes du Smart à température exacte) : valeur, bornes ; 0 sinon. */
@@ -79,10 +79,35 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             Programs.smartNettoyageLong(Feature.LONG_CLEAN.label)
         },
     )
-    private val progs = all.filter { RobotProfiles.active.capabilities.has(it.feature) }.let { shown ->
+    private val isConnect = RobotProfiles.active == RobotProfiles.MC_CONNECT
+    private val progs = run {
+        val emulate = isConnect && a.prefs.emulateSmartPrograms
+        val shown = all.filter {
+            RobotProfiles.active.capabilities.has(it.feature) ||
+                (emulate && it.feature in EMULATED_SMART_FEATURES)
+        }
         // Réglages › Cuisson › Programmes affichés (#130) ; le nettoyage reste là quand on l'ouvre pour lui.
         val hidden = a.prefs.hiddenPrograms
         shown.filter { it.feature.name !in hidden || (openOnCleaning && it.feature == Feature.CLEANING) }.ifEmpty { shown }
+    }.map { p ->
+        if (isConnect && !RobotProfiles.active.capabilities.has(p.feature) && p.feature != Feature.FERMENT) {
+            val capMax = Limits.MAX_MS_DEFAULT.toInt() / 1000
+            if (p.max > capMax) {
+                val newMin = minOf(p.min, 15 * 60)
+                p.copy(
+                    seconds = p.seconds.coerceIn(newMin, capMax),
+                    min = newMin,
+                    max = capMax,
+                )
+            } else p
+        } else p
+    }.onEach { p ->
+        if (p.maxC > p.minC) {
+            val temps = allowedTemps(p)
+            if (temps.isNotEmpty() && p.celsius !in temps) {
+                p.celsius = temps.minByOrNull { kotlin.math.abs(it - p.celsius) } ?: temps.first()
+            }
+        }
     }
     private val cleaning = progs.indexOfFirst { it.feature == Feature.CLEANING }
     private var selected = if (openOnCleaning && cleaning >= 0) cleaning else 0
@@ -99,7 +124,19 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             Feature.KETTLE, Feature.PREWASH, Feature.LONG_CLEAN,
         )
 
-        fun features(): List<Feature> = ORDER.filter { RobotProfiles.active.capabilities.has(it) }
+        /** Programmes du Smart qui respectent les limites de [SafetyPolicy] sur Connect (sans sous-vide ni nettoyage long). */
+        private val EMULATED_SMART_FEATURES = setOf(
+            Feature.MIXER, Feature.SMOOTHIE, Feature.EGGS, Feature.SLOW_COOK,
+            Feature.FERMENT, Feature.RICE, Feature.KETTLE, Feature.PREWASH,
+        )
+
+        fun features(prefs: app.toque.Prefs? = null): List<Feature> {
+            val active = RobotProfiles.active
+            val emulate = prefs != null && active == RobotProfiles.MC_CONNECT && prefs.emulateSmartPrograms
+            return ORDER.filter {
+                active.capabilities.has(it) || (emulate && it in EMULATED_SMART_FEATURES)
+            }
+        }
     }
 
     override fun build(): View {
@@ -174,7 +211,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             }
             p.start = Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66) {
                 selected = i
-                a.startJob(p.make(p.seconds * 1000L, p.celsius))
+                a.startJob(buildSpec(p))
             }
             card.addView(p.start, Ui.lp(t = 14))
             card.isClickable = true
@@ -217,14 +254,28 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private fun rinseRecipe(): String? =
         a.app.recipes.index.entries.firstOrNull { Programs.isRinseRecipe(it.title) }?.id
 
+    private fun allowedTemps(p: Prog): List<Int> =
+        RobotProfiles.active.capabilities.temperaturesC.filter { it in p.minC..p.maxC }
+
     private fun bump(p: Prog, dir: Int) {
         p.seconds = (p.seconds + dir * p.step).coerceIn(p.min, p.max)
         refresh()
     }
 
     private fun bumpTemp(p: Prog, dir: Int) {
-        p.celsius = (p.celsius + dir).coerceIn(p.minC, p.maxC)
+        val temps = allowedTemps(p)
+        if (temps.isNotEmpty()) {
+            val idx = temps.indexOf(p.celsius).let { if (it >= 0) it else 0 }
+            p.celsius = temps[(idx + dir).coerceIn(0, temps.lastIndex)]
+        } else {
+            p.celsius = (p.celsius + dir).coerceIn(p.minC, p.maxC)
+        }
         refresh()
+    }
+
+    private fun buildSpec(p: Prog): JobSpec {
+        val raw = p.make(p.seconds * 1000L, p.celsius)
+        return if (isConnect) Programs.forConnect(raw) else raw
     }
 
     private fun refresh() {
@@ -281,7 +332,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         lastStartMs = now
         editing = false
         val p = progs[selected]
-        a.startJob(p.make(p.seconds * 1000L, p.celsius))
+        a.startJob(buildSpec(p))
         refresh()
     }
 

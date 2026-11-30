@@ -147,4 +147,44 @@ class RobotTest {
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("$ms ms", ms < 200)
     }
+
+    @Test fun smartProgramsAdaptAlgorithmicallyForConnect() {
+        val specs = listOf(
+            Programs.smartProgram(SmartProgram.MIXER, 30_000L, "Mixer"),
+            Programs.smartProgram(SmartProgram.SMOOTHIE, 60_000L, "Smoothie"),
+            Programs.smartProgram(SmartProgram.EGGS, 8 * 60_000L, "Eggs"),
+            Programs.smartMijoter(60 * 60_000L, "Slow cook", celsius = 90),
+            Programs.smartMijoter(4 * 3600_000L, "Slow cook clamped", celsius = 90),
+            Programs.smartFermenter(8 * 3600_000L, "Ferment", celsius = 37),
+            Programs.smartProgram(SmartProgram.RICE, 30 * 60_000L, "Rice"),
+            Programs.smartProgram(SmartProgram.KETTLE, 10 * 60_000L, "Kettle"),
+            Programs.smartPrelavage("Prewash"),
+        )
+        for (raw in specs) {
+            val adapted = Programs.forConnect(raw)
+            val violations = SafetyPolicy.checkJob(adapted, null)
+            assertTrue("${raw.label}: $violations", violations.isEmpty())
+            assertTrue("${raw.label}: duration", adapted.totalMs <= Limits.MAX_MS_FERMENT)
+            for (ph in adapted.phases) {
+                val st = ph.setting
+                ConnectCodec.encodeTx(st.operation, st.speed, st.temperatureLevel, st.direction, false, 60)
+            }
+        }
+        // Slow cook above 99 min is clamped to Connect's manual limit.
+        val clamped = Programs.forConnect(Programs.smartMijoter(4 * 3600_000L, "Slow cook", celsius = 90))
+        assertEquals(Limits.MAX_MS_DEFAULT, clamped.totalMs)
+
+        // Unsafe Smart programs remain refused if converted without clamping/stripping untilTemperature:
+        // long clean keeps untilTemperature without Smart program flag -> refused.
+        val longClean = Programs.smartNettoyageLong("Long clean")
+        val unsafeLongClean = longClean.copy(
+            kind = JobKind.MANUAL,
+            phases = longClean.phases.map { it.copy(setting = it.setting.copy(program = null, smartLevel = null, programCelsius = null)) },
+        )
+        assertTrue(SafetyPolicy.checkJob(unsafeLongClean, null).isNotEmpty())
+
+        // High-temperature ferment (> 45 C) is refused by SafetyPolicy.
+        val hotFerment = Programs.forConnect(Programs.smartFermenter(8 * 3600_000L, "Hot ferment", celsius = 60))
+        assertTrue(SafetyPolicy.checkJob(hotFerment, null).isNotEmpty())
+    }
 }
