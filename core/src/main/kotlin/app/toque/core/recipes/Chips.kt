@@ -67,7 +67,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         /**
          * Les pastilles, dans l'ordre de l'écran : les fixes, « Mes recettes » (s'il y a une recette
          * perso, ou si c'est la pastille choisie), « Communauté » (de même, pour les recettes venues de
-         * toqueapp.org), « Mealie » (de même), « 30 min max », puis les 30 premières catégories.
+         * toqueapp.org), « Mealie » (de même), « Cookomix » (de même), « 30 min max », puis les 30 premières catégories.
          */
         fun list(index: SearchIndex, selected: RecipeChip? = null): List<RecipeChip> {
             val out = ArrayList<RecipeChip>(FIXED.size + 4 + MAX_CATEGORIES)

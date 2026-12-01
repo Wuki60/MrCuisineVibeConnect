@@ -340,7 +340,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         v.put("rating", e.rating)
         v.put("rating_count", e.ratingCount)
         v.put("language", e.language)
-        v.put("source", e.source.name)
+        v.put("source", if (e.source == RecipeSource.OTHER && e.sourceName.isNotEmpty()) e.sourceName else e.source.name)
         v.put("head", ix.head)
         v.put("body", ix.body)
         v.put("robots", robots)
@@ -381,10 +381,11 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                         continue
                     }
                     val tags = c.getString(5)
+                    val (src, srcName) = RecipeSource.parse(c.getString(12), RecipeSource.IMPORTED)
                     val e = SearchIndex.Entry(c.getString(1), c.getString(2), c.getString(4),
                         if (tags.isEmpty()) emptyList() else tags.split('\n'), false,
-                        SOURCES[c.getString(12)] ?: RecipeSource.IMPORTED,
-                        c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11))
+                        src,
+                        c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11), srcName)
                     out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(15) else "")
                 }
             }
@@ -1026,8 +1027,6 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     companion object {
         /** Fiches courtes et mots de recherche ; le numéro suit celui du découpage ([SearchWords.VERSION]). */
         val SUMMARIES = "summaries_v" + SearchWords.VERSION
-        /** Origines par nom, pour relire les fiches (une recherche par recette). */
-        private val SOURCES = RecipeSource.values().associateBy { it.name }
         /** Lignes lues par requête. */
         private const val CHUNK = 200
     }

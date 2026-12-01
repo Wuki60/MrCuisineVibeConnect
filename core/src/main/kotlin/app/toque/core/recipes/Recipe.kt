@@ -26,9 +26,36 @@ import app.toque.core.robot.RobotProfiles
 /**
  * IMPORTED : recettes Lidl (site monsieur-cuisine.com ou appli d'origine) ; USER : recettes perso ;
  * COMMUNITY : recettes de la communauté, venues de toqueapp.org (identifiants « toqueapp-N ») ;
- * MEALIE : recettes d'un serveur Mealie auto-hébergé, en lecture seule (identifiants « mealie-<uuid> »).
+ * MEALIE : recettes d'un serveur Mealie auto-hébergé, en lecture seule (identifiants « mealie-<uuid> ») ;
+ * OTHER : autre source externe nommée dans le champ JSON « source » (ex. « Cookomix »).
  */
-enum class RecipeSource { IMPORTED, USER, COMMUNITY, MEALIE }
+enum class RecipeSource {
+    IMPORTED, USER, COMMUNITY, MEALIE, OTHER;
+
+    companion object {
+        fun parse(raw: String?, fallback: RecipeSource = IMPORTED): Pair<RecipeSource, String> {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return fallback to ""
+            val known = values().firstOrNull { it != OTHER && it.name.equals(trimmed, ignoreCase = true) }
+            if (known != null) return known to ""
+            return OTHER to trimmed.intern()
+        }
+
+        fun sentenceCase(s: String): String =
+            s.lowercase(java.util.Locale.ROOT).replaceFirstChar { it.titlecase(java.util.Locale.ROOT) }
+
+        fun displayName(source: RecipeSource, sourceName: String): String = when (source) {
+            USER -> tr("Mes recettes")
+            COMMUNITY -> tr("Communauté")
+            MEALIE -> "Mealie"
+            IMPORTED -> {
+                val key = "IMPORTED"
+                tr(key).let { if (it == key) "Imported" else it }
+            }
+            OTHER -> if (sourceName.isBlank()) "Other" else tr(sourceName).let { if (it == sourceName) sentenceCase(sourceName) else it }
+        }
+    }
+}
 
 data class Ingredient(
     val qty: String = "",
@@ -195,6 +222,7 @@ data class Recipe(
     val ingredients: List<IngredientGroup> = emptyList(),
     val steps: List<Step> = emptyList(),
     val source: RecipeSource = RecipeSource.IMPORTED,
+    val sourceName: String = "",
     val image: String = "",
     val favorite: Boolean = false,
     val notes: String = "",
@@ -227,7 +255,7 @@ object RecipeCodec {
         "prepMinutes" to r.prepMinutes,
         "totalMinutes" to r.totalMinutes,
         "difficulty" to r.difficulty,
-        "source" to r.source.name.lowercase(),
+        "source" to (if (r.source == RecipeSource.OTHER && r.sourceName.isNotEmpty()) r.sourceName else r.source.name.lowercase()),
         "image" to r.image,
         "favorite" to r.favorite,
         "notes" to r.notes,
@@ -257,7 +285,7 @@ object RecipeCodec {
         val title = m.str("title")?.trim().orEmpty()
         if (title.isEmpty()) return null
         val id = m.str("id")?.trim().takeUnless { it.isNullOrEmpty() } ?: slug(title)
-        val source = RecipeSource.values().firstOrNull { it.name.equals(m.str("source"), true) } ?: fallbackSource
+        val (source, sourceName) = RecipeSource.parse(m.str("source"), fallbackSource)
         val groups = m["ingredients"].list().mapNotNull { gAny ->
             val g = gAny.obj()
             val items = g["items"].list().mapNotNull { iAny ->
@@ -295,6 +323,7 @@ object RecipeCodec {
             ingredients = groups,
             steps = steps,
             source = source,
+            sourceName = sourceName,
             image = m.str("image").orEmpty(),
             favorite = m.bool("favorite") ?: false,
             notes = m.str("notes").orEmpty(),
