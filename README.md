@@ -229,6 +229,9 @@ distributions not tested yet.
   sensor* fixes it.
 - **Made for a robot without Android buttons**: Toque opens at startup, and a **Back to Toque**
   button stays on top of the stock app when you open it.
+- **ADB over Wi-Fi on demand**: *Settings › Advanced › ADB over Wi-Fi* turns it on or off from the
+  robot's screen, with no cable or PC, and shows the address to type (`adb connect <IP>:5555`). Off by
+  default and after every restart; only computers whose ADB key is already saved on the robot can connect.
 - **Updates from GitHub**: *Settings › Updates* checks this repository's
   [Releases](https://github.com/Wuki60/MrCuisineVibeConnect/releases) and installs the new version
   (silently on a rooted robot, then Toque restarts). Refused while a program is running. Recent

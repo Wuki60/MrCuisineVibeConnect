@@ -17,6 +17,8 @@ import android.widget.ScrollView
 import android.widget.TextView
 import app.toque.Prefs
 import app.toque.TimeSync
+import app.toque.adb.AdbWifi
+import app.toque.adb.AdbWifiJob
 import app.toque.companion.RobotCompanion
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
@@ -90,10 +92,13 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var keyboardBox: LinearLayout
     private val keyboards by lazy { Keyboards(a) }
     private val followKeyboards: () -> Unit = { refreshKeyboards() }
+    private val followAdb: () -> Unit = { renderAdbDot() }
     private lateinit var companionText: TextView
     private lateinit var phonesBox: LinearLayout
     /** Point sur « Avancé » et phrase au-dessus de « Machine » : tant que Toque ne pilote pas le vrai moteur. */
     private lateinit var modeDot: View
+    /** Point vert sur la case « ADB par Wi-Fi » de « Avancé » quand il est ouvert. */
+    private lateinit var adbDot: View
     private lateinit var modeText: TextView
     private var unsubCompanion: (() -> Unit)? = null
     private var settingTime = false
@@ -740,21 +745,32 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         renderModes()
         line(p)
 
-        // Les outils, deux par ligne ; le dernier, seul sur la sienne, en prend toute la largeur.
+        // Les outils, deux par ligne (une ligne incomplète laisse son dernier prendre toute la largeur).
+        val adb = tr("ADB par Wi-Fi")
         val tools = listOf<Pair<String, () -> Unit>>(
             tr("Diagnostic de la base moteur") to { a.push(DiagnosticsScreen(a)) },
             tr("Journal") to { a.push(LogScreen(a)) },
             tr("Paramètres Android") to { a.openAndroidSettings() },
             // Régler Magisk (ses notifications pendant la cuisine, par exemple) sans PC ; un nom propre, pas traduit.
             "Magisk" to { a.openMagisk() },
+            // ADB par Wi-Fi (#63) : à côté de la dernière case, la page ne grandit pas.
+            adb to { a.push(AdbWifiScreen(a)) },
             tr("Revenir à l'appli d'origine") to { restoreVendor() },
         )
         for (pair in tools.chunked(2)) {
             val two = Ui.horizontal(c)
-            for ((i, tool) in pair.withIndex())
-                two.addView(tile(tool.first, tool.second), LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { if (i == 0 && pair.size > 1) rightMargin = Ui.u(8) })
+            for ((i, tool) in pair.withIndex()) {
+                val t = tile(tool.first, tool.second)
+                if (tool.first == adb) {
+                    // Un point tant qu'ADB par Wi-Fi est ouvert, d'après le dernier état lu (aucune commande root ici).
+                    adbDot = View(c).apply { background = Ui.round(Ui.OK, 5f); contentDescription = tr("Activé") }
+                    t.addView(adbDot, t.childCount - 1, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { rightMargin = Ui.u(10) })
+                }
+                two.addView(t, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { if (i == 0 && pair.size > 1) rightMargin = Ui.u(8) })
+            }
             p.addView(two, Ui.lp(t = 8))
         }
+        renderAdbDot()
         p.addView(Ui.spacer(c, h = 8))
         line(p)
 
@@ -822,6 +838,12 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun openWheel() = a.push(AccentWheelScreen(a))
+
+    /** Le point de la case « ADB par Wi-Fi » : le dernier état lu par son écran, sans commande root. */
+    private fun renderAdbDot() {
+        adbDot.background = Ui.round(Ui.OK, 5f)
+        adbDot.visibility = if (AdbWifi.active) View.VISIBLE else View.GONE
+    }
 
     /** Pastille de couleur : un disque, entouré et coché quand c'est la couleur en cours. */
     private fun swatch(color: Int, onPick: (() -> Unit)? = null): View {
@@ -1266,6 +1288,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         renderModes()
         renderMode()
         renderRobot()
+        renderAdbDot()
         refreshSync()
         renderAccount()
         refreshSite()
@@ -1277,6 +1300,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubMealie = a.app.mealie.onChange { refreshMealie() }
         refreshStandby()
         KeyboardJob.onChange = followKeyboards
+        AdbWifiJob.onChange = followAdb
         // Retour des réglages d'un clavier (ou d'un autre écran) : la liste a pu changer.
         if (family == Family.LANGUAGE_TIME) refreshKeyboards()
         refreshCompanion()
@@ -1304,6 +1328,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     override fun onHide() {
         openList?.dismiss()
         if (KeyboardJob.onChange === followKeyboards) KeyboardJob.onChange = null
+        if (AdbWifiJob.onChange === followAdb) AdbWifiJob.onChange = null
         unsubRecipes?.invoke()
         unsubRecipes = null
         unsubSync?.invoke()

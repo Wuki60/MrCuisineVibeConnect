@@ -5,6 +5,16 @@
 U=$(stat -c %u /data/data/app.toque 2>/dev/null)
 [ -n "$U" ] || exit 0
 magisk --sqlite "REPLACE INTO policies (uid,policy,until,logging,notification) VALUES($U,2,0,0,0)" >/dev/null 2>&1
+# ADB over Wi-Fi (#63): off after every restart, even if an earlier setup set persist.adb.tcp.port.
+# Already off (the usual case): adbd is not restarted, a USB session is left alone.
+S=$(getprop service.adb.tcp.port)
+T=$(getprop persist.adb.tcp.port)
+if { [ -n "$T" ] && [ "$T" != -1 ]; } || { [ -n "$S" ] && [ "$S" != -1 ]; }; then
+  setprop persist.adb.tcp.port -1
+  setprop service.adb.tcp.port -1
+  stop adbd
+  start adbd
+fi
 P=/data/data/app.toque/shared_prefs/toque.xml
 # Toque's setting "open at start" switched off: leave the stock app alone.
 grep -q 'name="bootLaunch" value="false"' $P 2>/dev/null && exit 0

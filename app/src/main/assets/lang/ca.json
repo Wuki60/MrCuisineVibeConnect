@@ -1065,5 +1065,18 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Aquesta pantalla no s'obre des de Toque.",
   "Extinction totale": "Repòs profund",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "En repòs, la suspensió també apaga la base del motor i tota la pantalla. Un toc a la pantalla o al comandament ho desperta tot; abans no es pot engegar res, ni tan sols des d'un telèfon.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base en repòs: toca la pantalla del robot per despertar-la"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base en repòs: toca la pantalla del robot per despertar-la",
+  "ADB par Wi-Fi": "ADB per Wi-Fi",
+  "Activer ADB par Wi-Fi": "Activa ADB per Wi-Fi",
+  "Vérification…": "S'està comprovant…",
+  "Activation en cours…": "S'està activant…",
+  "Désactivation en cours…": "S'està desactivant…",
+  "Activé · port %d": "Activat · port %d",
+  "Activé": "Activat",
+  "Désactivé": "Desactivat",
+  "Adresse du robot": "Adreça del robot",
+  "Connectez le robot au Wi-Fi de la maison dans les Paramètres Android.": "Connecta el robot al Wi-Fi de casa a la configuració d'Android.",
+  "Coupé par défaut et après chaque redémarrage du robot. Seuls les ordinateurs dont la clé ADB est enregistrée sur le robot peuvent s'y connecter.": "Desactivat per defecte i després de cada reinici del robot. Només s'hi poden connectar els ordinadors amb la clau ADB desada al robot.",
+  "ADB par Wi-Fi n'a pas pu être activé.": "No s'ha pogut activar ADB per Wi-Fi.",
+  "ADB par Wi-Fi n'a pas pu être coupé.": "No s'ha pogut desactivar ADB per Wi-Fi."
 }

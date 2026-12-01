@@ -1065,5 +1065,18 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Dieser Bildschirm lässt sich nicht aus Toque öffnen.",
   "Extinction totale": "Tiefschlaf",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "Im Ruhezustand schaltet der Standby auch den Motorsockel und den ganzen Bildschirm aus. Eine Berührung des Bildschirms oder des Drehknopfs weckt alles auf; vorher kann nichts starten, auch nicht vom Handy aus.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Sockel im Standby: Berühren Sie den Bildschirm des Roboters, um ihn zu wecken"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Sockel im Standby: Berühren Sie den Bildschirm des Roboters, um ihn zu wecken",
+  "ADB par Wi-Fi": "ADB über WLAN",
+  "Activer ADB par Wi-Fi": "ADB über WLAN einschalten",
+  "Vérification…": "Wird geprüft…",
+  "Activation en cours…": "Wird eingeschaltet…",
+  "Désactivation en cours…": "Wird ausgeschaltet…",
+  "Activé · port %d": "Ein · Port %d",
+  "Activé": "Ein",
+  "Désactivé": "Aus",
+  "Adresse du robot": "Adresse des Roboters",
+  "Connectez le robot au Wi-Fi de la maison dans les Paramètres Android.": "Verbinden Sie den Roboter in den Android-Einstellungen mit dem WLAN zu Hause.",
+  "Coupé par défaut et après chaque redémarrage du robot. Seuls les ordinateurs dont la clé ADB est enregistrée sur le robot peuvent s'y connecter.": "Standardmäßig und nach jedem Neustart des Roboters aus. Nur Computer, deren ADB-Schlüssel auf dem Roboter gespeichert ist, können sich verbinden.",
+  "ADB par Wi-Fi n'a pas pu être activé.": "ADB über WLAN konnte nicht eingeschaltet werden.",
+  "ADB par Wi-Fi n'a pas pu être coupé.": "ADB über WLAN konnte nicht ausgeschaltet werden."
 }

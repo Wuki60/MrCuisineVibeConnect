@@ -381,7 +381,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val both = w != null && resumeCard.visibility == View.VISIBLE
         shortcuts.visibility = if (both) View.GONE else View.VISIBLE
         // Les deux cartes plus serrées, la recette en cours sur une ligne ; le rappel du bouton rotatif
-        // (aussi dans Réglages › Outils) revient dès qu'une carte s'en va.
+        // (aussi dans Réglages › Avancé) revient dès qu'une carte s'en va.
         if (both) knobChip.visibility = View.GONE
         val pad = if (both) 10 else 16
         receivedCard.setPadding(Ui.u(22), Ui.u(pad), Ui.u(12), Ui.u(pad))

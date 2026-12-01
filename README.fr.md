@@ -240,6 +240,9 @@ distributions pas encore essayées.
   présent quand il est retiré ; Réglages › Sécurité › Inverser le capteur du bol corrige cela.
 - **Pensé pour un robot sans boutons Android** : Toque s'ouvre au démarrage, et un bouton
   **« Retour à Toque »** reste affiché par-dessus l'appli d'origine quand on l'ouvre.
+- **ADB par Wi-Fi à la demande** : Réglages › Avancé › ADB par Wi-Fi l'active ou le coupe depuis l'écran du
+  robot, sans câble ni PC, et affiche l'adresse à taper (`adb connect <IP>:5555`). Coupé par défaut et à
+  chaque redémarrage ; seuls les ordinateurs dont la clé ADB est déjà enregistrée sur le robot s'y connectent.
 - **Mises à jour depuis GitHub** : Réglages › Mises à jour vérifie les
   [versions publiées](https://github.com/Wuki60/MrCuisineVibeConnect/releases) de ce dépôt et installe
   la nouvelle (sans rien demander sur un robot rooté, puis Toque redémarre). Refusé pendant un programme.

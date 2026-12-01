@@ -77,6 +77,8 @@ android {
             test.systemProperty("robolectric.enabledSdks", "34")
             test.systemProperty("robolectric.dependency.dir", robolectricDeps.get().asFile.absolutePath)
             test.systemProperty("toque.screenshots", layout.buildDirectory.dir("screenshots").get().asFile.absolutePath)
+            // Mesures de vitesse (AdbWifiTest) : `-Dtoque.bench=true` sur la ligne de commande de Gradle.
+            providers.systemProperty("toque.bench").orNull?.let { test.systemProperty("toque.bench", it) }
             test.dependsOn(robolectricJars)
             test.maxHeapSize = "2g"
             test.testLogging { events("passed", "skipped", "failed") }

@@ -1065,5 +1065,18 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "This screen cannot be opened from Toque.",
   "Extinction totale": "Deep sleep",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "At rest, standby also turns off the motor base and the whole screen. A touch on the screen or the knob wakes everything; nothing can start before, not even from a phone.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it",
+  "ADB par Wi-Fi": "ADB over Wi-Fi",
+  "Activer ADB par Wi-Fi": "Turn on ADB over Wi-Fi",
+  "Vérification…": "Checking…",
+  "Activation en cours…": "Turning on…",
+  "Désactivation en cours…": "Turning off…",
+  "Activé · port %d": "On · port %d",
+  "Activé": "On",
+  "Désactivé": "Off",
+  "Adresse du robot": "Robot address",
+  "Connectez le robot au Wi-Fi de la maison dans les Paramètres Android.": "Connect the robot to your home Wi-Fi in Android settings.",
+  "Coupé par défaut et après chaque redémarrage du robot. Seuls les ordinateurs dont la clé ADB est enregistrée sur le robot peuvent s'y connecter.": "Off by default and after every restart of the robot. Only computers whose ADB key is saved on the robot can connect.",
+  "ADB par Wi-Fi n'a pas pu être activé.": "ADB over Wi-Fi could not be turned on.",
+  "ADB par Wi-Fi n'a pas pu être coupé.": "ADB over Wi-Fi could not be turned off."
 }
