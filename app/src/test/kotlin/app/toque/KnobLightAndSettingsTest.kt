@@ -519,9 +519,9 @@ class KnobLightAndSettingsTest {
     }
 
     /**
-     * Depuis le yaourt (0.11.0) le Connect a cinq programmes : « Nettoyage » passe sur une seconde ligne,
-     * de hauteur fixe. Avec le bouton « Recette Lidl », sa carte débordait et « Démarrer » était coupé.
-     * Ouvert sur le nettoyage (fin de recette), l'écran doit aussi montrer cette carte sans faire défiler.
+     * Quadrillage commun à 3 colonnes à gauche et carte complète du programme choisi à droite (description toujours
+     * affichée, « Démarrer » entier). Vérifie chaque programme dans toutes les langues fournies, ainsi que l'ouverture
+     * directe sur le nettoyage en fin de recette.
      */
     @Test fun everyProgramCardShowsItsStartButtonWhole() {
         val app = start()
@@ -531,32 +531,51 @@ class KnobLightAndSettingsTest {
         waitFor("recette de rinçage") { app.recipes.index.entries.any { it.title == "Nettoyage" } }
 
         fun visible(text: String) = texts(activity.window.decorView).filter { it.text.toString() == text && shown(it) }
-        fun startButtons(): List<View> = visible("Démarrer").map { t ->
-            var b: View = t
+        fun startButton(): View {
+            var b: View = visible(tr("Démarrer")).single()
             while (!b.isClickable) b = b.parent as View
-            b
+            return b
         }
-        fun name(card: ViewGroup) = (card.getChildAt(1) as TextView).text.toString()
+
+        val decor = activity.window.decorView
+        fun measureNow() {
+            shadowOf(Looper.getMainLooper()).idle()
+            decor.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            decor.layout(0, 0, 1024, 600)
+        }
 
         try {
-            for (robot in listOf(RobotProfiles.MC_CONNECT, RobotProfiles.MC_SMART)) {
-                app.prefs.robotId = robot.id
-                RobotProfiles.active = robot
-                activity.push(ProgramsScreen(activity))
-                idle(3)
-                shot(if (robot == RobotProfiles.MC_CONNECT) "94-programmes-connect-nettoyage" else "95-programmes-smart-nettoyage")
-                assertTrue("${robot.id} : « Recette Lidl » sur la carte du nettoyage", visible("Recette Lidl").isNotEmpty())
-                val buttons = startButtons()
-                assertTrue("${robot.id} : ${buttons.size} programmes", buttons.size >= 5)
-                for (b in buttons) {
-                    val card = b.parent as ViewGroup
-                    val over = b.bottom + card.paddingBottom - card.height
-                    assertTrue("${robot.id}, ${name(card)} : « Démarrer » dépasse de la carte de $over px", over <= 0)
-                    assertTrue("${robot.id}, ${name(card)} : bouton écrasé (${b.height} px)", b.height >= Ui.u(66))
+            val allLangs = (listOf("fr") + I18n.languages.map { it.code }).distinct()
+            for (lang in allLangs) {
+                I18n.select(lang)
+                for (robot in listOf(RobotProfiles.MC_CONNECT, RobotProfiles.MC_SMART)) {
+                    app.prefs.robotId = robot.id
+                    RobotProfiles.active = robot
+                    val screen = ProgramsScreen(activity)
+                    activity.push(screen)
+                    measureNow()
+                    if (lang == "fr") shot(if (robot == RobotProfiles.MC_CONNECT) "94-programmes-connect-nettoyage" else "95-programmes-smart-nettoyage")
+                    for (step in 0 until ProgramsScreen.features().size) {
+                        if (step > 0) {
+                            screen.onKnob(1)
+                            measureNow()
+                        }
+                        val b = startButton()
+                        val card = b.parent as ViewGroup
+                        assertTrue("${robot.id} ($lang, #$step) : « Démarrer » dépasse de la carte", b.bottom + card.paddingBottom <= card.height)
+                        assertTrue("${robot.id} ($lang, #$step) : bouton écrasé (${b.height} px)", b.height >= Ui.u(66))
+                        assertNothingCut(decor, "Programmes ($lang, ${robot.id}, #$step)")
+                        if (robot == RobotProfiles.MC_SMART && step == 8) shot("95-programmes-smart-mijoter-$lang")
+                    }
+                    if (lang == "fr" && robot == RobotProfiles.MC_CONNECT) {
+                        assertTrue("« Recette Lidl » sur la carte du nettoyage", visible("Recette Lidl").isNotEmpty())
+                    }
+                    activity.home()
+                    shadowOf(Looper.getMainLooper()).idle()
                 }
-                activity.home()
-                idle(2)
             }
+            I18n.select("fr")
 
             // Fin de recette : l'écran ouvert sur le nettoyage montre sa carte entière, « Démarrer » compris.
             app.prefs.robotId = RobotProfiles.MC_CONNECT.id
@@ -564,11 +583,12 @@ class KnobLightAndSettingsTest {
             activity.push(ProgramsScreen(activity, openOnCleaning = true))
             idle(3)
             shot("96-programmes-connect-ouvert-sur-nettoyage")
-            val clean = startButtons().single { name(it.parent as ViewGroup) == "Nettoyage" }
+            val clean = startButton()
             val seen = android.graphics.Rect()
             assertTrue("« Démarrer » du nettoyage est à l'écran", clean.getGlobalVisibleRect(seen))
             assertEquals("« Démarrer » du nettoyage se voit en entier", clean.height, seen.height())
         } finally {
+            I18n.select("fr")
             app.prefs.robotId = RobotProfiles.MC_CONNECT.id
             RobotProfiles.active = RobotProfiles.MC_CONNECT
         }
