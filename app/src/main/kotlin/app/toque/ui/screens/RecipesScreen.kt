@@ -113,6 +113,8 @@ class RecipesScreen(
     private val knob by lazy { KnobFocus(view, ListKnob()) }
     /** Recette encadrée par la molette (position dans [results]), -1 : aucune. */
     private var framedCard = -1
+    private var browsing = true
+    private var entryCard = 0
 
     override fun build(): View {
         val root = Ui.vertical(c)
@@ -220,7 +222,7 @@ class RecipesScreen(
         body.addView(empty, Ui.flp())
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         // Un toucher de l'écran efface le cadre de la molette.
-        val watch = TouchWatch(c) { knob.hide() }
+        val watch = TouchWatch(c) { enterScroll() }
         watch.addView(root, Ui.flp())
         return watch
     }
@@ -315,6 +317,7 @@ class RecipesScreen(
         sort = o
         keep()
         refreshSort()
+        enterScroll()
         search()
     }
 
@@ -350,6 +353,7 @@ class RecipesScreen(
         selection = selection.tap(ch)
         keep()
         buildChips()
+        enterScroll()
         search()
     }
 
@@ -430,7 +434,29 @@ class RecipesScreen(
         }
     }
 
+    private fun canScrollGrid(): Boolean =
+        results.isNotEmpty() && (grid.canScrollVertically(1) || grid.canScrollVertically(-1))
+
+    private fun enterScroll() {
+        browsing = true
+        entryCard = 0
+        knob.hide()
+        framedCard = -1
+        refreshFrames()
+    }
+
+    private fun firstVisibleCard(): Int {
+        val first = grid.firstVisiblePosition
+        val minVisible = Ui.u(if (compactCards) 40 else 146)
+        for (i in 0 until grid.childCount) {
+            val child = grid.getChildAt(i) ?: continue
+            if (child.bottom >= minVisible) return (first + i).coerceIn(0, results.size - 1)
+        }
+        return first.coerceIn(0, results.size - 1)
+    }
+
     override fun onShow() {
+        enterScroll()
         buildChips()
         showLitChip()
         search()
@@ -444,23 +470,45 @@ class RecipesScreen(
     override fun onHide() {
         view.removeCallbacks(focusInput)
         view.removeCallbacks(runSearch)
-        knob.hide()
+        enterScroll()
         unsub?.invoke()
     }
 
     override fun onKnob(delta: Int): Boolean {
+        if (browsing && canScrollGrid()) {
+            leaveField()
+            grid.smoothScrollBy(delta * Ui.u(180), 120)
+            return true
+        }
+        browsing = false
         knob.turn(delta)
         return true
     }
 
     override fun onKnobPress(): Boolean {
+        if (browsing && canScrollGrid()) {
+            leaveField()
+            browsing = false
+            entryCard = firstVisibleCard()
+            knob.reset()
+            knob.turn(0)
+            return true
+        }
         knob.press()
         return true
     }
 
+    override fun onKnobLongPress(): Boolean {
+        if (!browsing && canScrollGrid()) {
+            enterScroll()
+            return true
+        }
+        return false
+    }
+
     /**
-     * La molette dans la liste : les pastilles, puis le tri, puis les recettes. Au premier cran le
-     * cadre se pose sur la première recette visible ; avant elle, on remonte au tri puis aux pastilles.
+     * Level 1: rotary scrolls the list. Press enters Level 2 at [entryCard] (first visible card).
+     * Level 2: forward walks through recipes; backward walks to [entryCard], then jumps into sort/chips.
      */
     private inner class ListKnob : KnobFocus.Slots {
         private val chipCount: Int get() = chips.childCount
@@ -468,7 +516,7 @@ class RecipesScreen(
         private val filtersShown: Boolean get() = filtersRow?.visibility == View.VISIBLE
         override val size: Int get() = chipCount + 1 + results.size
         override fun start(): Int = when {
-            results.isNotEmpty() -> sortSlot + 1 + grid.firstVisiblePosition.coerceIn(0, results.size - 1)
+            results.isNotEmpty() -> sortSlot + 1 + entryCard.coerceIn(0, results.size - 1)
             filtersShown -> 0
             else -> -1
         }
@@ -476,7 +524,7 @@ class RecipesScreen(
             i < 0 -> false
             i < chipCount -> filtersShown
             i == sortSlot -> filtersShown && sortButton.isEnabled
-            else -> i - sortSlot - 1 < results.size
+            else -> (i - sortSlot - 1) in entryCard until results.size
         }
         override fun mark(i: Int, on: Boolean) {
             when {

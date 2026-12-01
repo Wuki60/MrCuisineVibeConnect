@@ -646,6 +646,7 @@ class MainActivity : Activity() {
             val k = knobKind(event.keyCode)
             if (k != 0) {
                 if (event.action == KeyEvent.ACTION_DOWN) {
+                    if (k == PRESS) swallowKnobPress = true
                     if (timerAlarm.shown) { if (k == PRESS) timerAlarm.ok() }
                     else overlayKnob?.let { if (k == PRESS) it.press() else it.turn(k) }
                 }
