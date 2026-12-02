@@ -137,6 +137,7 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
             seg == listOf("session", "stop") && method == "POST" -> refusedOrDone(hub.stopRecipe(phone))
             seg == listOf("robot", "appearance") && method == "POST" -> appearance(request, phone)
             seg == listOf("waiting") && method == "POST" -> sendRecipe(request, phone)
+            seg == listOf("waiting", "if-idle") && method == "POST" -> sendRecipe(request, phone, onlyIfIdle = true)
             seg == listOf("waiting") && method == "DELETE" ->
                 if (hub.removeWaiting(phone)) done() else ApiError.response(409, "no_waiting", tr("Aucune recette en attente"))
             seg == listOf("phones", "me") && method == "POST" -> renameMe(request, phone)
@@ -445,13 +446,14 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
         return HttpResponse(200, type, img.bytes, mapOf("Cache-Control" to "private, max-age=3600"))
     }
 
-    private fun sendRecipe(r: HttpRequest, phone: Phone): HttpResponse {
+    private fun sendRecipe(r: HttpRequest, phone: Phone, onlyIfIdle: Boolean = false): HttpResponse {
         val (m, err) = body(r)
         if (err != null) return err
         val id = SendRecipeRequest.fromMap(m!!).recipeId
         if (!validId(id)) return ApiError.response(400, "bad_request", "recipeId required")
         val rec = host.recipe(id) ?: return ApiError.response(404, "not_found", tr("Recette introuvable"))
-        hub.sendRecipe(phone, rec)
+        if (!hub.sendRecipe(phone, rec, onlyIfIdle))
+            return ApiError.response(409, "waiting_conflict", "The robot is busy or a recipe is already waiting")
         return done()
     }
 

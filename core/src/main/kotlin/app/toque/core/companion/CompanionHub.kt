@@ -423,8 +423,10 @@ class CompanionHub(
         fireWaiting()
     }
 
-    internal fun sendRecipe(phone: Phone, recipe: Recipe) {
+    internal fun sendRecipe(phone: Phone, recipe: Recipe, onlyIfIdle: Boolean = false): Boolean {
         synchronized(lock) {
+            if (onlyIfIdle && (waiting != null || session != null || suspended != null || snap?.jobActive == true || startInFlight))
+                return false
             val now = clock.wallMs()
             waiting = WaitingRecipe(recipe.id, recipe.title, recipe.steps.size, recipe.totalMinutes, recipe.servings,
                 recipe.category, recipe.source == app.toque.core.recipes.RecipeSource.USER, recipe.image.isNotBlank(),
@@ -433,6 +435,7 @@ class CompanionHub(
             bumpLocked()
         }
         fireWaiting()
+        return true
     }
 
     internal fun removeWaiting(phone: Phone): Boolean {

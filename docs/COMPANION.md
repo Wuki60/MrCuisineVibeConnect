@@ -276,6 +276,7 @@ response has `Connection: close`, `Cache-Control: no-store` (images: `private, m
 | POST | `/api/recipes/{id}/steps/{rank}` | yes | the owner's robot setting for one step of a Mealie recipe, without a copy |
 | DELETE | `/api/recipes/{id}/steps/{rank}` | yes | that step back to the recipe's own setting (`?key=`) |
 | POST | `/api/waiting` | yes | send a recipe to the robot (it waits there) |
+| POST | `/api/waiting/if-idle` | yes | send only if there is no waiting recipe or active/suspended cook |
 | DELETE | `/api/waiting` | yes | remove the waiting recipe |
 | POST | `/api/machine/pause` | yes | pause |
 | POST | `/api/machine/resume` | yes | resume (see policy) |
@@ -293,6 +294,8 @@ Without a valid token every path except the first three answers `401 unauthorize
 paths (an unpaired client cannot even tell which routes exist). `HEAD` is accepted wherever `GET` is.
 Routing works on path segments split **before** percent-decoding: `%2F` stays inside its segment
 (`/api%2Fstate` is not `/api/state`; a recipe id may contain an encoded `/`).
+
+Both waiting routes accept the same recipe ID. Use `POST /api/waiting/if-idle` for unattended sends, such as a scheduled meal plan. It checks and updates the slot in one operation. A `409 waiting_conflict` leaves the waiting recipe and the cooking session intact. The cook still starts the recipe on the robot. Older robots return `404` for this route.
 
 ### GET /api/hello
 
