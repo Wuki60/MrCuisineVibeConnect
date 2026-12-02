@@ -71,6 +71,44 @@ object RootShell {
 }
 
 /**
+ * Autorisation root refaite à chaque démarrage.
+ *
+ * Sur les appareils lents (Android 6 / MT6580), Magisk efface au boot les politiques des
+ * applications avant que le gestionnaire de paquets ne soit prêt (`prune_su_access`). Toque
+ * démarre alors que sa règle n'existe plus : sa première demande `su` reçoit un prompt que
+ * personne ne voit, et l'expiration enregistre un refus définitif — le port série reste fermé
+ * jusqu'à une autorisation manuelle. Ce script, écrit une fois en root dans `service.d`, réécrit
+ * la règle avant la première demande de Toque ; la boucle couvre l'expiration d'un prompt déjà
+ * en attente. `notification=0` évite en plus un toast « Toque a obtenu les droits
+ * superutilisateur » à chaque démarrage.
+ */
+object BootRoot {
+    const val PATH = "/data/adb/service.d/50-toque-root.sh"
+
+    /** Contenu du script pour [uid], l'uid de l'application. */
+    fun script(uid: Int): String = buildString {
+        appendLine("#!/system/bin/sh")
+        appendLine("# Écrit par Toque. Magisk efface la politique des applications au démarrage avant")
+        appendLine("# que le gestionnaire de paquets ne soit prêt ; on la réécrit avant la première")
+        appendLine("# demande su de Toque. La boucle couvre l'expiration d'un prompt déjà en attente.")
+        appendLine("for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24; do")
+        appendLine("  magisk --sqlite \"REPLACE INTO policies (uid,policy,until,logging,notification) VALUES ($uid,2,0,1,0)\" 2>/dev/null")
+        appendLine("  sleep 5")
+        appendLine("done")
+    }
+
+    /** Écrit le script en root. Faux si `su` refuse ou si l'écriture échoue. */
+    fun install(uid: Int): Boolean {
+        val args = script(uid).trimEnd().lines().joinToString(" ") { line ->
+            "'" + line.replace("'", "'\\''") + "'"
+        }
+        val cmd = "mkdir -p /data/adb/service.d && printf '%s\\n' $args > $PATH " +
+            "&& chown root:root $PATH && chmod 755 $PATH"
+        return RootShell.run(cmd, 10_000).ok
+    }
+}
+
+/**
  * Vérifications faites en root avant d'ouvrir le port série : root, busybox, le port lui-même,
  * l'appli d'origine arrêtée, puis qui tient déjà le port. Tout part en un seul appel à `su`.
  *

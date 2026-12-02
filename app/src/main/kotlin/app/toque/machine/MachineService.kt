@@ -22,6 +22,7 @@ import app.toque.Prefs
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
+import app.toque.core.machine.BootRoot
 import app.toque.core.machine.ControllerConfig
 import app.toque.core.machine.DemoCodec
 import app.toque.core.machine.JobState
@@ -130,6 +131,14 @@ class MachineService : Service() {
                 val dev = prefs.serialDevice
                 val vendor = prefs.vendorPackage
                 log.write("machine", "robot : ${robot.displayName} ($dev, ${robot.baud} bauds)")
+                // Magisk efface la politique root des applications au démarrage sur les appareils
+                // lents ; on la refait à chaque boot depuis service.d, une seule fois par processus.
+                if (!bootRootInstalled) {
+                    bootRootInstalled = true
+                    val ok = BootRoot.install(Process.myUid())
+                    log.write("machine", if (ok) "autorisation root refaite à chaque démarrage (service.d)"
+                    else "script service.d non écrit (su refusé ou Magisk absent)")
+                }
                 ({ RootSerialTransport(dev, robot.baud, vendor, robot.extraStopPackages, robot.newCodec()) })
             }
         }
@@ -373,6 +382,9 @@ class MachineService : Service() {
         private const val CHANNEL = "machine"
         /** Valeur du bit « bol » quand le bol est en place sur ce robot (voir MachineController.bowlBitSeated). */
         private const val BOWL_BIT_SEATED = "bowlBitSeated"
+
+        /** Le script `service.d` n'est écrit qu'une fois par processus (pas à chaque reconfigure). */
+        private var bootRootInstalled = false
 
         fun formatClock(ms: Long): String {
             val s = (ms + 999) / 1000
