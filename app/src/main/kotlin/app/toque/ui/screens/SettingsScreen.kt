@@ -252,6 +252,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     // ------------------------------------------------------------------ les pages
 
     private fun screenPage(p: LinearLayout) {
+        group(p, tr("Démarrage"))
+        p.addView(toggle(tr("Ouvrir sur la cuisson manuelle"), a.prefs.startManual) { a.prefs.startManual = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Au démarrage, Toque ouvre directement la cuisson manuelle, comme l'appli d'origine ; le bouton retour ramène à l'accueil.")),
+            Ui.lp(t = 4, b = 8))
         group(p, tr("Apparence"))
         val themes = listOf("dark" to tr("Mode sombre"), "light" to tr("Mode clair"))
         p.addView(choice(tr("Thème"), dropdown(themes, if (a.prefs.lightTheme) "light" else "dark") { code ->
@@ -568,6 +572,11 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             }
             p.addView(switches.last(), Ui.lp(t = 6))
         }
+
+        // Cuisson manuelle : remettre le réglage d'ouverture après une cuisson.
+        group(p, tr("Cuisson manuelle"))
+        p.addView(toggle(tr("Réinitialiser après cuisson manuelle"), a.prefs.resetManualAfterCook) { a.prefs.resetManualAfterCook = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Après une cuisson manuelle, le bouton OK remet la durée, la température et la vitesse à leur réglage d'ouverture.")), Ui.lp(t = 4, b = 8))
     }
 
     private fun safetyPage(p: LinearLayout) {

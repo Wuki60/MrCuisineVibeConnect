@@ -113,6 +113,10 @@ class Prefs(context: Context) {
     var accentColor: Int by intPref("accentColor", 0)
     /** Thème clair (fond clair) ; faux = bleu nuit d'origine. */
     var lightTheme: Boolean by boolPref("lightTheme", false)
+    /** Au démarrage, ouvrir directement la cuisson manuelle (comme l'appli d'origine). */
+    var startManual: Boolean by boolPref("startManual", false)
+    /** Après une cuisson manuelle, OK remet durée, température et vitesse à leur réglage d'ouverture. */
+    var resetManualAfterCook: Boolean by boolPref("resetManualAfterCook", true)
     /** Un téléphone appairé peut lancer une cuisson manuelle (Réglages › Compagnon). */
     var remoteStart: Boolean by boolPref("remoteStart", true)
     /** Recettes : tare automatique en arrivant sur une étape de pesée. */

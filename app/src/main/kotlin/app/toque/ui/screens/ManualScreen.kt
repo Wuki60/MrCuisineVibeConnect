@@ -51,6 +51,8 @@ class ManualScreen(
     /** Pendant un yaourt suivi ici : sa durée maximale (12 h), sinon toucher un réglage le ramènerait à 99 min. */
     private val fermentLimits = manualLimits.copy(maxSeconds = (Limits.MAX_MS_FERMENT / 1000).toInt())
     private var set = app.toque.core.recipes.StepSettings.manualStart(preset, manualLimits)
+    /** Réglage d'ouverture, pour le remettre après une cuisson manuelle. */
+    private val initialSet = set
     private val seconds get() = set.seconds
     private val tempLevel get() = set.tempLevel
     /** °C réglés (40 °C sur le Smart compris) ; 0 = sans chauffe. */
@@ -74,6 +76,8 @@ class ManualScreen(
     private lateinit var turbo: HoldButton
     private var live = false
     private var wasLive = false
+    /** Le snapshot précédent portait une cuisson manuelle terminée (FINISHED). */
+    private var wasEnded = false
     /** Cuisson manuelle à une phase en cours, au démarrage ou en pause : les cartes la suivent et la règlent. */
     private var following = false
     private var wasFollowing = false
@@ -131,6 +135,8 @@ class ManualScreen(
         right.addView(weight, Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
         hint = Ui.text(c, "", 16f, Ui.WARN).apply { gravity = Gravity.CENTER }
         right.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+        val balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
+        right.addView(balanceBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
         startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
         else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
         right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
@@ -298,6 +304,14 @@ class ManualScreen(
         showRing(s)
         weight.text = if (s.hasSample) tr("Balance : %d g", s.weightG) else tr("Base non connectée")
         if (onPick != null) return
+        val ended = s.kind?.name == "MANUAL" && s.state == JobState.FINISHED
+        if (wasEnded && s.kind == null) {
+            if (a.prefs.resetManualAfterCook) {
+                set = initialSet.copy(limits = manualLimits)
+                refresh()
+            }
+        }
+        wasEnded = ended
         val manualJob = s.kind?.name == "MANUAL" && (s.state == JobState.RUNNING || s.state == JobState.STARTING || s.state == JobState.PAUSED)
         live = manualJob && s.state != JobState.PAUSED
         following = manualJob && s.phaseCount == 1

@@ -176,6 +176,9 @@ class MainActivity : Activity() {
         app.companion?.refreshRobot()
         SyncService.schedule(this)
         push(HomeScreen(this))
+        // L'appli d'origine ouvre sur la cuisson manuelle. L'accueil reste dessous : le bouton
+        // retour y ramène, et les cartes de l'accueil continuent de suivre la cuisson.
+        if (prefs.startManual) push(ManualScreen(this))
         if (reopenSettings) {
             reopenSettings = false
             push(SettingsScreen.reopened(this))
