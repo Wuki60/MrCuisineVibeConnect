@@ -1065,5 +1065,9 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Dieser Bildschirm lässt sich nicht aus Toque öffnen.",
   "Extinction totale": "Tiefschlaf",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "Im Ruhezustand schaltet der Standby auch den Motorsockel und den ganzen Bildschirm aus. Eine Berührung des Bildschirms oder des Drehknopfs weckt alles auf; vorher kann nichts starten, auch nicht vom Handy aus.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Sockel im Standby: Berühren Sie den Bildschirm des Roboters, um ihn zu wecken"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Sockel im Standby: Berühren Sie den Bildschirm des Roboters, um ihn zu wecken",
+  "Ignorer": "Überspringen",
+  "Préchauffage · %s": "Vorheizen · %s",
+  "Pas de préchauffage en cours": "Kein Vorheizen aktiv",
+  "Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile. La durée démarre quand l'eau est chaude.": "Mindestens 500 g Wasser in die Schüssel geben. Bei 120 °C bleibt das Messer stehen. Die Zeit läuft, sobald das Wasser heiß ist."
 }

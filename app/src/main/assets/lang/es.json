@@ -1065,5 +1065,9 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "Esta pantalla no se abre desde Toque.",
   "Extinction totale": "Apagado profundo",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "En reposo, el modo de espera también apaga la base del motor y toda la pantalla. Un toque en la pantalla o en el mando lo despierta todo; antes no puede arrancar nada, ni siquiera desde un teléfono.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base en reposo: toca la pantalla del robot para despertarla"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base en reposo: toca la pantalla del robot para despertarla",
+  "Ignorer": "Omitir",
+  "Préchauffage · %s": "Precalentando · %s",
+  "Pas de préchauffage en cours": "No hay precalentamiento en curso",
+  "Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile. La durée démarre quand l'eau est chaude.": "Pon al menos 500 g de agua en el vaso. 120 °C, la cuchilla no gira. El tiempo empieza cuando el agua está caliente."
 }
