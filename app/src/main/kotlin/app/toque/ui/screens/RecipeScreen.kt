@@ -73,6 +73,9 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
                 outline.setRoundRect(0, 0, view.width, view.height, Ui.uf(24f))
         }
         ImageLoader.load(img, a.app.recipes.imageFile(recipe.image), Ui.u(420))
+        // Toucher la photo l'affiche en grand ; toucher n'importe où la referme.
+        val photoFile = a.app.recipes.imageFile(recipe.image)
+        if (photoFile != null && photoFile.exists()) header.setOnClickListener { showPhoto(photoFile) }
         header.addView(receivedBadge, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply {
             leftMargin = Ui.u(10); topMargin = Ui.u(10)
         })
@@ -649,6 +652,20 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
             row.setOnClickListener { editStepSetting(i) }
         }
         return row
+    }
+
+    /** Photo de la recette en grand (entière, sans recadrage) dans une fenêtre qui se referme d'un toucher. */
+    private fun showPhoto(file: java.io.File) {
+        val big = ImageView(c).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            adjustViewBounds = true
+            maxHeight = (a.overlayRoom() - Ui.u(48)).coerceAtLeast(Ui.u(200))
+        }
+        ImageLoader.load(big, file, Ui.u(900))
+        val card = FrameLayout(c)
+        card.addView(big, Ui.flp(Ui.MATCH, Ui.WRAP, Gravity.CENTER))
+        a.showOverlay(card, width = 900)
+        card.setOnClickListener { a.closeOverlay() }
     }
 
     private fun editMine() = a.push(RecipeEditScreen(a, recipe, isNew = false))
