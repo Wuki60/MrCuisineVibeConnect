@@ -1065,5 +1065,9 @@
   "Cet écran ne s'ouvre pas depuis Toque.": "This screen cannot be opened from Toque.",
   "Extinction totale": "Deep sleep",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "At rest, standby also turns off the motor base and the whole screen. A touch on the screen or the knob wakes everything; nothing can start before, not even from a phone.",
-  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it"
+  "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: touch the robot's screen to wake it",
+  "Ignorer": "Skip",
+  "Préchauffage · %s": "Preheating · %s",
+  "Pas de préchauffage en cours": "No preheating in progress",
+  "Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile. La durée démarre quand l'eau est chaude.": "Put at least 500 g of water in the bowl. 120 °C, the blade stays still. The time starts once the water is hot."
 }
