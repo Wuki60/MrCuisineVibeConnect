@@ -71,6 +71,7 @@ object Ipc {
         b.putBoolean("hot", j.hotBlendConfirmed)
         b.putBoolean("standaloneManual", j.standaloneManual)
         b.putString("recipeJobOwner", j.recipeJobOwner)
+        b.putBoolean("guidedAdjustment", j.guidedAdjustment)
         b.putBoolean("cooldown", j.cooldown)
         b.putBoolean("ferment", j.ferment)
         b.putIntArray("ops", j.phases.map { it.setting.operation.wire }.toIntArray())
@@ -130,6 +131,7 @@ object Ipc {
             hotBlendConfirmed = b.getBoolean("hot"),
             standaloneManual = b.getBoolean("standaloneManual"),
             recipeJobOwner = b.getString("recipeJobOwner").orEmpty(),
+            guidedAdjustment = b.getBoolean("guidedAdjustment"),
             cooldown = b.getBoolean("cooldown"),
             ferment = b.getBoolean("ferment"),
         )

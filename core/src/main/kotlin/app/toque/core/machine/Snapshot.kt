@@ -58,6 +58,7 @@ data class Snapshot(
     val standaloneManual: Boolean = false,
     /** An empty owner denotes an independent job. Legacy hosts may omit ownership. */
     val recipeJobOwner: String? = null,
+    val guidedAdjustment: Boolean = false,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
     val turboActive: Boolean = false,
@@ -106,7 +107,7 @@ data class Snapshot(
         "waitingStop" to waitingStop, "jobSpeed" to jobSpeed, "jobTempLevel" to jobTempLevel,
         "jobTempC" to jobTempC, "jobProgram" to jobProgram,
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed, "jobFerment" to jobFerment,
-        "standaloneManual" to standaloneManual,
+        "standaloneManual" to standaloneManual, "guidedAdjustment" to guidedAdjustment,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
         "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
@@ -136,6 +137,7 @@ data class Snapshot(
                 jobReverse = b("jobReverse"), accessory = s("accessory").ifEmpty { Accessory.BLADE.name },
                 hotBlendConfirmed = b("hotBlendConfirmed"), jobFerment = b("jobFerment"), turboActive = b("turboActive"),
                 standaloneManual = b("standaloneManual"), recipeJobOwner = m["recipeJobOwner"] as? String,
+                guidedAdjustment = b("guidedAdjustment"),
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),

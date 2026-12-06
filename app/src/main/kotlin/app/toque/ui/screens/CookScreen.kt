@@ -240,7 +240,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** « Arrêter la recette » : confirmation d'abord (rouge), « Continuer » ne change rien. */
     private fun askStop() {
-        val running = launchedActive(a.snapshot)
+        val running = recipeJobActive(a.snapshot)
         a.confirm(tr("Arrêter la recette ?"),
             if (running) tr("Le programme en cours s'arrête, et la recette ne sera plus proposée sur l'accueil.")
             else tr("La recette ne sera plus proposée sur l'accueil."),
@@ -835,12 +835,16 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
     }
 
-    private fun ownsLaunchedJob(s: Snapshot): Boolean =
-        launchedStep >= 0 && s.jobActive && s.recipeJobOwner == recipe.id && s.jobLabel == launchedLabel
+    private fun recipeOwnsJob(s: Snapshot): Boolean = s.jobActive && s.recipeJobOwner == recipe.id
 
-    /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */
+    private fun recipeJobActive(s: Snapshot): Boolean =
+        recipeOwnsJob(s) && s.state != JobState.FINISHED && s.state != JobState.ABORTED
+
+    private fun ownsLaunchedJob(s: Snapshot): Boolean =
+        launchedStep >= 0 && recipeOwnsJob(s) && s.jobLabel == launchedLabel
+
     private fun launchedActive(s: Snapshot): Boolean =
-        ownsLaunchedJob(s) && s.state != JobState.FINISHED && s.state != JobState.ABORTED
+        launchedStep >= 0 && recipeJobActive(s) && s.jobLabel == launchedLabel
 
     /** Ce que le robot attend de la personne en ce moment. */
     private fun waitingFor(s: Snapshot): WaitingFor {

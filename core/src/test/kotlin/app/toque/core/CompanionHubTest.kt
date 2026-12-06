@@ -407,6 +407,28 @@ class CompanionHubTest {
         assertEquals("recipe", state(f, t).last?.kind)
     }
 
+    @Test fun finishingAnAdjustmentLeavesTheRecipeActivityOpen() {
+        val b = Bench().ready()
+        val f = HubFixture(FakeHost(b.c))
+        val token = f.pair()
+        val recipe = CompanionData.veloute
+        f.hub.updateSession(CookSession.of(recipe, 2, running = listOf(2)))
+        f.hub.updateMachine(b.snap)
+        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)
+            .copy(recipeJobOwner = recipe.id, guidedAdjustment = true)
+        assertTrue(b.c.startJob(spec).ok)
+        b.step(600)
+        f.hub.updateMachine(b.snap)
+        b.step(3_500)
+        f.hub.updateMachine(b.snap)
+        f.hub.endSession(completed = true)
+
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        assertTrue(page.entries.any { it.kind == "job_finished" })
+        assertFalse(page.entries.any { it.kind == "step_finished" })
+        assertTrue(page.entries.any { it.kind == "recipe_finished" })
+    }
+
     @Test fun journalTracksJobsSessionsAndAlertsWithSequenceNumbers() {
         val b = Bench().ready()
         val f = HubFixture(FakeHost(b.c))
@@ -424,7 +446,7 @@ class CompanionHubTest {
         f.hub.updateSession(CookSession.of(r, 1, setOf(0), waitingFor = WaitingFor.WEIGH))
         f.hub.updateSession(CookSession.of(r, 1, setOf(0), waitingFor = WaitingFor.WEIGH))
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), waitingFor = WaitingFor.LAUNCH, weighed = mapOf(1 to 21)))
-        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)
+        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000).copy(recipeJobOwner = r.id)
         assertTrue(b.c.startJob(spec).ok)
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), listOf(2), WaitingFor.NOTHING, mapOf(1 to 21)))
         sync()

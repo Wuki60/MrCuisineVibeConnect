@@ -906,6 +906,7 @@ class MainActivity : Activity() {
         canStart: () -> Boolean = { true },
         done: (Verdict) -> Unit = {},
     ) {
+        if (!canStart()) return
         machine.start(spec) { v ->
             if (!canStart()) return@start
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {

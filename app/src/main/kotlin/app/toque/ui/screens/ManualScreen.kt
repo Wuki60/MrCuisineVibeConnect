@@ -201,6 +201,7 @@ class ManualScreen(
             label = adjustment?.label ?: job.label,
             standaloneManual = standaloneManual,
             recipeJobOwner = adjustment?.owner.orEmpty(),
+            guidedAdjustment = adjustment != null,
         )
     }
 

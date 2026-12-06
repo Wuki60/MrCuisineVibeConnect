@@ -522,9 +522,14 @@ class CompanionHub(
                 val a = sessionActivity
                 jobActivity = a
                 jobStep = sess.running.firstOrNull() ?: sess.current
-                val summary = sess.steps.getOrNull(jobStep)?.step?.machine?.summary ?: jobSummary(s)
-                journal.add(wall, "step_started", tr("Étape %d lancée : %s", jobStep + 1, summary),
-                    activityId = a?.id ?: 0, stepIndex = jobStep)
+                if (s.guidedAdjustment) {
+                    journal.add(wall, "job_started", tr("Démarrage sur le robot : %s", s.jobLabel),
+                        activityId = a?.id ?: 0, stepIndex = jobStep)
+                } else {
+                    val summary = sess.steps.getOrNull(jobStep)?.step?.machine?.summary ?: jobSummary(s)
+                    journal.add(wall, "step_started", tr("Étape %d lancée : %s", jobStep + 1, summary),
+                        activityId = a?.id ?: 0, stepIndex = jobStep)
+                }
             } else {
                 val a = journal.start(wall, if (manual) "manual" else "program", s.jobLabel, summary = jobSummary(s), totalMs = s.totalMs)
                 jobActivity = a
@@ -564,11 +569,11 @@ class CompanionHub(
             val a = jobActivity
             val inSession = session != null && a != null && a === sessionActivity
             if (ss == JobState.FINISHED) {
-                if (inSession) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
+                if (inSession && !s.guidedAdjustment) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
                     activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
                 else {
                     journal.add(wall, "job_finished", tr("Terminé : %s", s.jobLabel), Alerts.JOB_END, activityId = activityId, elapsedMs = s.elapsedMs)
-                    if (a != null) journal.end(a, wall, "finished")
+                    if (a != null && !inSession) journal.end(a, wall, "finished")
                 }
             } else {
                 val stopper = recent("stop", mono)
