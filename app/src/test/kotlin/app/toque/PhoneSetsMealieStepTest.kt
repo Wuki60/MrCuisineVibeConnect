@@ -284,7 +284,14 @@ class PhoneSetsMealieStepTest {
         start()
         val phone = pairPhone()
         val recipe = app().recipes.getAdjusted(soupe.id)!!
+        app().prefs.guidedRecipe = "previous-recipe"
+        app().prefs.guidedStep = 3
         activity.push(CookScreen(activity, recipe, 0))
+        click("Cuisson manuelle")
+        activity.back()
+        idle()
+        assertEquals("previous-recipe", app().prefs.guidedRecipe)
+        assertEquals(3, app().prefs.guidedStep)
         click("Cuisson manuelle")
         assertTrue(activity.current is ManualScreen)
         assertNotNull(offMain { phone.state().session })
@@ -300,6 +307,27 @@ class PhoneSetsMealieStepTest {
         val state = offMain { phone.state() }
         assertNull(state.session)
         assertNotNull(state.suspendedSession)
+        assertEquals(recipe.id, app().prefs.guidedRecipe)
+        assertEquals(0, app().prefs.guidedStep)
+    }
+
+    @Test fun guideAdvancesWhenReturningFromAnAdjustmentOpenedAfterCompletion() {
+        start()
+        app().prefs.chainSteps = false
+        val machine = StepMachine(seconds = 2, speed = 1)
+        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("Servir.")))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Lancer")
+        waitFor("guided program finished") { activity.snapshot.state == JobState.FINISHED }
+
+        click("Ajuster à la main")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        assertTrue(activity.current is ManualScreen)
+        activity.back()
+        idle()
+
+        assertNotNull(findShown("ÉTAPE 2 SUR 2"))
+        assertNotNull(findShown("Servir."))
     }
 
     @Test fun aPhoneStoppingTheRecipeLeavesManualCookingOnScreen() {

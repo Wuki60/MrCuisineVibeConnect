@@ -589,6 +589,9 @@ class MainActivity : Activity() {
     /** Retour à l'accueil (maison) ; un écran aux modifications non enregistrées demande d'abord confirmation. */
     fun home() {
         for (i in stack.size - 1 downTo 1) if (!stack[i].canLeave { home() }) return
+        if ((current as? ManualScreen)?.standaloneManual == true) {
+            (stack.getOrNull(stack.lastIndex - 1) as? CookScreen)?.saveBookmarkFromManualCooking()
+        }
         hideKeyboard()
         while (stack.size > 1) stack.removeAt(stack.size - 1).onHide()
         show(stack.first())

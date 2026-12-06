@@ -118,6 +118,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private var launchedCount = 1
     /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
     private var seenPhase = -1
+    private var advanceWhenVisible: (() -> Unit)? = null
     /** « Mixer quand même » à chaud déjà accepté pendant cette recette : pas de nouvelle question. */
     private var hotBlendOk = false
     /** Message fixe de l'étape (vérification, refus), réaffiché hors cuisson. */
@@ -163,8 +164,6 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
             if (canOpenManualCooking(a.snapshot)) {
-                a.prefs.guidedRecipe = recipe.id
-                a.prefs.guidedStep = index
                 a.push(ManualScreen(a, standaloneManual = true))
             }
         }
@@ -266,6 +265,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             (a.current as? ManualScreen)?.standaloneManual == true -> a.removeCoveredScreen(this)
             a.isOnStack(this) -> a.home()
         }
+    }
+
+    internal fun saveBookmarkFromManualCooking() {
+        if (stopped) return
+        a.prefs.guidedRecipe = recipe.id
+        a.prefs.guidedStep = index
     }
 
     private fun go(i: Int) {
@@ -644,6 +649,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         unsubTimers?.invoke()
         unsubTimers = Timers.of(a).listen { refreshOffer() }
         refreshOffer()
+        val advance = advanceWhenVisible
+        advanceWhenVisible = null
+        advance?.invoke()
     }
 
     private fun launch() {
@@ -927,17 +935,22 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             if (index != finished) go(finished)
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
-            view.postDelayed({
-                if (index == finished && !stopped && !a.snapshot.busy && a.current === this) {
-                    a.machine.clearFinished()
-                    if (index < recipe.steps.size - 1) {
-                        // Étape enchaînée : le réglage a été vu avec la première étape de la série.
-                        if (chain) reviewed += finished + 1
-                        go(finished + 1)
-                        if (chain) launch()
-                    }
-                }
-            }, if (chain) 400L else 1_500L)
+            Handler(Looper.getMainLooper()).postDelayed({ advanceFromFinishedJob(finished, chain) }, if (chain) 400L else 1_500L)
+        }
+    }
+
+    private fun advanceFromFinishedJob(finished: Int, chain: Boolean) {
+        if (index != finished || stopped || a.snapshot.busy || a.machine.isStartingJob || !a.isOnStack(this)) return
+        if (a.current !== this) {
+            advanceWhenVisible = { advanceFromFinishedJob(finished, chain) }
+            return
+        }
+        a.machine.clearFinished()
+        if (finished < recipe.steps.lastIndex) {
+            // The first step in the chain already showed the settings.
+            if (chain) reviewed += finished + 1
+            go(finished + 1)
+            if (chain) launch()
         }
     }
 
