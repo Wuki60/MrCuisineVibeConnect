@@ -1105,5 +1105,7 @@
   "Clair": "Light",
   "Sombre uni": "Flat Dark",
   "Noël": "Christmas",
-  "Le robot est occupé ou une recette attend déjà": "The robot is busy or a recipe is already waiting"
+  "Le robot est occupé ou une recette attend déjà": "The robot is busy or a recipe is already waiting",
+  "Émulation des programmes du Smart": "Smart program emulation",
+  "Ajoute les programmes automatiques du Smart, adaptés aux paliers de température du Connect.": "Adds Smart automatic programs, adapted to Connect temperature steps."
 }

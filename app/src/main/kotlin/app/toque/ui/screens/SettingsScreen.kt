@@ -96,6 +96,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private val followAdb: () -> Unit = { renderAdbDot() }
     private lateinit var companionText: TextView
     private lateinit var phonesBox: LinearLayout
+    private lateinit var emulateBox: LinearLayout
     /** Point sur « Avancé » et phrase au-dessus de « Machine » : tant que Toque ne pilote pas le vrai moteur. */
     private lateinit var modeDot: View
     /** Point vert sur la case « ADB par Wi-Fi » de « Avancé » quand il est ouvert. */
@@ -616,9 +617,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
 
     /** Les lignes de la liste des programmes : ▲ ▼, le nom, l'interrupteur « affiché ». [moved] : la ligne à mettre en évidence. */
     private fun renderPrograms(list: LinearLayout, reset: View, moved: Feature?) {
-        val features = ProgramsScreen.features(a.prefs.programOrder)
+        val features = ProgramsScreen.features(a.prefs.programOrder, a.prefs)
         list.removeAllViews()
-        reset.visibility = if (features == ProgramsScreen.features()) View.GONE else View.VISIBLE
+        reset.visibility = if (features == ProgramsScreen.features(a.prefs)) View.GONE else View.VISIBLE
         fun move(f: Feature, by: Int) {
             val order = features.toMutableList()
             val i = order.indexOf(f)
@@ -816,6 +817,11 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         robotText = hint("")
         robot.addView(robotText, Ui.lp(t = 4))
         p.addView(setting(robot, Ui.button(c, tr("Changer de robot"), Ui.Style.SECONDARY, height = 52, textSize = 18f) { a.askRobot() }), Ui.lp(t = 10, b = 8))
+        emulateBox = Ui.vertical(c)
+        emulateBox.addView(toggle(tr("Émulation des programmes du Smart"), a.prefs.emulateSmartPrograms) { a.prefs.emulateSmartPrograms = it }, Ui.lp(t = 8))
+        emulateBox.addView(hint(tr("Ajoute les programmes automatiques du Smart, adaptés aux paliers de température du Connect.")),
+            Ui.lp(t = 4, b = 8))
+        p.addView(emulateBox)
         renderRobot()
         line(p)
 
@@ -1081,6 +1087,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         robotText.text = if (!a.prefs.robotConfirmed) tr("Pas encore choisi : la liaison avec la base reste fermée en « Machine réelle ».")
             else p.displayName + " (" + p.models.joinToString(", ") + ")" + if (p.tested) "" else
                 "\n" + tr("En test : le projet ne l'a pas essayé lui-même, vos retours sont attendus sur GitHub.")
+        if (::emulateBox.isInitialized) {
+            emulateBox.visibility = if (p == RobotProfiles.MC_CONNECT) View.VISIBLE else View.GONE
+        }
     }
 
     private fun renderModes() {
