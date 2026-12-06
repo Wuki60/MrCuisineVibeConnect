@@ -22,6 +22,7 @@ import app.toque.core.recipes.StepSettings
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.screens.CookScreen
+import app.toque.ui.screens.ManualScreen
 import app.toque.ui.screens.RecipeScreen
 import app.toque.ui.screens.StepEditScreen
 import org.junit.After
@@ -197,6 +198,23 @@ class PhoneSetsMealieStepTest {
         }
         fail("le robot aurait dû refuser")
         throw AssertionError()
+    }
+
+    @Test fun manualCookingOpensFromAnUnconfiguredStepAndBackReturnsToIt() {
+        start()
+        val recipe = app().recipes.getAdjusted(soupe.id)!!
+        activity.push(CookScreen(activity, recipe, 0))
+        assertNotNull(findShown("ÉTAPE 1 SUR 4"))
+
+        click("Cuisson manuelle")
+        assertTrue(activity.current is ManualScreen)
+        assertFalse(activity.snapshot.jobActive)
+
+        activity.back()
+        idle()
+        assertTrue(activity.current is CookScreen)
+        assertNotNull(findShown("ÉTAPE 1 SUR 4"))
+        assertNotNull(findShown("Mettre les légumes dans le bol."))
     }
 
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {

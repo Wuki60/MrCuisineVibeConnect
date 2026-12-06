@@ -583,6 +583,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             panel.addView(box, Ui.lp(t = 10))
             refreshOffer()
         }
+        if (step.weigh == null) {
+            panel.addView(Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
+                a.push(ManualScreen(a))
+            }, Ui.lp(t = 8))
+        }
         if (IngredientsCard.has(recipe)) {
             panel.addView(Ui.button(c, tr("Tous les ingrédients"), Ui.Style.GHOST, Icon.Kind.BOOK, height = 56, textSize = 17f) {
                 IngredientsCard.show(a, recipe)
