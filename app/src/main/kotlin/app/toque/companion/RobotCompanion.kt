@@ -1,5 +1,7 @@
 package app.toque.companion
 
+import app.toque.Prefs
+import app.toque.core.recipes.RecipeCodec
 import app.toque.core.companion.CommandResult
 import android.app.Activity
 import android.app.Application
@@ -134,7 +136,8 @@ class RobotCompanion(private val app: ToqueApp) {
     fun start() {
         if (started) return
         started = true
-        if (app.prefs.guidedRecipe.isNotEmpty()) hub.prepareSuspendedRecipeRestore(app.prefs.guidedRun)
+        val saved = app.prefs.guidedProgress()
+        if (saved.recipeId.isNotEmpty()) hub.prepareSuspendedRecipeRestore(saved.runId)
         app.machine.onSnapshot { s -> safe("instantané") { hub.updateMachine(s) } }
         app.machine.onEvent { e -> safe("évènement") { hub.onMachineEvent(e) } }
         refreshRobot()
@@ -148,9 +151,9 @@ class RobotCompanion(private val app: ToqueApp) {
         app.recipes.onAdjusted { id -> safe("personnes") { app.recipes.getAdjusted(id)?.let { hub.recipeServingsChanged(id, it.servings) } } }
         io.execute {
             try {
-                restoreSuspended()
+                restoreSuspended(saved)
             } finally {
-                hub.finishSuspendedRecipeRestore()
+                main.post { hub.finishSuspendedRecipeRestore() }
             }
             restoreWaiting()
         }
@@ -258,15 +261,18 @@ class RobotCompanion(private val app: ToqueApp) {
      * Après un redémarrage : la recette que l'accueil propose de reprendre, vue par les téléphones en
      * `suspendedSession` (étape où elle en était, étapes d'avant faites), jusqu'à sa reprise ou son abandon.
      */
-    private fun restoreSuspended() {
+    private fun restoreSuspended(saved: Prefs.GuidedProgress) {
         try {
-            val id = app.prefs.guidedRecipe
-            if (id.isEmpty()) return
-            val r = app.recipes.getAdjusted(id) ?: return
+            if (saved.recipeId.isEmpty()) return
+            val r = app.recipes.getAdjusted(saved.recipeId) ?: return
             if (r.steps.isEmpty()) return
-            val step = app.prefs.guidedStep.coerceIn(0, r.steps.size - 1)
-            val runId = app.prefs.guidedRun.ifEmpty { r.id }
-            hub.suspendSession(CookSession.of(r, step, (0 until step).toSet(), runId = runId))
+            if (saved.stepVersion.isNotEmpty() && saved.stepVersion != RecipeCodec.guidedStepVersion(r)) return
+            val step = saved.step.coerceIn(0, r.steps.size - 1)
+            val runId = saved.runId.ifEmpty { r.id }
+            val restored = CookSession.of(r, step, (0 until step).toSet(), runId = runId)
+            main.post {
+                if (app.prefs.guidedProgress() == saved) hub.suspendSession(restored)
+            }
         } catch (t: Throwable) {
             app.log.write("compagnon", "recette à reprendre illisible : $t")
         }

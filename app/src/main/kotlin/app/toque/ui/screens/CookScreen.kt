@@ -24,6 +24,7 @@ import app.toque.core.recipes.PermittedSetting
 import app.toque.core.recipes.Portions
 import app.toque.core.time.KitchenTimerList
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepDurations
 import app.toque.core.recipes.StepIngredients
@@ -47,13 +48,18 @@ import java.util.UUID
  * la lame (sauf changement de sens). La progression est mémorisée (reprise après coupure).
  */
 class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, resume: Boolean = false) : Screen(a) {
-    private val jobOwner = a.prefs.guidedRun
-        .takeIf { resume && a.prefs.guidedRecipe == recipe.id && it.isNotEmpty() } ?: UUID.randomUUID().toString()
+    private val stepVersion = RecipeCodec.guidedStepVersion(recipe)
+    private val bookmark = a.prefs.guidedProgress()
+    private val stepsChanged = resume && bookmark.stepVersion.isNotEmpty() && bookmark.stepVersion != stepVersion
+    private val jobOwner = bookmark.runId
+        .takeIf { resume && !stepsChanged && bookmark.recipeId == recipe.id && it.isNotEmpty() } ?: UUID.randomUUID().toString()
+    private val firstStep = if (stepsChanged) 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
     init {
-        val step = startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
-        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner)
+        rememberGuidedStep(firstStep)
     }
+
+    private fun rememberGuidedStep(step: Int) = a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion)
 
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
@@ -81,7 +87,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
     }
 
     override val title = recipe.title
-    private var index = startStep.coerceIn(0, maxOf(0, recipe.steps.size - 1))
+    private var index = firstStep
     /** Ouverture de l'écran, pour la durée affichée à la fin (seulement si la recette a été suivie depuis le début). */
     private val openedAt = SystemClock.elapsedRealtime()
     private val fromStart = index == 0
@@ -173,7 +179,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
             if (!a.snapshot.busy && !a.machine.isStartingJob) {
-                a.prefs.saveGuidedProgress(recipe.id, index, jobOwner)
+                rememberGuidedStep(index)
                 a.push(ManualScreen(a, standaloneManual = true))
             }
         }
@@ -283,7 +289,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
         hotAsked.clear()
         index = i
         weighArmed = false
-        a.prefs.saveGuidedProgress(recipe.id, index, jobOwner)
+        rememberGuidedStep(index)
         autoTare()
         render()
     }
@@ -493,7 +499,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
             panel.addView(Ui.button(c, tr("Ajuster à la main"), Ui.Style.GHOST, height = 46, textSize = 16f) {
                 // Réglage adopté : la cuisson manuelle part de lui (sinon celui de la recette, comme avant).
                 val stepIndex = index
-                a.prefs.saveGuidedProgress(recipe.id, stepIndex, jobOwner)
+                rememberGuidedStep(stepIndex)
                 val label = stepJobLabel(stepIndex)
                 val adjustment = ManualScreen.GuidedAdjustment(
                     label = label,
@@ -685,7 +691,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
         val count = series?.phases?.size ?: 1
         val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
             ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count) ?: return
-        a.prefs.saveGuidedProgress(recipe.id, first, jobOwner)
+        rememberGuidedStep(first)
         noteWeighed(first)
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() },
             canStart = { !stopped }) { v ->

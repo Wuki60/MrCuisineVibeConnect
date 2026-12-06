@@ -253,6 +253,9 @@ object RecipeCodec {
         },
     )
 
+    /** Fingerprint of the ordered recipe steps and their machine settings. */
+    fun guidedStepVersion(recipe: Recipe): String = OwnStepSettings.fingerprint(Json.write(toMap(recipe)["steps"]))
+
     fun fromMap(m: Map<String, Any?>, fallbackSource: RecipeSource = RecipeSource.IMPORTED): Recipe? {
         val title = m.str("title")?.trim().orEmpty()
         if (title.isEmpty()) return null

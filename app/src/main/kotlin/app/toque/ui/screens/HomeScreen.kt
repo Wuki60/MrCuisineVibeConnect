@@ -351,7 +351,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val repo = a.app.recipes
         if (repo.loaded) {
             val title = repo.index.entry(guided)?.title ?: run {
-                clearGuidedProgress()
+                if (runCatching { repo.get(guided) == null }.getOrDefault(false)) clearGuidedProgress()
                 return null
             }
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
