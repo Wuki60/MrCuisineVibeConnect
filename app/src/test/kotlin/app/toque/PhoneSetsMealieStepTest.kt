@@ -183,11 +183,11 @@ class PhoneSetsMealieStepTest {
     private fun findShown(text: String): TextView? = findAll(decor, text).lastOrNull { shown(it) }
     private fun countShown(text: String): Int = findAll(decor, text).count { shown(it) }
 
-    private fun buttonOf(text: String): View {
-        var x: View = findShown(text) ?: throw AssertionError("texte absent : $text")
-        while (!x.isClickable) x = x.parent as View
-        return x
-    }
+    private fun buttonOf(text: String): View =
+        findAll(decor, text).asReversed().asSequence()
+            .filter(::shown)
+            .mapNotNull { label -> generateSequence<View>(label) { it.parent as? View }.firstOrNull { it.isClickable } }
+            .firstOrNull() ?: throw AssertionError("No visible button with the label $text")
 
     private fun click(text: String) {
         buttonOf(text).performClick()
