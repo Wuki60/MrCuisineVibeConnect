@@ -276,6 +276,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     private fun go(i: Int) {
         if (i < 0 || i >= recipe.steps.size) return
+        advanceWhenVisible = null
         if (i > index) noteWeighed(index)
         hotAsked.clear()
         index = i
@@ -650,9 +651,15 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         unsubTimers?.invoke()
         unsubTimers = Timers.of(a).listen { refreshOffer() }
         refreshOffer()
-        val advance = advanceWhenVisible
+    }
+
+    private fun runDeferredAdvance(s: Snapshot) {
+        val advance = advanceWhenVisible ?: return
+        val nextWeighing = a.prefs.autoTareSteps && recipe.steps.getOrNull(index + 1)?.weigh != null
+        if (nextWeighing && (s.busy || !s.ready || a.machine.isStartingJob ||
+                (a.prefs.requireBowl && !s.bowlDetected))) return
         advanceWhenVisible = null
-        advance?.invoke()
+        advance()
     }
 
     private fun launch() {
@@ -726,6 +733,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     override fun onSnapshot(s: Snapshot) {
+        if (a.current === this) runDeferredAdvance(s)
         showSnapshot(s)
         publish()
     }
@@ -937,25 +945,28 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             if (index != finished) go(finished)
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
-            val startRequests = a.machine.startRequests
+            val acceptedStarts = a.machine.acceptedStarts
             val guideHides = hideCount
             Handler(Looper.getMainLooper()).postDelayed({
-                advanceFromFinishedJob(finished, chain, startRequests, guideHides)
+                advanceFromFinishedJob(finished, chain, acceptedStarts, guideHides)
             }, if (chain) 400L else 1_500L)
         }
     }
 
-    private fun advanceFromFinishedJob(finished: Int, chain: Boolean, startRequests: Long, guideHides: Int) {
+    private fun advanceFromFinishedJob(finished: Int, chain: Boolean, acceptedStarts: Long, guideHides: Int) {
         if (index != finished || stopped || !a.isOnStack(this)) return
-        if (a.current !== this) {
+        if (a.current !== this || hideCount != guideHides) {
             advanceWhenVisible = { showStepAfter(finished, autoStart = false) }
+            if (a.current === this) runDeferredAdvance(a.snapshot)
             return
         }
-        if (hideCount != guideHides) {
-            showStepAfter(finished, autoStart = false)
+        if (a.machine.acceptedStarts != acceptedStarts || a.snapshot.busy) return
+        if (a.machine.isStartingJob) {
+            Handler(Looper.getMainLooper()).postDelayed({
+                advanceFromFinishedJob(finished, chain, acceptedStarts, guideHides)
+            }, 100L)
             return
         }
-        if (a.machine.startRequests != startRequests || a.snapshot.busy || a.machine.isStartingJob) return
         if (a.snapshot.state == JobState.FINISHED) a.machine.clearFinished()
         showStepAfter(finished, autoStart = chain && a.prefs.chainSteps)
     }

@@ -37,7 +37,7 @@ class MachineClient(private val context: Context) {
     private val eventListeners = ArrayList<(MachineEvent) -> Unit>()
     private val pending = HashMap<Int, (Verdict) -> Unit>()
     private var nextId = 1
-    internal var startRequests = 0L
+    internal var acceptedStarts = 0L
         private set
     private var pendingStarts = 0
     private var acceptedStart: JobSpec? = null
@@ -126,10 +126,10 @@ class MachineClient(private val context: Context) {
     }
 
     fun start(spec: JobSpec, cb: (Verdict) -> Unit) {
-        startRequests++
         pendingStarts++
         sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec)) { verdict ->
             pendingStarts--
+            if (verdict.ok) acceptedStarts++
             if (verdict.ok && (!snapshot.busy || snapshot.jobLabel != spec.label ||
                     snapshot.standaloneManual != spec.standaloneManual)) {
                 // A successful reply can arrive before the first snapshot of the new job.

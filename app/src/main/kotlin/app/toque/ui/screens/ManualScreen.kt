@@ -245,6 +245,7 @@ class ManualScreen private constructor(
                     else tr("Ce robot ne mesure pas toujours la température du bol : Toque considère le contenu comme chaud. Passer à la vitesse %d ?", shown)
                 a.confirm(tr("Contenu chaud"), q, tr("Confirmer"), icon = Icon.Kind.THERMO) {
                     if (followsManualJob(a.snapshot)) a.machine.adjust(sp, tl, rv, total, true, sl) { a.refusal(it) }
+                    else a.toast(tr("Programme terminé"))
                 }
                 resync()
             } else {
