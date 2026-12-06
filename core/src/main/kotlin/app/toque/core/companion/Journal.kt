@@ -72,8 +72,10 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
         val a = Activity(nextActivity++, kind, title, recipeId, stepCount, handSteps, at, summary, totalMs)
         activities += a
         while (activities.size > maxActivities) {
-            val oldestCompleted = activities.indexOfFirst { it.completionOrder > 0 }
-            activities.removeAt(oldestCompleted.coerceAtLeast(0))
+            val oldestCompleted = activities.indices.minBy { i ->
+                activities[i].completionOrder.takeIf { it > 0 } ?: Long.MAX_VALUE
+            }
+            activities.removeAt(oldestCompleted)
         }
         return a
     }

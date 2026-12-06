@@ -579,6 +579,13 @@ class MainActivity : Activity() {
         show(stack.last())
     }
 
+    internal fun removeCoveredScreen(screen: Screen) {
+        val index = stack.indexOf(screen)
+        if (index <= 0 || index == stack.lastIndex) return
+        stack.removeAt(index).onHide()
+        refreshTitle()
+    }
+
     /** Retour à l'accueil (maison) ; un écran aux modifications non enregistrées demande d'abord confirmation. */
     fun home() {
         for (i in stack.size - 1 downTo 1) if (!stack[i].canLeave { home() }) return

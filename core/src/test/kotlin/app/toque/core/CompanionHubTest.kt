@@ -487,6 +487,7 @@ class CompanionHubTest {
 
         assertNotNull(journal.activity(recipe.id))
         journal.end(recipe, 12, "finished")
+        journal.start(13, "manual", "Current manual job")
         assertEquals(recipe.id, journal.lastEnded()?.id)
         assertEquals(2, journal.page(0, 100, "").activities.size)
     }

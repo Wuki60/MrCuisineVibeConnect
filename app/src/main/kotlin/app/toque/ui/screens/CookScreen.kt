@@ -261,7 +261,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         endSession(completed = false)
         a.prefs.guidedRecipe = ""
         a.toast(tr("Recette arrêtée"), Ui.TEXT2)
-        if (a.current === this) a.back() else if (a.isOnStack(this)) a.home()
+        when {
+            a.current === this -> a.back()
+            (a.current as? ManualScreen)?.standaloneManual == true -> a.removeCoveredScreen(this)
+            a.isOnStack(this) -> a.home()
+        }
     }
 
     private fun go(i: Int) {

@@ -290,6 +290,24 @@ class PhoneSetsMealieStepTest {
         assertNotNull(state.suspendedSession)
     }
 
+    @Test fun aPhoneStoppingTheRecipeLeavesManualCookingOnScreen() {
+        start()
+        val phone = pairPhone()
+        val recipe = app().recipes.getAdjusted(soupe.id)!!
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Cuisson manuelle")
+        click("Démarrer")
+        waitFor("manual cooking running") { activity.snapshot.state == JobState.RUNNING }
+
+        offMain { phone.stopRecipe() }
+        assertTrue(activity.current is ManualScreen)
+        assertEquals(JobState.RUNNING, activity.snapshot.state)
+        assertNull(offMain { phone.state().session })
+
+        activity.back()
+        assertEquals(1, activity.depth)
+    }
+
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {
         start()
         val app = app()
