@@ -306,7 +306,8 @@ class MachineService : Service() {
             Ipc.CONFIRM_COLD -> l.post { c -> reply(to, id, c.confirmCold()) }
             Ipc.TARE -> {
                 val learn = !data.getBoolean("auto")
-                l.post { c -> c.tare(learn) }
+                val requestId = data.getString("requestId").orEmpty()
+                l.post { c -> c.tare(learn, requestId) }
             }
             Ipc.FORGET_BOWL -> l.post { c -> c.forgetEmptyBowl() }
             Ipc.ACK_FAULT -> l.post { c -> reply(to, id, c.acknowledgeFault()) }

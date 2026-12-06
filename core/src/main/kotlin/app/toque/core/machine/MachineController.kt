@@ -184,7 +184,8 @@ class MachineController(
     private fun coldConfirmed(now: Long): Boolean =
         coldConfirmedEpoch == coldEpoch && now - coldConfirmedAtMs in 0..Limits.COLD_CONFIRM_MS
     private var tarePending = false
-    private var lastTareTxFrame = 0L
+    private var pendingTareRequestId = ""
+    private var lastTareRequestId = ""
     private var lastTareRxFrame = -1L
     var standby = false
         private set
@@ -385,7 +386,11 @@ class MachineController(
         // Smart : la tare part seulement entre deux trames STOP (jamais en premier arrêt après un
         // réglage actif) ; demandée pendant un programme, elle est abandonnée.
         val tare = tarePending && (!codec.tareOnlyAtRest || (wire.isRest && lastWire.isRest))
-        if (tare || !wire.isRest || !codec.tareOnlyAtRest) tarePending = false
+        val tareRequestId = pendingTareRequestId.takeIf { tare }.orEmpty()
+        if (tare || !wire.isRest || !codec.tareOnlyAtRest) {
+            tarePending = false
+            pendingTareRequestId = ""
+        }
         if (tare) {
             // Le zéro de la base va passer au poids actuel : la référence socle vide suit.
             bowl.onTareSent(latest?.weight)
@@ -399,7 +404,7 @@ class MachineController(
                     lastWire = wire
                     if (wire.heated) invalidateCold()
                     if (tare) {
-                        lastTareTxFrame = txFrames + 1
+                        lastTareRequestId = tareRequestId
                         lastTareRxFrame = rxFrames
                     }
                 }
@@ -671,9 +676,9 @@ class MachineController(
      * Tare demandée par la personne. [learn] : si elle survient peu après le retour du bol, la masse
      * posée devient le bol vide de référence (désactivé pour les tares automatiques des recettes).
      */
-    fun tare(learn: Boolean = true) {
+    fun tare(learn: Boolean = true, requestId: String = "") {
         if (learn) bowl.onManualTare(latest, clock.nowMs(), busy)
-        requestTare()
+        requestTare(requestId)
     }
 
     /** Oublie le bol vide appris (réglages). */
@@ -681,8 +686,9 @@ class MachineController(
         bowl.forgetEmptyBowl()
     }
 
-    private fun requestTare() {
+    private fun requestTare(requestId: String = "") {
         tarePending = true
+        if (requestId.isNotEmpty()) pendingTareRequestId = requestId
         bowl.onTareRequested()
     }
 
@@ -1042,7 +1048,7 @@ class MachineController(
             txFrames = txFrames,
             rxFrames = rxFrames,
             invalidFrames = parser.invalidFrames,
-            sampledTareTxFrame = if (rxFrames > lastTareRxFrame) lastTareTxFrame else 0,
+            sampledTareRequestId = if (rxFrames > lastTareRxFrame) lastTareRequestId else "",
         )
     }
 }

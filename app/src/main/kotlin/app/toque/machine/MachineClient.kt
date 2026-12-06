@@ -143,7 +143,10 @@ class MachineClient(private val context: Context) {
         sendRaw(Ipc.STOP, Bundle().apply { putString("recipeJobOwner", owner) }, null)
     fun clearFinished(cb: ((Verdict) -> Unit)? = null) = sendRaw(Ipc.CLEAR, null, cb)
     /** [auto] : tare faite par Toque (recette), qui n'apprend jamais le poids du bol vide. */
-    fun tare(auto: Boolean = false) = sendRaw(Ipc.TARE, if (auto) Bundle().apply { putBoolean("auto", true) } else null, null)
+    fun tare(auto: Boolean = false, requestId: String = "") = sendRaw(Ipc.TARE, Bundle().apply {
+        putBoolean("auto", auto)
+        putString("requestId", requestId)
+    }, null)
     fun forgetEmptyBowl() = sendRaw(Ipc.FORGET_BOWL, null, null)
     fun acknowledge(cb: (Verdict) -> Unit) = sendRaw(Ipc.ACK_FAULT, null, cb)
     fun turboDown(accessory: Accessory, cb: (Verdict) -> Unit) =

@@ -78,8 +78,8 @@ data class Snapshot(
     val guidedAdjustment: Boolean = false,
     val stoppedWithRecipe: Boolean = false,
     val completedNormally: Boolean? = null,
-    /** Transmit frame of the latest tare followed by at least one base sample. */
-    val sampledTareTxFrame: Long = 0,
+    /** Request ID of the latest tare followed by at least one base sample. */
+    val sampledTareRequestId: String = "",
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
     val weightValid: Boolean get() = hasSample && link == LinkState.READY && scaleState == "normal" &&
@@ -123,7 +123,7 @@ data class Snapshot(
         "stoppedWithRecipe" to stoppedWithRecipe,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
-        "rxFrames" to rxFrames, "invalidFrames" to invalidFrames, "sampledTareTxFrame" to sampledTareTxFrame,
+        "rxFrames" to rxFrames, "invalidFrames" to invalidFrames, "sampledTareRequestId" to sampledTareRequestId,
     ).apply {
         recipeJobOwner?.let { put("recipeJobOwner", it) }
         completedNormally?.let { put("completedNormally", it) }
@@ -159,7 +159,7 @@ data class Snapshot(
                 guidedAdjustment = b("guidedAdjustment"),
                 stoppedWithRecipe = b("stoppedWithRecipe"),
                 completedNormally = m["completedNormally"] as? Boolean,
-                sampledTareTxFrame = l("sampledTareTxFrame"),
+                sampledTareRequestId = s("sampledTareRequestId"),
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),

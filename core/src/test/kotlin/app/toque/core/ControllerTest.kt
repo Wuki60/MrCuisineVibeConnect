@@ -290,6 +290,20 @@ class ControllerTest {
         assertTrue("redémarrage trop tôt : $firstStart trames", firstStart >= 5)
     }
 
+    @Test fun aSecondTareIsConfirmedOnlyByItsOwnSample() {
+        val b = Bench().ready()
+        b.c.tare(learn = false, requestId = "flour")
+        b.step()
+        assertEquals("flour", b.snap.sampledTareRequestId)
+
+        b.c.tare(learn = false, requestId = "sugar")
+        assertEquals("flour", b.snap.sampledTareRequestId)
+        val frame = b.c.tick()
+        assertEquals("", b.snap.sampledTareRequestId)
+        for (sample in b.board.feed(frame)) b.c.onBytes(sample)
+        assertEquals("sugar", b.snap.sampledTareRequestId)
+    }
+
     @Test fun boardWithoutRpmWaitsBeforeRestarting() {
         // SKMC 1100 A1 / carte spm188a : régime toujours à 0, et (pire cas) bit moteur effacé dès le STOP.
         val b = Bench()

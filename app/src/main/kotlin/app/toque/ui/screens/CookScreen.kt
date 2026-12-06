@@ -77,7 +77,7 @@ class CookScreen(
     private var tareOnEntry = resume && firstStep !in changedWeights &&
         (resumedProgress?.let { it.current == firstStep && it.tareOnEntry }
             ?: (bookmark.step == firstStep && bookmark.tareOnEntry))
-    private var entryTareRequestedAfter: Long? = null
+    private var entryTareRequestId: String? = null
 
     private fun rememberGuidedStep(step: Int) {
         val targets = (weighed.keys + done).mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
@@ -349,7 +349,7 @@ class CookScreen(
         hotAsked.clear()
         index = i
         tareOnEntry = recipe.steps[i].weigh != null && a.prefs.autoTareSteps
-        entryTareRequestedAfter = null
+        entryTareRequestId = null
         weighArmed = false
         rememberGuidedStep(index)
         render()
@@ -360,13 +360,13 @@ class CookScreen(
      * le contenu déjà dans le bol. Jamais pendant un programme, ni bol retiré quand le capteur est exigé
      * (pas à l'ouverture de l'écran : une pesée reprise après coup garderait son poids).
      */
-    private fun autoTare(): Boolean {
-        val s = a.snapshot
-        if (recipe.steps.getOrNull(index)?.weigh == null || !a.prefs.autoTareSteps) return false
+    private fun autoTare(s: Snapshot): String? {
+        if (recipe.steps.getOrNull(index)?.weigh == null || !a.prefs.autoTareSteps) return null
         if (!s.ready || s.busy || !RobotProfiles.active.capabilities.scale ||
-            (a.prefs.requireBowl && !s.bowlDetected)) return false
-        a.machine.tare(auto = true)
-        return true
+            (a.prefs.requireBowl && !s.bowlDetected)) return null
+        val requestId = UUID.randomUUID().toString()
+        a.machine.tare(auto = true, requestId = requestId)
+        return requestId
     }
 
     private fun render() {
@@ -831,13 +831,13 @@ class CookScreen(
 
     override fun onSnapshot(s: Snapshot) {
         if (tareOnEntry && a.current === this) {
-            val requestedAfter = entryTareRequestedAfter
-            if (requestedAfter == null && autoTare()) entryTareRequestedAfter = s.txFrames
-            else if (requestedAfter == null || !s.ready || !a.prefs.autoTareSteps || s.txFrames < requestedAfter ||
-                (s.sampledTareTxFrame > requestedAfter && s.weightValid)) {
+            val requestId = entryTareRequestId ?: autoTare(s)
+            entryTareRequestId = requestId
+            if (requestId == null || !s.ready || s.busy || !a.prefs.autoTareSteps ||
+                (s.sampledTareRequestId == requestId && s.weightValid)) {
                 // A scale that was unavailable on entry requires a deliberate tare later.
                 tareOnEntry = false
-                entryTareRequestedAfter = null
+                entryTareRequestId = null
                 if (a.prefs.guidedRun == jobOwner) rememberGuidedStep(index)
             }
         }
