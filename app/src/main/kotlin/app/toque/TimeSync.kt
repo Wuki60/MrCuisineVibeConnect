@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.SystemClock
 import app.toque.core.i18n.tr
 import app.toque.core.machine.RootShell
@@ -32,17 +34,17 @@ class TimeSync internal constructor(
     context: Context,
     private val prefs: Prefs,
     private val log: Logbook,
-    private val activeNetwork: () -> Network? = {
-        context.getSystemService(ConnectivityManager::class.java)?.activeNetwork
-    },
+    private val activeConnection: () -> Connection? = { connection(context) },
+    private val wallTime: () -> Long = System::currentTimeMillis,
     private val fetchZone: (String) -> Pair<String, Long> = { url ->
         val response = Http.get(url, mapOf("Accept" to "application/json"), timeoutMs = 10_000, maxBytes = 64 * 1024)
         response.body to response.serverMs
     },
 ) {
     class Result(val ok: Boolean, val zone: String, val message: String, val retryAfterMs: Long? = null)
+    internal data class Connection(val network: Network, val validated: Boolean)
 
-    private var lookupNetwork: Network? = null
+    private var lookupConnection: Connection? = null
     private var lookupWithHttps = false
     private var nextZoneLookupAt = 0L
     private var zoneRetryDelayMs = ZONE_RETRY_MIN_MS
@@ -61,15 +63,18 @@ class TimeSync internal constructor(
         if (wanted == ZoneLookup.AUTO) {
             fun missingZone(retryAfterMs: Long? = null) =
                 Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi."), retryAfterMs)
-            val network = activeNetwork()
-            if (network == null) {
-                lookupNetwork = null
+            val connected = activeConnection()
+            if (connected == null) {
+                lookupConnection = null
                 return missingZone()
             }
-            val nowMs = System.currentTimeMillis()
+            val nowMs = wallTime()
             val httpsReady = nowMs >= MIN_PLAUSIBLE_MS
-            if (network != lookupNetwork || (httpsReady && !lookupWithHttps)) resetZoneRetry()
-            lookupNetwork = network
+            val previous = lookupConnection
+            if (connected.network != previous?.network ||
+                (connected.validated && previous?.validated != true) ||
+                (httpsReady && !lookupWithHttps)) resetZoneRetry()
+            lookupConnection = connected
             lookupWithHttps = httpsReady
             val remaining = nextZoneLookupAt - SystemClock.elapsedRealtime()
             if (remaining > 0) return missingZone(remaining)
@@ -181,6 +186,14 @@ class TimeSync internal constructor(
         fun clock(): String = SimpleDateFormat("HH:mm", Locale.FRANCE).apply { timeZone = TimeZone.getDefault() }.format(Date())
 
         /** Vrai quand le robot est connecté à un réseau (le Wi-Fi, sur le robot). */
+        private fun connection(context: Context): Connection? {
+            val manager = context.getSystemService(ConnectivityManager::class.java) ?: return null
+            val network = manager.activeNetwork ?: return null
+            val validated = manager.getNetworkCapabilities(network)
+                ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+            return Connection(network, validated)
+        }
+
         fun online(context: Context): Boolean = try {
             @Suppress("DEPRECATION")
             (context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager).activeNetworkInfo?.isConnected == true
@@ -220,7 +233,24 @@ class TimeSync internal constructor(
                     if (isInitialStickyBroadcast) return
                     if (!lastOk || !plausible()) wake()
                 }
-            }, @Suppress("DEPRECATION") IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION))
+            }, @Suppress("DEPRECATION") IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION).apply {
+                addAction(Intent.ACTION_TIME_CHANGED)
+            })
+            // Validation can change without a new default network or connectivity broadcast.
+            val connectivity = context.getSystemService(ConnectivityManager::class.java)
+            try {
+                connectivity?.registerNetworkCallback(
+                    NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
+                    object : ConnectivityManager.NetworkCallback() {
+                        override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                            if (!lastOk && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
+                                network == connectivity.activeNetwork) wake()
+                        }
+                    },
+                )
+            } catch (e: RuntimeException) {
+                log.write("heure", "validation réseau : ${e.message}")
+            }
             val t = Thread {
                 // Au démarrage, le Wi-Fi arrive au bout de 30 à 60 s : on réessaie souvent d'abord.
                 val retries = longArrayOf(3_000, 5_000, 5_000, 5_000, 10_000, 10_000, 10_000, 15_000, 30_000,
@@ -248,7 +278,8 @@ class TimeSync internal constructor(
                     }
                     val wait = when {
                         r.ok -> 12 * 3600_000L
-                        r.retryAfterMs != null && plausible() -> r.retryAfterMs
+                        r.retryAfterMs != null && !sync.lookupWithHttps && plausible() -> 1L
+                        r.retryAfterMs != null && sync.lookupWithHttps && plausible() -> r.retryAfterMs
                         else -> minOf(retries[minOf(i++, retries.lastIndex)], r.retryAfterMs ?: Long.MAX_VALUE)
                     }
                     if (r.ok) i = 0

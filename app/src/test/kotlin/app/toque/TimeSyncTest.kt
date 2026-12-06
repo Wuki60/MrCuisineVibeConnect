@@ -1,7 +1,6 @@
 package app.toque
 
 import android.net.Network
-import android.os.SystemClock
 import app.toque.core.time.ZoneLookup
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -18,13 +17,14 @@ import java.time.Duration
 @Config(sdk = [34], application = ScreenshotApp::class)
 class TimeSyncTest {
     @Test fun failedAutomaticLookupsBackOffAcrossWakeups() {
-        SystemClock.setCurrentTimeMillis(ZoneLookup.PLAUSIBLE_SINCE_MS + 86_400_000L)
         val app = RuntimeEnvironment.getApplication() as ScreenshotApp
         app.prefs.timeZone = ZoneLookup.AUTO
         var network: Network? = null
+        var validated = false
+        val connection = { network?.let { TimeSync.Connection(it, validated) } }
         val attempted = mutableListOf<String>()
         val providers = ZoneLookup.PROVIDERS.map { it.url }
-        val background = TimeSync(app, app.prefs, app.log, activeNetwork = { network }) { url ->
+        val background = TimeSync(app, app.prefs, app.log, activeConnection = connection) { url ->
             attempted += url
             throw IOException("Provider unreachable")
         }
@@ -51,7 +51,7 @@ class TimeSyncTest {
 
         // The Settings action creates a new instance and can try the providers immediately.
         val requested = mutableListOf<String>()
-        TimeSync(app, app.prefs, app.log, activeNetwork = { network }) { url ->
+        TimeSync(app, app.prefs, app.log, activeConnection = connection) { url ->
             requested += url
             throw IOException("Provider unreachable")
         }.run()
@@ -73,6 +73,13 @@ class TimeSyncTest {
         network = ShadowNetwork.newInstance(101)
         assertEquals(60_000L, background.run().retryAfterMs)
         assertEquals(providers, attempted.drop(beforeReconnect))
+
+        val beforeValidation = attempted.size
+        validated = true
+        assertEquals(60_000L, background.run().retryAfterMs)
+        assertEquals(providers, attempted.drop(beforeValidation))
+        background.run()
+        assertEquals(providers, attempted.drop(beforeValidation))
     }
 
     @Test fun anAccurateClockUnlocksTheHttpsProvidersDuringCooldown() {
@@ -80,7 +87,9 @@ class TimeSyncTest {
         app.prefs.timeZone = ZoneLookup.AUTO
         val network = ShadowNetwork.newInstance(100)
         val attempted = mutableListOf<String>()
-        val background = TimeSync(app, app.prefs, app.log, activeNetwork = { network }) { url ->
+        var wallTime = ZoneLookup.PLAUSIBLE_SINCE_MS - 1
+        val background = TimeSync(app, app.prefs, app.log,
+            activeConnection = { TimeSync.Connection(network, true) }, wallTime = { wallTime }) { url ->
             attempted += url
             throw IOException("Provider unreachable")
         }
@@ -88,7 +97,7 @@ class TimeSyncTest {
         background.run()
         assertEquals(listOf(ZoneLookup.PROVIDERS.last().url), attempted)
 
-        SystemClock.setCurrentTimeMillis(ZoneLookup.PLAUSIBLE_SINCE_MS + 86_400_000L)
+        wallTime = ZoneLookup.PLAUSIBLE_SINCE_MS + 86_400_000L
         background.run()
         assertEquals(ZoneLookup.PROVIDERS.map { it.url }, attempted.drop(1))
     }
