@@ -56,7 +56,8 @@ data class Snapshot(
     val accessory: String = Accessory.BLADE.name,
     val hotBlendConfirmed: Boolean = false,
     val standaloneManual: Boolean = false,
-    val recipeJobOwner: String = "",
+    /** An empty owner denotes an independent job. Legacy hosts may omit ownership. */
+    val recipeJobOwner: String? = null,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
     val turboActive: Boolean = false,
@@ -105,11 +106,11 @@ data class Snapshot(
         "waitingStop" to waitingStop, "jobSpeed" to jobSpeed, "jobTempLevel" to jobTempLevel,
         "jobTempC" to jobTempC, "jobProgram" to jobProgram,
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed, "jobFerment" to jobFerment,
-        "standaloneManual" to standaloneManual, "recipeJobOwner" to recipeJobOwner,
+        "standaloneManual" to standaloneManual,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
         "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
-    )
+    ).apply { recipeJobOwner?.let { put("recipeJobOwner", it) } }
 
     companion object {
         fun fromMap(m: Map<String, Any?>): Snapshot {
@@ -134,7 +135,7 @@ data class Snapshot(
                 jobTempC = i("jobTempC"), jobProgram = s("jobProgram"),
                 jobReverse = b("jobReverse"), accessory = s("accessory").ifEmpty { Accessory.BLADE.name },
                 hotBlendConfirmed = b("hotBlendConfirmed"), jobFerment = b("jobFerment"), turboActive = b("turboActive"),
-                standaloneManual = b("standaloneManual"), recipeJobOwner = s("recipeJobOwner"),
+                standaloneManual = b("standaloneManual"), recipeJobOwner = m["recipeJobOwner"] as? String,
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),

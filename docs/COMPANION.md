@@ -829,14 +829,14 @@ revision already has `job` `null`. `504 timeout` / `no_answer` as for the other 
 
 Empty body. Does what « Arrêter la recette » of the robot's guided-cooking screen does once its dialog is confirmed
 (the phone shows the same confirmation first): the program this recipe started stops, the session ends as not
-completed, the recipe is no longer offered on the robot's home screen (« Reprendre ») and the screen closes. Allowed to
+completed, the recipe is no longer offered on the robot's home screen (« Reprendre ») and the guided screen closes. Allowed to
 any paired phone while a guided recipe is open (`state.can.stopRecipe`), like the stop of a program; otherwise `409
 no_recipe` « Aucune recette en cours sur le robot ». Checked when the request arrives and again on the robot's main
 thread (the screen that holds the session; none: `no_recipe`). A second request is that refusal and does nothing.
 Reply `{"ok":true,"revision":…}`: the state of that revision already has `session` `null`. The journal records
-`job_stopped` « Arrêté depuis Téléphone 1 après … » when this request stops an active recipe job, followed by
+`job_stopped` « Arrêté depuis Téléphone 1 après … » when this request stops an active recipe job. It also records
 `recipe_abandoned` « Recette arrêtée depuis Téléphone 1 » with the phone as `origin` (the activity's `endOrigin`).
-An independent manual job continues and keeps its machine controls. `504 timeout` / `no_answer` as for the other
+An independent manual job continues, and its cooking screen stays open when it covers the recipe. `504 timeout` / `no_answer` as for the other
 commands. A robot from before this route has no `can.stopRecipe`: the phone shows no button; an older phone ignores the flag.
 
 ### POST /api/robot/appearance

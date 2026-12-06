@@ -549,7 +549,7 @@ class MachineController(
         return Verdict.OK
     }
 
-    /** Stops a job from this recipe session, including a start not reported to the UI yet. */
+    /** Stops a job from this recipe, including a start that has yet to reach the UI. */
     fun stopRecipeJob(owner: String): Verdict {
         val current = job ?: return Verdict.OK
         return if (!current.ended && owner.isNotEmpty() && current.spec.recipeJobOwner == owner) stop() else Verdict.OK

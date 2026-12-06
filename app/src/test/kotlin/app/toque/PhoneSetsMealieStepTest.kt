@@ -332,8 +332,30 @@ class PhoneSetsMealieStepTest {
         click("Démarrer")
         waitFor("guided adjustment running") { activity.snapshot.state == JobState.RUNNING }
         assertEquals(listOf(1), offMain { phone.state().session?.running })
+
+        activity.home()
+        idle()
+        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep))
         offMain { phone.stopRecipe() }
         waitFor("guided adjustment stopped") { activity.snapshot.state == JobState.ABORTED }
+    }
+
+    @Test fun aGuidedAdjustmentKeepsRotaryPauseAndResumeForAChain() {
+        start()
+        app().prefs.chainSteps = true
+        val machine = StepMachine(seconds = 60, speed = 3)
+        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("", machine)))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Lancer")
+        waitFor("guided chain running") { activity.snapshot.state == JobState.RUNNING }
+        assertEquals(2, activity.snapshot.phaseCount)
+
+        click("Ajuster à la main")
+        val adjust = activity.current as ManualScreen
+        adjust.onKnobPress()
+        waitFor("guided chain paused") { activity.snapshot.state == JobState.PAUSED }
+        adjust.onKnobPress()
+        waitFor("guided chain resumed") { activity.snapshot.state == JobState.RUNNING }
     }
 
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {

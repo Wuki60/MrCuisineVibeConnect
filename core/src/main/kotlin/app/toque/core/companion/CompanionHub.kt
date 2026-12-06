@@ -492,6 +492,9 @@ class CompanionHub(
 
     private fun ended(st: JobState?) = st == JobState.FINISHED || st == JobState.ABORTED
 
+    private fun recipeOwns(s: Snapshot, session: CookSession, legacyMatch: Boolean = true): Boolean =
+        !s.standaloneManual && (s.recipeJobOwner?.let { it == session.recipeId } ?: legacyMatch)
+
     /** Auteur de la commande [kind] envoyée il y a moins de [ATTRIBUTION_MS], consommée au passage. */
     private fun recent(kind: String, now: Long): Actor? {
         val p = pending.remove(kind) ?: return null
@@ -515,7 +518,7 @@ class CompanionHub(
             lidTaint = false
             val sess = session
             val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
-            if (sess != null && !s.standaloneManual) {
+            if (sess != null && recipeOwns(s, sess)) {
                 val a = sessionActivity
                 jobActivity = a
                 jobStep = sess.running.firstOrNull() ?: sess.current
@@ -605,7 +608,7 @@ class CompanionHub(
         // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
         val inSession = session != null && jobActivity != null && jobActivity === sessionActivity
         val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
-        val eligible = ss != null && (inSession || (manual && (session == null || s.standaloneManual)))
+        val eligible = ss != null && (inSession || (manual && session?.let { recipeOwns(s, it) } != true))
         val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
             s.hasSample && tempKnown(s), s.actualTempC, targetCelsius(s))
         if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,
@@ -757,8 +760,9 @@ class CompanionHub(
         val (permission, stopsJob) = synchronized(lock) {
             val p = stopRecipeLocked()
             val s = snap
-            val stopsJob = p.allowed && jobActivity != null && jobActivity === sessionActivity &&
-                s != null && s.jobActive && !ended(s.state)
+            val current = session
+            val stopsJob = p.allowed && s != null && current != null && s.jobActive && !ended(s.state) &&
+                recipeOwns(s, current, legacyMatch = jobActivity != null && jobActivity === sessionActivity)
             if (p.allowed) {
                 mark("stop_recipe", phone)
                 if (stopsJob) mark("stop", phone)

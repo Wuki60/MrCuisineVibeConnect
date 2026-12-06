@@ -190,7 +190,8 @@ class CompanionFavoriteStopTest {
         val r = CompanionData.veloute
         host.cookOpen = true
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), waitingFor = WaitingFor.LAUNCH))
-        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 120_000, label = r.title)).ok)
+        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 120_000, label = r.title).copy(recipeJobOwner = r.id)
+        assertTrue(b.c.startJob(job).ok)
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), listOf(2), WaitingFor.NOTHING))
         sync(1_000)
         assertTrue(f.state(t).can.stopRecipe.allowed)
@@ -233,7 +234,7 @@ class CompanionFavoriteStopTest {
         val token = f.pair()
         f.hub.updateMachine(b.snap)
         f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
-        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000).copy(standaloneManual = true)).ok)
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)).ok)
         b.step(1_000)
         f.hub.updateMachine(b.snap)
 

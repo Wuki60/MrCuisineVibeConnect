@@ -213,6 +213,9 @@ class ManualScreen(
             else -> true
         }
 
+    private fun canControlJob(s: Snapshot): Boolean =
+        followsManualJob(s) || (adjustment != null && s.recipeJobOwner == adjustment.owner)
+
     private fun start() {
         onPick?.let { pick ->
             pick(app.toque.core.recipes.StepSettings.manualPicked(set))
@@ -220,11 +223,11 @@ class ManualScreen(
             return
         }
         val s = a.snapshot
-        if (scopedToJob && s.busy && !followsManualJob(s)) return
-        if (s.state == JobState.PAUSED && followsManualJob(s)) {
+        if (s.state == JobState.PAUSED && canControlJob(s)) {
             a.machine.resume(s.hotBlendConfirmed) { a.refusal(it) }
             return
         }
+        if (scopedToJob && s.busy) return
         configuredSeconds = seconds
         startedHere = true
         a.startJob(spec(), canStart = { adjustment?.canStart?.invoke() != false }) { v ->
@@ -382,7 +385,7 @@ class ManualScreen(
     override fun onKnobPress(): Boolean {
         if (onPick != null) { start(); return true }
         val s = a.snapshot
-        if (scopedToJob && s.busy && !followsManualJob(s)) return true
+        if (scopedToJob && s.busy && !canControlJob(s)) return true
         when {
             s.state == JobState.RUNNING -> a.machine.pause { a.refusal(it) }
             else -> start()

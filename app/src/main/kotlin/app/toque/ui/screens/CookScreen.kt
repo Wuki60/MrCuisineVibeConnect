@@ -38,7 +38,6 @@ import app.toque.ui.Screen
 import app.toque.ui.TimerPanel
 import app.toque.ui.Timers
 import app.toque.ui.Ui
-import java.util.UUID
 
 /**
  * Cuisine pas à pas. Chaque étape « machine » se lance d'un appui ; à la fin du programme,
@@ -114,7 +113,6 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.app.recipes.markCooked(recipe.id)
     }
     private val done = HashSet<Int>()
-    private val jobOwner = UUID.randomUUID().toString()
     private var launchedStep = -1
     private var launchedLabel = ""
     private var launchedFromAdjustment = false
@@ -258,7 +256,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     fun stopRecipe() {
         if (stopped) return
         stopped = true
-        a.machine.stopRecipeJob(jobOwner)
+        a.machine.stopRecipeJob(recipe.id)
         launchedStep = -1
         launchedCount = 1
         endSession(completed = false)
@@ -491,7 +489,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 val label = stepJobLabel(stepIndex)
                 val adjustment = ManualScreen.GuidedAdjustment(
                     label = label,
-                    owner = jobOwner,
+                    owner = recipe.id,
                     canStart = { !stopped },
                     onStarted = {
                         if (!stopped) {
@@ -676,7 +674,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val m = machine(first) ?: return
         val series = series(first)
         val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
-            ?.copy(recipeJobOwner = jobOwner) ?: return
+            ?.copy(recipeJobOwner = recipe.id) ?: return
         val count = series?.phases?.size ?: 1
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = first
@@ -838,7 +836,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     private fun ownsLaunchedJob(s: Snapshot): Boolean =
-        launchedStep >= 0 && s.jobActive && s.recipeJobOwner == jobOwner && s.jobLabel == launchedLabel
+        launchedStep >= 0 && s.jobActive && s.recipeJobOwner == recipe.id && s.jobLabel == launchedLabel
 
     /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */
     private fun launchedActive(s: Snapshot): Boolean =

@@ -558,10 +558,14 @@ object Programs {
             // pétrissage (recettes) suit le Malaxer pâte ferme de l'appli d'origine.
             JobKind.KNEAD -> spec.phases.singleOrNull()?.setting
                 ?.takeIf { it.operation == Operation.KNEAD && it.speed == 4 && it.temperatureLevel == 0 && !spec.cyclic }
-                ?: return smartMalaxerFerme(spec.totalMs, spec.label).copy(accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed)
+                ?: return smartMalaxerFerme(spec.totalMs, spec.label).copy(
+                    accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed, recipeJobOwner = spec.recipeJobOwner,
+                )
             JobKind.STEAM -> Setting(Operation.STEAM, 1, 17, CW)
             // Rissoler / Saisir : rythme de l'appli d'origine (5 s vitesse 1 / 30 s repos, 130 °C).
-            JobKind.TOAST -> return smartSaisir(spec.totalMs, spec.label).copy(accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed)
+            JobKind.TOAST -> return smartSaisir(spec.totalMs, spec.label).copy(
+                accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed, recipeJobOwner = spec.recipeJobOwner,
+            )
             else -> return spec
         }
         return spec.copy(phases = listOf(Phase(s, spec.totalMs)), cyclic = false)
