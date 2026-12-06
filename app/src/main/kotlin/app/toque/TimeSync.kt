@@ -49,7 +49,7 @@ class TimeSync internal constructor(
         var serverMs = 0L
         if (wanted == ZoneLookup.AUTO) {
             val missingZone = { Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi.")) }
-            if (SystemClock.elapsedRealtime() < nextZoneLookupAt) return missingZone()
+            if (!online(context) || SystemClock.elapsedRealtime() < nextZoneLookupAt) return missingZone()
             val nowMs = System.currentTimeMillis()
             for (p in ZoneLookup.PROVIDERS) {
                 // Horloge pas encore réglée : les services HTTPS échouent (TLS) ; on garde le HTTP.

@@ -1,5 +1,7 @@
 package app.toque
 
+import android.net.ConnectivityManager
+import android.net.NetworkInfo
 import android.os.SystemClock
 import app.toque.core.time.ZoneLookup
 import org.junit.Assert.assertEquals
@@ -7,7 +9,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkInfo
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.IOException
 import java.time.Duration
@@ -19,6 +23,8 @@ class TimeSyncTest {
         SystemClock.setCurrentTimeMillis(ZoneLookup.PLAUSIBLE_SINCE_MS + 86_400_000L)
         val app = RuntimeEnvironment.getApplication() as ScreenshotApp
         app.prefs.timeZone = ZoneLookup.AUTO
+        val connectivity = shadowOf(app.getSystemService(ConnectivityManager::class.java))
+        connectivity.setActiveNetworkInfo(null)
         val attempted = mutableListOf<String>()
         val providers = ZoneLookup.PROVIDERS.map { it.url }
         val background = TimeSync(app, app.prefs, app.log) { url ->
@@ -26,6 +32,14 @@ class TimeSyncTest {
             throw IOException("Provider unreachable")
         }
 
+        background.run()
+        assertEquals(emptyList<String>(), attempted)
+
+        // Wi-Fi becoming available for the first time should trigger a lookup immediately.
+        val wifi = ShadowNetworkInfo.newInstance(
+            NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, true,
+        )
+        connectivity.setActiveNetworkInfo(wifi)
         background.run()
         assertEquals(providers, attempted)
 
