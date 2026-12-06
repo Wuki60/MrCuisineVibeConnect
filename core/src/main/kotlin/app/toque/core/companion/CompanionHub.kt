@@ -116,6 +116,7 @@ class CompanionHub(
      */
     /** Numéro du programme suivi (un réglage préparé pour un programme ne s'applique pas à un autre). */
     private var jobGeneration = 0L
+    private var observedJobGeneration = 0L
     /** Dernière durée totale envoyée par un téléphone : (programme, total vu avant, total demandé). */
     private class TotalSent(val generation: Long, val before: Long, val after: Long)
     private var totalSent: TotalSent? = null
@@ -283,6 +284,11 @@ class CompanionHub(
     fun updateMachine(s: Snapshot) = synchronized(lock) {
         val prev = snap
         snap = s
+        if (s.jobActive && !ended(s.state) && (!sameMachineJob(prev, s) || ended(prev?.state))) {
+            jobStartedAt = clock.wallMs()
+            jobGeneration++
+            totalSent = null
+        }
         val seq = journal.lastSeq
         val restoring = restoringRecipeJournal
         if (restoring != null && (restoring.observations.isNotEmpty() || s.recipeJobOwner == restoring.runId)) {
@@ -657,9 +663,7 @@ class CompanionHub(
         val previousRecipe = lastRecipeEnd?.takeIf { recipeOwns(s, it.first, legacyMatch = false) }
         val isNew = ss != null && !ended(ss) && (ps == null || ended(ps))
         if (isNew) {
-            jobStartedAt = wall
-            jobGeneration++
-            totalSent = null
+            observedJobGeneration++
             val openRecipe = session?.takeIf { recipeOwns(s, it) }
             val restoredRecipe = suspended?.takeIf { recipeOwns(s, it, legacyMatch = false) }
             val sess = openRecipe ?: restoredRecipe ?: previousRecipe?.first
@@ -753,7 +757,7 @@ class CompanionHub(
         val inSession = jobActivity?.kind == "recipe"
         val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
         val eligible = ss != null && (inSession || (manual && session?.let { recipeOwns(s, it) } != true))
-        val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
+        val reached = temperature.update(observedJobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
             s.hasSample && tempKnown(s), s.actualTempC, targetCelsius(s))
         if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,
             activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)

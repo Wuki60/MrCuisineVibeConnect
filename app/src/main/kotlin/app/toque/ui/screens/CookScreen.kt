@@ -47,8 +47,13 @@ import java.util.UUID
  * eux partent ensemble, en un seul programme : la machine passe de l'un à l'autre sans arrêter
  * la lame (sauf changement de sens). La progression est mémorisée (reprise après coupure).
  */
-class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, resume: Boolean = false) : Screen(a) {
-    private val stepVersion = a.app.recipes.guidedStepVersion(recipe.id) ?: RecipeCodec.guidedStepVersion(recipe)
+class CookScreen(
+    a: MainActivity,
+    private val recipe: Recipe,
+    startStep: Int,
+    resume: Boolean = false,
+    private val stepVersion: String = RecipeCodec.guidedStepVersion(recipe),
+) : Screen(a) {
     private val bookmark = a.prefs.guidedProgress()
     private val stepsChanged = resume && bookmark.stepVersion.isNotEmpty() && bookmark.stepVersion != stepVersion
     private val jobOwner = bookmark.runId

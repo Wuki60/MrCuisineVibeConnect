@@ -10,6 +10,8 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.CommunityRecipes
+import app.toque.core.recipes.RecipeCodec
+import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.Portions
 import app.toque.core.recipes.UserRecipes
 import app.toque.ui.Icon
@@ -122,9 +124,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         resumeCard.addView(cancel, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)).apply { leftMargin = Ui.u(8) })
         resumeCard.isClickable = true
         resumeCard.setOnClickListener {
-            val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
+            val r = a.app.recipes.get(a.prefs.guidedRecipe)
             if (r != null) {
-                a.push(CookScreen(a, r, a.prefs.guidedStep, resume = true))
+                val adjustments = a.app.recipes.adjustmentsOf(r.id)
+                val version = RecipeCodec.guidedStepVersion(r, adjustments)
+                a.push(CookScreen(a, r.adjusted(adjustments), a.prefs.guidedStep, resume = true, stepVersion = version))
             } else {
                 clearGuidedProgress()
                 refresh()

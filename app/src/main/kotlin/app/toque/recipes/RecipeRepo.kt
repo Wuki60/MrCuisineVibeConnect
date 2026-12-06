@@ -24,7 +24,6 @@ import app.toque.core.robot.RobotProfiles
 import app.toque.core.recipes.SearchIndex
 import app.toque.core.recipes.SearchWords
 import app.toque.core.recipes.UserRecipes
-import app.toque.core.recipes.corrected
 import app.toque.core.recipes.adjusted
 import java.io.File
 import java.util.Collections
@@ -485,8 +484,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
 
     /** Source steps and owner-entered machine settings, before portions or quantity corrections. */
     fun guidedStepVersion(id: String): String? = get(id)?.let { recipe ->
-        val steps = adjustmentsOf(id).steps
-        RecipeCodec.guidedStepVersion(recipe.corrected(RecipeAdjustments(steps = steps)))
+        RecipeCodec.guidedStepVersion(recipe, adjustmentsOf(id))
     }
 
     private fun loadAdjustments(db: SQLiteDatabase) {

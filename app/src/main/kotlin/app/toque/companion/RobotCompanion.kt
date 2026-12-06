@@ -1,6 +1,8 @@
 package app.toque.companion
 
 import app.toque.Prefs
+import app.toque.core.recipes.RecipeCodec
+import app.toque.core.recipes.adjusted
 import app.toque.core.companion.CommandResult
 import android.app.Activity
 import android.app.Application
@@ -263,9 +265,11 @@ class RobotCompanion(private val app: ToqueApp) {
     private fun restoreSuspended(saved: Prefs.GuidedProgress) {
         try {
             if (saved.recipeId.isEmpty()) return
-            val r = app.recipes.getAdjusted(saved.recipeId) ?: return
+            val source = app.recipes.get(saved.recipeId) ?: return
+            val adjustments = app.recipes.adjustmentsOf(source.id)
+            val r = source.adjusted(adjustments)
             if (r.steps.isEmpty()) return
-            if (saved.stepVersion.isNotEmpty() && saved.stepVersion != app.recipes.guidedStepVersion(r.id)) {
+            if (saved.stepVersion.isNotEmpty() && saved.stepVersion != RecipeCodec.guidedStepVersion(source, adjustments)) {
                 main.post {
                     if (app.prefs.guidedProgress() == saved) {
                         app.prefs.clearGuidedProgress()

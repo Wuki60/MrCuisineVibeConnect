@@ -254,8 +254,9 @@ object RecipeCodec {
     )
 
     /** Fingerprint of the ordered recipe steps and their machine settings. */
-    fun guidedStepVersion(recipe: Recipe): String {
-        val steps = recipe.steps.map { it.copy(needsReview = false, reviewAlone = false) }
+    fun guidedStepVersion(recipe: Recipe, adjustments: RecipeAdjustments = RecipeAdjustments()): String {
+        val machineSettings = RecipeAdjustments(steps = adjustments.steps)
+        val steps = recipe.corrected(machineSettings).steps.map { it.copy(needsReview = false, reviewAlone = false) }
         return OwnStepSettings.fingerprint(Json.write(toMap(recipe.copy(steps = steps))["steps"]))
     }
 

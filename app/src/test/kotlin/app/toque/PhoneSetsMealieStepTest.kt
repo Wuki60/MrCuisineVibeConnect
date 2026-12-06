@@ -260,6 +260,7 @@ class PhoneSetsMealieStepTest {
             Step("", StepMachine(seconds = 60, speed = 1)),
             Step("Laisser reposer."),
         ))
+        app().recipes.upsertAll(listOf(recipe))
         activity.push(CookScreen(activity, recipe, 0))
         buttonOf("Lancer").performClick()
         buttonOf("Suivant").performClick()
@@ -319,6 +320,7 @@ class PhoneSetsMealieStepTest {
             Step("Laisser reposer."),
             Step("", StepMachine(seconds = 60, speed = 3)),
         ))
+        app().recipes.upsertAll(listOf(recipe))
         activity.push(CookScreen(activity, recipe, 0))
         click("Cuisson manuelle")
         click("Démarrer")
