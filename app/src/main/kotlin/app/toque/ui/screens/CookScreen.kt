@@ -60,7 +60,10 @@ class CookScreen(
     private val liveBookmarkedRun = resume && bookmark.recipeId == recipe.id &&
         bookmark.runId.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == bookmark.runId
     private val jobOwner = bookmark.runId
-        .takeIf { resume && (resumedStep != null || liveBookmarkedRun) && bookmark.recipeId == recipe.id && it.isNotEmpty() }
+        .takeIf {
+            resume && (resumedStep != null || liveBookmarkedRun || !a.machine.heard) &&
+                bookmark.recipeId == recipe.id && it.isNotEmpty()
+        }
         ?: UUID.randomUUID().toString()
     private val firstStep = if (resume) resumedStep ?: 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 

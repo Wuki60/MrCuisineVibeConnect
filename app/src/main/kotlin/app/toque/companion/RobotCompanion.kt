@@ -151,9 +151,9 @@ class RobotCompanion(private val app: ToqueApp) {
         // Nombre de personnes changé sur la page d'une recette : la recette en attente, si c'est elle, suit.
         app.recipes.onAdjusted { id ->
             safe("personnes") { app.recipes.getAdjusted(id)?.let { hub.recipeServingsChanged(id, it.servings) } }
-            val progress = app.prefs.guidedProgress()
-            if (progress.recipeId == id) io.execute { restoreSuspended(progress) }
+            if (app.prefs.guidedRecipe == id) refreshSuspendedRecipe()
         }
+        app.recipes.onChange { refreshSuspendedRecipe() }
         io.execute {
             try {
                 restoreSuspended(saved)
@@ -266,13 +266,23 @@ class RobotCompanion(private val app: ToqueApp) {
      * Après un redémarrage : la recette que l'accueil propose de reprendre, vue par les téléphones en
      * `suspendedSession` (étape où elle en était, étapes d'avant faites), jusqu'à sa reprise ou son abandon.
      */
+    private fun refreshSuspendedRecipe() {
+        val saved = app.prefs.guidedProgress()
+        if (saved.recipeId.isNotEmpty()) io.execute { restoreSuspended(saved) }
+    }
+
     private fun restoreSuspended(saved: Prefs.GuidedProgress) {
         try {
             if (saved.recipeId.isEmpty()) return
-            val source = app.recipes.get(saved.recipeId) ?: return
+            val source = app.recipes.get(saved.recipeId)
+            if (source == null || source.steps.isEmpty()) {
+                if (app.recipes.loaded) main.post {
+                    if (app.prefs.guidedProgress() == saved) hub.clearSuspended()
+                }
+                return
+            }
             val adjustments = app.recipes.adjustmentsOf(source.id)
             val r = source.adjusted(adjustments)
-            if (r.steps.isEmpty()) return
             val steps = RecipeCodec.guidedSteps(source, adjustments)
             val step = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step) ?: 0
             val runId = saved.runId.ifEmpty { r.id }

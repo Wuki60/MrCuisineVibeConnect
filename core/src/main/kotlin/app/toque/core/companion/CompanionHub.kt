@@ -440,7 +440,7 @@ class CompanionHub(
     fun suspendSession(s: CookSession) = synchronized(lock) {
         if (session != null) return@synchronized
         val previous = suspended
-        if (previous?.runId != s.runId || previous.stepVersion != s.stepVersion) {
+        if (previous != null && (previous.runId != s.runId || previous.stepVersion != s.stepVersion)) {
             abandonSuspendedActivity(clock.wallMs())
         }
         suspended = if (previous != null && previous.runId == s.runId && previous.stepVersion == s.stepVersion) {
