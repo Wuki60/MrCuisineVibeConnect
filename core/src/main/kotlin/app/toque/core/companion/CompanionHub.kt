@@ -117,7 +117,7 @@ class CompanionHub(
 
     private var session: CookSession? = null
     private var sessionActivity: Journal.Activity? = null
-    private var lastRecipeEnd: Pair<String, Long>? = null
+    private var lastRecipeEnd: Pair<CookSession, Long>? = null
     private var sessionStartedAt = 0L
     /** Recette guidée quittée sans être finie ni arrêtée : « Reprendre » sur l'accueil du robot (`suspendedSession`). */
     private var suspended: CookSession? = null
@@ -308,7 +308,7 @@ class CompanionHub(
         if (old == null || old.recipeId != s.recipeId || old.runId != s.runId) {
             if (old != null) endSessionLocked(false, resumable = false)
             val live = snap?.takeIf { it.jobActive && !ended(it.state) && recipeOwns(it, s, legacyMatch = false) }
-            val resumed = lastRecipeEnd?.takeIf { live != null && suspended?.runId == s.runId && it.first == s.runId }
+            val resumed = lastRecipeEnd?.takeIf { live != null && suspended?.runId == s.runId && it.first.runId == s.runId }
                 ?.let { journal.activity(it.second)?.takeIf { a -> a.outcome == "abandoned" } }
             // Reprise de la recette quittée, ou une autre recette : celle qui attendait n'attend plus.
             suspended = null
@@ -372,7 +372,7 @@ class CompanionHub(
         // Arrêtée par un téléphone (POST /api/session/stop) juste avant : à lui.
         val by = if (completed) null else recent("stop_recipe", clock.monoMs())
         if (a != null) {
-            session?.let { lastRecipeEnd = it.runId to a.id }
+            session?.let { lastRecipeEnd = it to a.id }
             journal.end(a, now, if (completed) "finished" else "abandoned", by)
             when {
                 completed -> journal.add(now, "recipe_finished", tr("Recette terminée"), Alerts.JOB_END, activityId = a.id)
@@ -517,7 +517,10 @@ class CompanionHub(
     private fun observe(p: Snapshot?, s: Snapshot) {
         val wall = clock.wallMs()
         val mono = clock.monoMs()
-        val ps = if (p != null && p.jobActive) p.state else null
+        val previousState = if (p != null && p.jobActive) p.state else null
+        val sameJob = p != null && s.jobActive && p.jobLabel == s.jobLabel &&
+            p.jobKind == s.jobKind && p.recipeJobOwner == s.recipeJobOwner
+        val ps = previousState.takeIf { sameJob }
         val ss = if (s.jobActive) s.state else null
         val scopedStop = ss == JobState.ABORTED && s.stoppedWithRecipe &&
             (p?.stoppedWithRecipe != true || p.recipeJobOwner != s.recipeJobOwner)
@@ -528,25 +531,35 @@ class CompanionHub(
         if (s.hasFault && (p == null || p.faultCode != s.faultCode))
             journal.add(wall, "fault", s.faultMessage, Alerts.FAULT, activityId = jobActivity?.id ?: 0)
 
-        val isNew = ss != null && !ended(ss) && (ps == null || ended(ps) || (p != null && (p.jobLabel != s.jobLabel || p.jobKind != s.jobKind)))
+        if (!sameJob && previousState != null && !ended(previousState)) {
+            val previous = jobActivity
+            if (previous != null && previous.kind != "recipe") journal.end(previous, wall, "stopped")
+            jobActivity = null
+            jobStep = -1
+            resetPause()
+        }
+        val previousRecipe = lastRecipeEnd?.takeIf { recipeOwns(s, it.first, legacyMatch = false) }
+        val isNew = ss != null && !ended(ss) && (ps == null || ended(ps))
         if (isNew) {
             jobStartedAt = wall
             jobGeneration++
             totalSent = null
             lidTaint = false
-            val sess = session
+            val openRecipe = session?.takeIf { recipeOwns(s, it) }
+            val sess = openRecipe ?: previousRecipe?.first
+            val recipeActivity = if (openRecipe != null) sessionActivity else previousRecipe?.let { journal.activity(it.second) }
             val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
-            if (sess != null && recipeOwns(s, sess)) {
-                val a = sessionActivity
+            if (sess != null && recipeActivity != null) {
+                val a = recipeActivity
                 jobActivity = a
                 jobStep = s.recipeStep.takeIf { it in sess.steps.indices } ?: sess.running.firstOrNull() ?: sess.current
                 if (s.guidedAdjustment) {
                     journal.add(wall, "job_started", tr("Démarrage sur le robot : %s", s.jobLabel),
-                        activityId = a?.id ?: 0, stepIndex = jobStep)
+                        activityId = a.id, stepIndex = jobStep)
                 } else {
                     val summary = sess.steps.getOrNull(jobStep)?.step?.machine?.summary ?: jobSummary(s)
                     journal.add(wall, "step_started", tr("Étape %d lancée : %s", jobStep + 1, summary),
-                        activityId = a?.id ?: 0, stepIndex = jobStep)
+                        activityId = a.id, stepIndex = jobStep)
                 }
             } else {
                 val a = journal.start(wall, if (manual) "manual" else "program", s.jobLabel, summary = jobSummary(s), totalMs = s.totalMs)
@@ -561,7 +574,7 @@ class CompanionHub(
             resetPause()
         }
 
-        val stoppedRecipeActivity = lastRecipeEnd?.takeIf { scopedStop && it.first == s.recipeJobOwner }?.second
+        val stoppedRecipeActivity = previousRecipe?.second?.takeIf { scopedStop }
         val activityId = confirmedRecipeStop?.activityId ?: jobActivity?.id ?: stoppedRecipeActivity ?: 0
         if (ss == JobState.PAUSED && ps != JobState.PAUSED) {
             // Vue dès son début seulement si le programme était déjà suivi juste avant.
@@ -623,12 +636,6 @@ class CompanionHub(
             resetPause()
             jobActivity = null
             jobStep = -1
-        } else if (ss == null && ps != null && !ended(ps)) {
-            // Disparu sans fin observée (service machine relancé) : clore l'activité.
-            val a = jobActivity
-            if (a != null && a !== sessionActivity) journal.end(a, wall, "stopped")
-            jobActivity = null
-            resetPause()
         }
         // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
         val inSession = session != null && jobActivity != null && jobActivity === sessionActivity

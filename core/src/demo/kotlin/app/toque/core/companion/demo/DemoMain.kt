@@ -340,6 +340,7 @@ class Demo(private val port: Int, private val lan: Boolean, fast: Double, privat
 /** Recette guidée simulée (ce que fait CookScreen sur le robot). */
 class DemoCook(private val demo: Demo) {
     private var recipe: Recipe? = null
+    private var runId = ""
     private var current = 0
     private val done = HashSet<Int>()
     private var running = emptyList<Int>()
@@ -357,6 +358,7 @@ class DemoCook(private val demo: Demo) {
         val r = demo.host.recipe(w?.recipeId ?: DemoCatalog.VELOUTE_ID) ?: return "recette introuvable"
         if (w != null) demo.hub.clearWaiting(WaitingEnd.LAUNCHED)
         recipe = r
+        runId = java.util.UUID.randomUUID().toString()
         current = 0
         done.clear(); weighed.clear(); hotBlend.clear()
         running = emptyList()
@@ -377,7 +379,8 @@ class DemoCook(private val demo: Demo) {
         }
         val m = step.machine
         if (m != null && current !in done) {
-            val spec = m.toJob(r.title, hotBlendConfirmed = hot) ?: return advance()
+            val spec = m.toJob(r.title, hotBlendConfirmed = hot)
+                ?.copy(recipeJobOwner = runId, recipeStep = current) ?: return advance()
             val v = demo.call { it.startJob(spec) }
             if (!v.ok) {
                 if (v.has(SafetyPolicy.HOT_BLEND)) hotBlend += current
@@ -416,7 +419,8 @@ class DemoCook(private val demo: Demo) {
     @Synchronized
     fun abandon(): String {
         if (recipe == null) return "aucune recette"
-        if (running.isNotEmpty()) demo.post { it.stop() }
+        val owner = runId
+        if (running.isNotEmpty()) demo.post { it.stopRecipeJob(owner) }
         recipe = null
         running = emptyList()
         demo.hub.endSession(false)
@@ -465,6 +469,6 @@ class DemoCook(private val demo: Demo) {
             step.machine != null && current !in done -> if (current in hotBlend) WaitingFor.HOT_BLEND else WaitingFor.LAUNCH
             else -> WaitingFor.HAND
         }
-        demo.hub.updateSession(CookSession.of(r, current, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotBlend)))
+        demo.hub.updateSession(CookSession.of(r, current, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotBlend), runId = runId))
     }
 }
