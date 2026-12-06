@@ -44,6 +44,7 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
         val handSteps: Int, val startedAt: Long, var summary: String, var totalMs: Long,
     ) {
         var endedAt = 0L
+        internal var completionOrder = 0L
         var outcome = "running"
         var endActor: Actor? = null
 
@@ -56,6 +57,7 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
     var lastSeq = 0L
         private set
     private var nextActivity = 1L
+    private var nextCompletion = 1L
 
     fun add(at: Long, kind: String, text: String, alert: String = "", actor: Actor = Actor.ROBOT, activityId: Long = 0,
             stepIndex: Int = -1, elapsedMs: Long = 0, detail: String = ""): Long {
@@ -76,6 +78,7 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
     fun end(a: Activity, at: Long, outcome: String, actor: Actor? = null) {
         if (a.outcome != "running") return
         a.endedAt = at
+        a.completionOrder = nextCompletion++
         a.outcome = outcome
         a.endActor = actor
     }
@@ -83,7 +86,7 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
     fun activity(id: Long): Activity? = activities.lastOrNull { it.id == id }
 
     /** Dernière activité terminée. */
-    fun lastEnded(): Activity? = activities.lastOrNull { it.outcome != "running" }
+    fun lastEnded(): Activity? = activities.maxByOrNull { it.completionOrder }?.takeIf { it.completionOrder > 0 }
 
     /** Lignes de numéro > [after], les plus récentes d'abord, au plus [limit] ; avec leurs activités. */
     fun page(after: Long, limit: Int, viewer: String): JournalPage {

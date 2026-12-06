@@ -401,6 +401,10 @@ class CompanionHubTest {
             page.entries.reversed().map { it.kind })
         assertEquals(listOf("manual", "recipe"), page.activities.map { it.kind })
         assertNotNull(state(f, t).session)
+        assertEquals("manual", state(f, t).last?.kind)
+
+        f.hub.endSession(completed = true)
+        assertEquals("recipe", state(f, t).last?.kind)
     }
 
     @Test fun journalTracksJobsSessionsAndAlertsWithSequenceNumbers() {
