@@ -441,8 +441,14 @@ class CompanionHub(
      */
     fun suspendSession(s: CookSession) = synchronized(lock) {
         if (session != null) return@synchronized
-        if (suspended?.runId != s.runId) abandonSuspendedActivity(clock.wallMs())
-        suspended = s
+        val previous = suspended
+        if (previous?.runId != s.runId) abandonSuspendedActivity(clock.wallMs())
+        suspended = if (previous != null && previous.runId == s.runId && previous.stepVersion == s.stepVersion) {
+            val steps = s.steps.mapIndexed { i, next ->
+                previous.steps.getOrNull(i)?.copy(step = next.step) ?: next
+            }
+            previous.copy(title = s.title, servings = s.servings, steps = steps)
+        } else s
         suspendedStartedAt = suspendedActivity?.startedAt ?: 0L
         bumpLocked()
     }

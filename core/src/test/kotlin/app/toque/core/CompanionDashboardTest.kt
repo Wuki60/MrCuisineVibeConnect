@@ -42,6 +42,12 @@ class CompanionDashboardTest {
         assertEquals(r.steps.size, left.steps.size)
         assertTrue("absent du JSON d'avant", f.json(f.req("GET", "/api/state", t)).containsKey("suspendedSession"))
 
+        f.hub.suspendSession(CookSession.of(r.copy(servings = 7), 0))
+        val adjusted = state(f, t).suspendedSession!!
+        assertEquals(7, adjusted.servings)
+        assertEquals(2, adjusted.current)
+        assertEquals(listOf(0, 1), adjusted.done)
+
         // Reprise : la session revient, la recette à reprendre disparaît.
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), waitingFor = WaitingFor.HAND))
         assertNotNull(state(f, t).session)

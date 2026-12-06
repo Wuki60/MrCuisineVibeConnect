@@ -813,7 +813,8 @@ class CookScreen(
             }
         }
         val m = machine(index) ?: return
-        val mine = running && index >= launchedStep && index < launchedStep + launchedCount
+        val adjustmentEnded = launchedFromAdjustment && (s.state == JobState.FINISHED || s.state == JobState.ABORTED)
+        val mine = running && !adjustmentEnded && index in launchedStep until launchedStep + launchedCount
         val ps = panelState
         if (m.program != StepProgram.TURBO && ::startBtn.isInitialized) {
             startBtn.visibility = if (mine && s.state != JobState.FINISHED && s.state != JobState.ABORTED) View.GONE else View.VISIBLE

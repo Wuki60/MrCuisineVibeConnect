@@ -258,7 +258,6 @@ object RecipeCodec {
             if (keys.isEmpty()) return null
             if (savedVersion.isEmpty() || savedVersion == version) return step.coerceIn(keys.indices)
             if (savedKey.isEmpty()) return null
-            if (keys.getOrNull(step) == savedKey) return step
             return keys.indices.singleOrNull { keys[it] == savedKey }
         }
     }
