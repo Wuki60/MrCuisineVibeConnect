@@ -295,7 +295,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun autoTare() {
         val s = a.snapshot
         if (recipe.steps.getOrNull(index)?.weigh == null || !a.prefs.autoTareSteps) return
-        if (!s.ready || s.busy || (a.prefs.requireBowl && !s.bowlDetected)) return
+        if (!s.ready || s.busy || a.machine.isStartingJob || (a.prefs.requireBowl && !s.bowlDetected)) return
         a.machine.tare(auto = true)
     }
 
@@ -656,8 +656,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun runDeferredAdvance(s: Snapshot) {
         val advance = advanceWhenVisible ?: return
         val nextWeighing = a.prefs.autoTareSteps && recipe.steps.getOrNull(index + 1)?.weigh != null
-        if (nextWeighing && (s.busy || !s.ready || a.machine.isStartingJob ||
-                (a.prefs.requireBowl && !s.bowlDetected))) return
+        if (nextWeighing && (s.busy || a.machine.isStartingJob)) return
         advanceWhenVisible = null
         advance()
     }
