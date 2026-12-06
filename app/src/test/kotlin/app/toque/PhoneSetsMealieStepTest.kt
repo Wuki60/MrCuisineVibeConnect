@@ -365,6 +365,27 @@ class PhoneSetsMealieStepTest {
         waitFor("guided chain resumed") { activity.snapshot.state == JobState.RUNNING }
     }
 
+    @Test fun aGuidedChainAdvancesWhileItsAdjustmentsAreOpen() {
+        start()
+        app().prefs.chainSteps = true
+        val machine = StepMachine(seconds = 4, speed = 3)
+        val hand = "Laisser refroidir."
+        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("", machine), Step(hand)))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Lancer")
+        waitFor("guided chain running") { activity.snapshot.state == JobState.RUNNING }
+        click("Ajuster à la main")
+
+        waitFor("second phase in the guide bookmark") { app().prefs.guidedProgress().step == 1 }
+        waitFor("guided chain finished") { activity.snapshot.state == JobState.FINISHED }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        assertTrue(activity.current is ManualScreen)
+        activity.back()
+        idle()
+        assertNotNull(findShown("ÉTAPE 3 SUR 3"))
+        assertNotNull(findShown(hand))
+    }
+
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {
         start()
         val app = app()

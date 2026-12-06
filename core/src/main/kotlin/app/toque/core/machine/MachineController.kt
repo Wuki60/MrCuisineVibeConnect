@@ -184,6 +184,8 @@ class MachineController(
     private fun coldConfirmed(now: Long): Boolean =
         coldConfirmedEpoch == coldEpoch && now - coldConfirmedAtMs in 0..Limits.COLD_CONFIRM_MS
     private var tarePending = false
+    private var lastTareTxFrame = 0L
+    private var lastTareRxFrame = -1L
     var standby = false
         private set
 
@@ -393,7 +395,14 @@ class MachineController(
             else if (j.phase.timer == PhaseTimer.Total) ((j.spec.totalMs + 999) / 1000).toInt() else j.timerS
         val frame = try {
             codec.encodeTx(wire.operation, wire.speed, wire.temperatureLevel, wire.direction, tare, durationS, wire.program, wire.smartLevel, wire.programCelsius)
-                .also { lastWire = wire; if (wire.heated) invalidateCold() }
+                .also {
+                    lastWire = wire
+                    if (wire.heated) invalidateCold()
+                    if (tare) {
+                        lastTareTxFrame = txFrames + 1
+                        lastTareRxFrame = rxFrames
+                    }
+                }
         } catch (e: IllegalArgumentException) {
             // Réglage refusé par le codec (ne devrait pas arriver : vérifié au démarrage) : on arrête.
             raiseFault(FaultCode.WRITE_FAILED, tr("Réglage refusé par le protocole : %s", e.message ?: ""))
@@ -1033,6 +1042,7 @@ class MachineController(
             txFrames = txFrames,
             rxFrames = rxFrames,
             invalidFrames = parser.invalidFrames,
+            sampledTareTxFrame = if (rxFrames > lastTareRxFrame) lastTareTxFrame else 0,
         )
     }
 }

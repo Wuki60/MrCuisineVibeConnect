@@ -246,8 +246,9 @@ class CompanionFavoriteStopTest {
         assertFalse(stopping.entries.any { it.kind == "job_stopped" })
 
         f.clock.advance(4_000)
-        b.step(2_000)
+        b.step(5_000)
         f.hub.updateMachine(b.snap)
+        assertEquals(JobState.ABORTED, b.snap.state)
         assertFalse(b.snap.motorOn)
         val stopped = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
         assertEquals(Origin.PHONE, stopped.entries.single { it.kind == "job_stopped" }.origin.kind)

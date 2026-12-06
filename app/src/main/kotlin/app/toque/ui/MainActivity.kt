@@ -370,7 +370,7 @@ class MainActivity : Activity() {
             val screen = stack.lastOrNull()
             screen?.onSnapshot(s)
             if (screen !is CookScreen && !s.recipeJobOwner.isNullOrEmpty()) {
-                (stack.lastOrNull { it is CookScreen } as? CookScreen)?.onCoveredMachineSnapshot(s)
+                stack.filterIsInstance<CookScreen>().lastOrNull { it.followsRecipeJob(s) }?.onCoveredMachineSnapshot(s)
             }
             standby.onSnapshot(s)
             splash.onSnapshot(s, app.machine.heard)
@@ -736,8 +736,13 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ évènements machine
 
     private fun onMachineEvent(e: MachineEvent) {
-        val ownSound = current?.ownsFinishSound(e) == true
-        current?.onEvent(e)
+        val screen = current
+        val covered = if (e.type == EventType.JOB_FINISHED && screen !is CookScreen) {
+            stack.filterIsInstance<CookScreen>().lastOrNull { it.followsRecipeJob(snapshot) }
+        } else null
+        val ownSound = screen?.ownsFinishSound(e) == true || covered?.ownsFinishSound(e) == true
+        screen?.onEvent(e)
+        covered?.onEvent(e)
         if (e.type != EventType.LINK_CHANGED && e.type != EventType.PHASE_CHANGED) standby.poke()
         when (e.type) {
             EventType.JOB_FINISHED -> if (!ownSound) chime(2)

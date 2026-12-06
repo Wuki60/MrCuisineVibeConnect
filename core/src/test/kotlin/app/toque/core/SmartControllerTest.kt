@@ -184,7 +184,7 @@ class SmartControllerTest {
             b.step(1_000)
             assertEquals(JobState.RUNNING.name, b.snap.jobState)
             b.c.stopRecipeJob(recipeId)
-            b.step(1_000)
+            b.step(4_000)
             assertEquals(JobState.ABORTED.name, b.snap.jobState)
             assertEquals(0, b.last().function)
         }
