@@ -185,8 +185,9 @@ class MachineController(
         coldConfirmedEpoch == coldEpoch && now - coldConfirmedAtMs in 0..Limits.COLD_CONFIRM_MS
     private var tarePending = false
     private var pendingTareRequestId = ""
-    private var lastTareRequestId = ""
-    private var lastTareRxFrame = -1L
+    private class TareReceipt(val requestId: String, val command: ByteArray, var sentAtNanos: Long)
+    private var waitingForTareReply: TareReceipt? = null
+    private var sampledTareRequestId = ""
     var standby = false
         private set
 
@@ -267,16 +268,16 @@ class MachineController(
 
     // ------------------------------------------------------------------ réception
 
-    fun onBytes(data: ByteArray, length: Int = data.size) {
+    fun onBytes(data: ByteArray, length: Int = data.size, receivedAtNanos: Long = System.nanoTime()) {
         frameBuffer.clear()
         parser.feed(data, length, frameBuffer)
-        for (frame in frameBuffer) onFrame(frame)
+        for (frame in frameBuffer) onFrame(frame, receivedAtNanos)
     }
 
     val invalidFrames: Long get() = parser.invalidFrames
     val discardedBytes: Long get() = parser.discardedBytes
 
-    private fun onFrame(raw: ByteArray) {
+    private fun onFrame(raw: ByteArray, receivedAtNanos: Long) {
         val t = try {
             codec.decodeRx(raw)
         } catch (e: MccProtocolException) {
@@ -289,6 +290,12 @@ class MachineController(
         rxFrames++
         latest = t
         latestAtMs = now
+        val sentTare = waitingForTareReply
+        if (sentTare != null && receivedAtNanos >= sentTare.sentAtNanos && !t.errorDetected &&
+            codec.acknowledgesTare(sentTare.command, raw)) {
+            sampledTareRequestId = sentTare.requestId
+            waitingForTareReply = null
+        }
         bowl.onSample(t, now)
 
         when (link) {
@@ -341,6 +348,8 @@ class MachineController(
     fun onTransportUp(name: String, codec: BoardCodec = ConnectCodec) {
         transportName = name
         transportUp = true
+        waitingForTareReply = null
+        sampledTareRequestId = ""
         if (codec !== this.codec) {
             this.codec = codec
             parser = codec.newRxParser()
@@ -358,7 +367,12 @@ class MachineController(
             raiseFault(FaultCode.TRANSPORT_FAILED, tr("Liaison interrompue : %s", reason))
     }
 
+    internal fun onFrameWritten(frame: ByteArray, sentAtNanos: Long) {
+        waitingForTareReply?.takeIf { it.command === frame }?.sentAtNanos = sentAtNanos
+    }
+
     fun onWriteFailed(reason: String) {
+        waitingForTareReply = null
         raiseFault(FaultCode.WRITE_FAILED, tr("Impossible d'envoyer les commandes : %s", reason))
     }
 
@@ -400,12 +414,13 @@ class MachineController(
             else if (j.phase.timer == PhaseTimer.Total) ((j.spec.totalMs + 999) / 1000).toInt() else j.timerS
         val frame = try {
             codec.encodeTx(wire.operation, wire.speed, wire.temperatureLevel, wire.direction, tare, durationS, wire.program, wire.smartLevel, wire.programCelsius)
-                .also {
+                .also { encoded ->
                     lastWire = wire
                     if (wire.heated) invalidateCold()
                     if (tare) {
-                        lastTareRequestId = tareRequestId
-                        lastTareRxFrame = rxFrames
+                        sampledTareRequestId = ""
+                        waitingForTareReply = if (tareRequestId.isNotEmpty())
+                            TareReceipt(tareRequestId, encoded, System.nanoTime()) else null
                     }
                 }
         } catch (e: IllegalArgumentException) {
@@ -786,7 +801,8 @@ class MachineController(
             }
             JobState.STOPPING -> {
                 val b = j.barrier ?: Barrier(seq, now).also { j.barrier = it }
-                if (barrierMet(b, now)) {
+                val recipeOutputsOff = !j.stoppedWithRecipe || (lastWire.isRest && latest?.heaterOn == false)
+                if (recipeOutputsOff && barrierMet(b, now)) {
                     if (j.stoppedWithRecipe) {
                         j.state = JobState.ABORTED
                         j.endReason = tr("Arrêté")
@@ -1035,6 +1051,7 @@ class MachineController(
             recipeStepCount = j?.spec?.recipeStepCount ?: 1,
             recipeStepVersion = j?.spec?.recipeStepVersion.orEmpty(),
             recipeStepPrefix = j?.spec?.recipeStepPrefix.orEmpty(),
+            recipeWeighGrams = j?.spec?.recipeWeighGrams,
             guidedAdjustment = j?.spec?.guidedAdjustment ?: false,
             stoppedWithRecipe = j?.stoppedWithRecipe ?: false,
             completedNormally = j?.completedNormally,
@@ -1048,7 +1065,7 @@ class MachineController(
             txFrames = txFrames,
             rxFrames = rxFrames,
             invalidFrames = parser.invalidFrames,
-            sampledTareRequestId = if (rxFrames > lastTareRxFrame) lastTareRequestId else "",
+            sampledTareRequestId = sampledTareRequestId,
         )
     }
 }

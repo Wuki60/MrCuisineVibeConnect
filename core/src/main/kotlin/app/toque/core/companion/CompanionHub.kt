@@ -868,11 +868,12 @@ class CompanionHub(
                 waitingFor = if (s.state == JobState.PAUSED) WaitingFor.RESUME else WaitingFor.NOTHING)
             return
         }
-        val completed = if (s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault) && !s.guidedAdjustment)
+        val sameWeight = s.recipeWeighGrams == waiting.steps.getOrNull(s.recipeStep)?.step?.weigh?.grams
+        val completed = if (sameWeight && s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault) && !s.guidedAdjustment)
             range else IntRange.EMPTY
         val done = waiting.done + completed
-        val current = if (waiting.current in completed) (completed.last + 1).coerceAtMost(waiting.steps.lastIndex)
-            else waiting.current
+        val current = if (waiting.current in completed && waiting.current !in waiting.done)
+            (completed.last + 1).coerceAtMost(waiting.steps.lastIndex) else waiting.current
         if (waiting.running.isEmpty() && current == waiting.current && done == waiting.done) return
         val next = waiting.steps.getOrNull(current)
         val waitingFor = when {

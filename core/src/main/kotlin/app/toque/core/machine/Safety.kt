@@ -119,6 +119,7 @@ data class JobSpec(
     val recipeStepCount: Int = 1,
     val recipeStepVersion: String = "",
     val recipeStepPrefix: String = "",
+    val recipeWeighGrams: Int? = null,
     val guidedAdjustment: Boolean = false,
 ) {
     /** Programme à étapes de l'appli d'origine du Smart : chaque phase est une trame capturée. */
@@ -567,6 +568,7 @@ object Programs {
             recipeStepCount = spec.recipeStepCount,
             recipeStepVersion = spec.recipeStepVersion,
             recipeStepPrefix = spec.recipeStepPrefix,
+            recipeWeighGrams = spec.recipeWeighGrams,
         )
 
         val s = when (spec.kind) {

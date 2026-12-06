@@ -78,6 +78,8 @@ class CookScreen(
         (resumedProgress?.let { it.current == firstStep && it.tareOnEntry }
             ?: (bookmark.step == firstStep && bookmark.tareOnEntry))
     private var entryTareRequestId: String? = null
+    private var entryTareDeadline = 0L
+    private var finishedAwaitingAdvance: Int? = null
 
     private fun rememberGuidedStep(step: Int) {
         val targets = (weighed.keys + done).mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
@@ -263,12 +265,18 @@ class CookScreen(
         wRow.addView(weighValue, Ui.lp(Ui.WRAP, Ui.WRAP, r = 14))
         wRow.addView(Ui.button(c, tr("Tare"), Ui.Style.SECONDARY, height = 52) {
             val curW = a.snapshot.weightG
-            if (curW > 5) {
+            if (curW > 5 && canRecordWeight(a.snapshot)) {
                 val time = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date())
                 val ing = recipe.steps.getOrNull(index)?.weigh?.label ?: recipe.steps.getOrNull(index)?.text?.take(30)
                 ScaleScreen.recordHistory(ScaleScreen.WeightEntry(time, curW, ing))
             }
-            a.machine.tare()
+            if (entryTareRequestId == null) a.machine.tare()
+            else {
+                val requestId = UUID.randomUUID().toString()
+                entryTareRequestId = requestId
+                entryTareDeadline = SystemClock.elapsedRealtime() + 4_000L
+                a.machine.tare(requestId = requestId)
+            }
         })
         weighBox.addView(wRow)
         weighBar = ProgressLine(c).apply { color = Ui.COOL }
@@ -298,6 +306,7 @@ class CookScreen(
     }
 
     private fun next() {
+        if (tareOnEntry) return
         val step = recipe.steps.getOrNull(index)
         if (step != null && machine(index) == null && (step.weigh == null || canRecordWeight(a.snapshot))) done += index
         if (index >= recipe.steps.size - 1) {
@@ -347,9 +356,11 @@ class CookScreen(
         if (i < 0 || i >= recipe.steps.size) return
         if (i > index) noteWeighed(index)
         hotAsked.clear()
+        finishedAwaitingAdvance = null
         index = i
         tareOnEntry = recipe.steps[i].weigh != null && a.prefs.autoTareSteps
         entryTareRequestId = null
+        entryTareDeadline = 0L
         weighArmed = false
         rememberGuidedStep(index)
         render()
@@ -365,6 +376,8 @@ class CookScreen(
         if (!s.ready || s.busy || !RobotProfiles.active.capabilities.scale ||
             (a.prefs.requireBowl && !s.bowlDetected)) return null
         val requestId = UUID.randomUUID().toString()
+        done.remove(index)
+        weighed.remove(index)
         a.machine.tare(auto = true, requestId = requestId)
         return requestId
     }
@@ -752,7 +765,7 @@ class CookScreen(
         val count = series?.phases?.size ?: 1
         val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
             ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count, recipeStepVersion = stepVersion,
-                recipeStepPrefix = guidedSteps.prefixAt(first + count - 1))
+                recipeStepPrefix = guidedSteps.prefixAt(first + count - 1), recipeWeighGrams = recipe.steps[first].weigh?.grams)
             ?: return
         noteWeighed(first)
         rememberGuidedStep(first)
@@ -823,7 +836,7 @@ class CookScreen(
     }
 
     private fun recordFinishedJob(s: Snapshot) {
-        if (recipeOwnsJob(s) && matchesRecipeJob(s) && !s.guidedAdjustment &&
+        if (followsRecipeJob(s) && !s.guidedAdjustment &&
             s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault)) {
             done += s.recipeStep until s.recipeStep + s.recipeStepCount
         }
@@ -831,13 +844,13 @@ class CookScreen(
 
     override fun onSnapshot(s: Snapshot) {
         if (tareOnEntry && a.current === this) {
-            val requestId = entryTareRequestId ?: autoTare(s)
-            entryTareRequestId = requestId
-            if (requestId == null || !s.ready || s.busy || !a.prefs.autoTareSteps ||
-                (s.sampledTareRequestId == requestId && s.weightValid)) {
-                // A scale that was unavailable on entry requires a deliberate tare later.
+            if (entryTareRequestId == null) {
+                entryTareRequestId = autoTare(s)
+                entryTareDeadline = SystemClock.elapsedRealtime() + 4_000L
+            }
+            if (entryTareRequestId == null || s.sampledTareRequestId == entryTareRequestId ||
+                !s.ready || s.busy || !a.prefs.autoTareSteps || SystemClock.elapsedRealtime() >= entryTareDeadline) {
                 tareOnEntry = false
-                entryTareRequestId = null
                 if (a.prefs.guidedRun == jobOwner) rememberGuidedStep(index)
             }
         }
@@ -880,10 +893,11 @@ class CookScreen(
                 else tr("Pesez %d g", w.grams)
             val ingredient = if (w.label.isNotBlank()) " · ${w.label}" else ""
             setIfChanged(weighLabel, if (tareOnEntry) tr("Mesure…") else weightPrompt + ingredient)
-            weighValue.text = if (s.hasSample && !tareOnEntry) "${s.weightG} g" else "—"
-            weighBar.progress = if (w.grams > 0 && !tareOnEntry) s.weightG.toFloat() / w.grams else 0f
+            val usableWeight = canRecordWeight(s)
+            weighValue.text = if (usableWeight) "${s.weightG} g" else "—"
+            weighBar.progress = if (w.grams > 0 && usableWeight) s.weightG.toFloat() / w.grams else 0f
             weighBar.color = if (s.weightG > w.grams * 1.05f) Ui.WARN else Ui.COOL
-            if (s.hasSample && w.grams > 0 && !tareOnEntry) {
+            if (usableWeight && w.grams > 0) {
                 // Armé seulement après avoir vu un poids sous la quantité (pas de bip en arrivant
                 // sur l'étape avec un bol déjà chargé), réarmé après une tare.
                 if (s.weightG < w.grams * 0.9f) weighArmed = true
@@ -893,6 +907,7 @@ class CookScreen(
                 }
             }
         }
+        Ui.setButtonEnabled(nextBtn, !tareOnEntry)
         Ui.setButtonEnabled(manualCookingBtn, !s.busy && !a.machine.isStartingJob)
         val running = ownsLaunchedJob(s)
         val m = machine(index) ?: return
@@ -954,7 +969,8 @@ class CookScreen(
 
     // ------------------------------------------------------------------ compagnon
 
-    private fun canRecordWeight(s: Snapshot): Boolean = s.weightValid && !tareOnEntry
+    private fun canRecordWeight(s: Snapshot): Boolean = s.weightValid && !tareOnEntry &&
+        (entryTareRequestId == null || s.sampledTareRequestId == entryTareRequestId)
 
     private fun noteWeighed(i: Int) {
         val s = a.snapshot
@@ -962,7 +978,8 @@ class CookScreen(
     }
 
     private fun matchesRecipeJob(s: Snapshot): Boolean =
-        guidedSteps.matchesJob(s.recipeStepVersion, s.recipeStepPrefix, s.recipeStep, s.recipeStepCount)
+        guidedSteps.matchesJob(s.recipeStepVersion, s.recipeStepPrefix, s.recipeStep, s.recipeStepCount) &&
+            (s.guidedAdjustment || s.recipeWeighGrams == recipe.steps.getOrNull(s.recipeStep)?.weigh?.grams)
 
     private fun recipeOwnsJob(s: Snapshot): Boolean = s.jobActive && s.recipeJobOwner == jobOwner
 
@@ -1033,6 +1050,12 @@ class CookScreen(
         Handler(Looper.getMainLooper()).post {
             if (!a.isOnStack(this)) {
                 val resumable = a.prefs.guidedRecipe == recipe.id && a.prefs.guidedRun == jobOwner
+                if (resumable && index == finishedAwaitingAdvance && index < recipe.steps.lastIndex) {
+                    index++
+                    tareOnEntry = recipe.steps[index].weigh != null && a.prefs.autoTareSteps
+                    rememberGuidedStep(index)
+                    publish()
+                }
                 endSession(completed = false, resumable = resumable)
             }
         }
@@ -1089,14 +1112,18 @@ class CookScreen(
             if (index != finished) go(finished) else publish()
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
+            finishedAwaitingAdvance = finished
             Handler(Looper.getMainLooper()).postDelayed({
-                if (index == finished && !stopped && a.isOnStack(this) && a.prefs.guidedRun == jobOwner) {
+                if (index == finished && finishedAwaitingAdvance == finished && !stopped &&
+                    a.isOnStack(this) && a.prefs.guidedRun == jobOwner) {
+                    finishedAwaitingAdvance = null
                     a.machine.clearFinished()
                     if (index < recipe.steps.size - 1) {
                         // Étape enchaînée : le réglage a été vu avec la première étape de la série.
-                        if (chain) reviewed += finished + 1
+                        val launchNext = chain && a.current === this
+                        if (launchNext) reviewed += finished + 1
                         go(finished + 1)
-                        if (chain) launch()
+                        if (launchNext) launch()
                     }
                 }
             }, if (chain) 400L else 1_500L)

@@ -42,6 +42,9 @@ import app.toque.core.machine.JobState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.Programs
 import app.toque.core.protocol.Direction
+import app.toque.core.recipes.Step
+import app.toque.core.recipes.StepMachine
+import app.toque.core.recipes.Weigh
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -451,6 +454,26 @@ class CompanionHubTest {
         val started = page.entries.single { it.kind == "step_started" }
         assertEquals(2, started.stepIndex)
         assertEquals(recipe.id, page.activities.single { it.id == started.activityId }.recipeId)
+    }
+
+    @Test fun aFinishedJobCannotCompleteAWeighingStepWithANewTarget() {
+        val f = HubFixture()
+        val weighAndCook = Step("", StepMachine(seconds = 5, speed = 1), Weigh("Onion", 200))
+        val recipe = CompanionData.veloute.copy(steps = listOf(weighAndCook, Step("Serve")))
+        val runId = "saved-run"
+        f.hub.suspendSession(CookSession.of(recipe, 0, weighed = mapOf(0 to 200), runId = runId))
+        f.hub.updateMachine(Snaps.running().copy(jobState = "FINISHED", recipeJobOwner = runId,
+            recipeStep = 0, recipeWeighGrams = 200, completedNormally = true))
+        assertEquals(1, f.hub.suspendedRun(runId)?.current)
+
+        val larger = recipe.copy(steps = listOf(weighAndCook.copy(weigh = Weigh("Onion", 300)), Step("Serve")))
+        f.hub.suspendSession(CookSession.of(larger, 1, runId = runId))
+
+        val restored = requireNotNull(f.hub.suspendedRun(runId))
+        assertEquals(0, restored.current)
+        assertEquals(WaitingFor.WEIGH, restored.waitingFor)
+        assertFalse(0 in restored.done)
+        assertNull(restored.steps[0].weighedG)
     }
 
     @Test fun restoredPauseKeepsAnInterveningLidOpenEvent() {

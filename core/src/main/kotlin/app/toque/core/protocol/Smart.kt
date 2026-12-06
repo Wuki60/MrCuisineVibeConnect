@@ -481,6 +481,8 @@ class SmartCodec(initialSeq: Int = 0, initialTurboSeq: Int = 0) : BoardCodec {
     /** Pas de mesure du régime : on laisse la lame s'arrêter avant de repartir ou d'inverser. */
     override val stopSettleMs: Long get() = 2_000
     override val tareOnlyAtRest: Boolean get() = true
+    override fun acknowledgesTare(command: ByteArray, response: ByteArray): Boolean =
+        Smart.rxSeq(command) == Smart.rxSeq(response) && Smart.echoes(command, response)
     override fun errorMessage(code: Int): String = Smart.errorMessage(code)
     override val temperatureReliable: Boolean get() = false
 

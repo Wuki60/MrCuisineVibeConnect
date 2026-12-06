@@ -75,6 +75,7 @@ object Ipc {
         b.putInt("recipeStepCount", j.recipeStepCount)
         b.putString("recipeStepVersion", j.recipeStepVersion)
         b.putString("recipeStepPrefix", j.recipeStepPrefix)
+        j.recipeWeighGrams?.let { b.putInt("recipeWeighGrams", it) }
         b.putBoolean("guidedAdjustment", j.guidedAdjustment)
         b.putBoolean("cooldown", j.cooldown)
         b.putBoolean("ferment", j.ferment)
@@ -139,6 +140,7 @@ object Ipc {
             recipeStepCount = b.getInt("recipeStepCount", 1),
             recipeStepVersion = b.getString("recipeStepVersion").orEmpty(),
             recipeStepPrefix = b.getString("recipeStepPrefix").orEmpty(),
+            recipeWeighGrams = b.getInt("recipeWeighGrams").takeIf { b.containsKey("recipeWeighGrams") },
             guidedAdjustment = b.getBoolean("guidedAdjustment"),
             cooldown = b.getBoolean("cooldown"),
             ferment = b.getBoolean("ferment"),

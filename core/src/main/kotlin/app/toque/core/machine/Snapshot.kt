@@ -75,6 +75,7 @@ data class Snapshot(
     val recipeStepCount: Int = 1,
     val recipeStepVersion: String = "",
     val recipeStepPrefix: String = "",
+    val recipeWeighGrams: Int? = null,
     val guidedAdjustment: Boolean = false,
     val stoppedWithRecipe: Boolean = false,
     val completedNormally: Boolean? = null,
@@ -126,6 +127,7 @@ data class Snapshot(
         "rxFrames" to rxFrames, "invalidFrames" to invalidFrames, "sampledTareRequestId" to sampledTareRequestId,
     ).apply {
         recipeJobOwner?.let { put("recipeJobOwner", it) }
+        recipeWeighGrams?.let { put("recipeWeighGrams", it) }
         completedNormally?.let { put("completedNormally", it) }
     }
 
@@ -156,6 +158,7 @@ data class Snapshot(
                 recipeStep = (m["recipeStep"] as? Number)?.toInt() ?: -1,
                 recipeStepCount = (m["recipeStepCount"] as? Number)?.toInt() ?: 1,
                 recipeStepVersion = s("recipeStepVersion"), recipeStepPrefix = s("recipeStepPrefix"),
+                recipeWeighGrams = (m["recipeWeighGrams"] as? Number)?.toInt(),
                 guidedAdjustment = b("guidedAdjustment"),
                 stoppedWithRecipe = b("stoppedWithRecipe"),
                 completedNormally = m["completedNormally"] as? Boolean,
