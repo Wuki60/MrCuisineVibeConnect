@@ -452,6 +452,8 @@ class CompanionHubTest {
         val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
         val started = page.entries.single { it.kind == "step_started" }
         val finished = page.entries.single { it.kind == "step_finished" }
+        assertEquals(1, page.entries.count { it.kind == "recipe_started" })
+        assertFalse(page.entries.any { it.kind == "recipe_abandoned" })
         assertEquals(started.activityId, finished.activityId)
         assertEquals("finished", page.activities.single { it.id == started.activityId }.outcome)
     }

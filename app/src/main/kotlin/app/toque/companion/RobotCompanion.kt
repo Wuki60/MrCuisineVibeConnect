@@ -258,7 +258,8 @@ class RobotCompanion(private val app: ToqueApp) {
             val r = app.recipes.getAdjusted(id) ?: return
             if (r.steps.isEmpty()) return
             val step = app.prefs.guidedStep.coerceIn(0, r.steps.size - 1)
-            hub.suspendSession(CookSession.of(r, step, (0 until step).toSet()))
+            val runId = app.prefs.guidedRun.ifEmpty { r.id }
+            hub.suspendSession(CookSession.of(r, step, (0 until step).toSet(), runId = runId))
         } catch (t: Throwable) {
             app.log.write("compagnon", "recette à reprendre illisible : $t")
         }

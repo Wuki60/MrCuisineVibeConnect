@@ -211,7 +211,7 @@ class ManualScreen(
 
     private fun followsManualJob(s: Snapshot): Boolean =
         onPick == null && s.kind == JobKind.MANUAL && when {
-            adjustment != null -> s.recipeJobOwner == adjustment.owner && s.jobLabel == adjustment.label
+            adjustment != null -> s.recipeJobOwner == adjustment.owner && s.recipeStep == adjustment.step
             standaloneManual -> s.standaloneManual
             else -> true
         }
