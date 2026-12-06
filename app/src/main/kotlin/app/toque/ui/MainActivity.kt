@@ -476,7 +476,7 @@ class MainActivity : Activity() {
     /** Chaque minute : la synchro automatique des recettes regarde si le robot est inutilisé (voir AutoSync). */
     private val syncCheck = object : Runnable {
         override fun run() {
-            SyncService.reportUi(standby.idleMs, snapshot.busy || current is CookScreen || current?.keepAwake == true)
+            SyncService.reportUi(standby.idleMs, snapshot.busy || guidedRecipeOpen || current?.keepAwake == true)
             SyncService.consider(this@MainActivity)
             root.postDelayed(this, 60_000)
         }
@@ -553,6 +553,7 @@ class MainActivity : Activity() {
 
     /** [s] est encore dans la pile (affiché ou recouvert par un autre écran). */
     fun isOnStack(s: Screen): Boolean = s in stack
+    internal val guidedRecipeOpen: Boolean get() = stack.any { it is CookScreen }
 
     fun push(s: Screen) {
         hideKeyboard()
@@ -765,7 +766,7 @@ class MainActivity : Activity() {
         announcedSentAt = w.sentAt
         // Recette retrouvée après une relance de l'interface : déjà annoncée à l'époque.
         if (w.sender.isRobot || System.currentTimeMillis() - w.sentAt > 60_000) return
-        if (standby.asleep || overlayShown || current is CookScreen) return
+        if (standby.asleep || overlayShown || guidedRecipeOpen) return
         toast(tr("Recette reçue du téléphone : %s", w.title), Ui.ACCENT_INK)
     }
 
