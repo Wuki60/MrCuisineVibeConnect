@@ -255,12 +255,12 @@ class PhoneSetsMealieStepTest {
             Step("Laisser reposer."),
         ))
         activity.push(CookScreen(activity, recipe, 0))
-        click("Lancer")
-        waitFor("guided job running") { activity.snapshot.state == JobState.RUNNING }
-        click("Suivant")
-        activity.back()
-        idle()
+        buttonOf("Lancer").performClick()
+        buttonOf("Suivant").performClick()
+        assertFalse(buttonOf("Cuisson manuelle").isEnabled)
 
+        activity.back()
+        waitFor("guided job running") { activity.snapshot.state == JobState.RUNNING }
         activity.push(CookScreen(activity, recipe, app().prefs.guidedStep))
         assertNotNull(findShown("ÉTAPE 2 SUR 2"))
         assertFalse(buttonOf("Cuisson manuelle").isEnabled)

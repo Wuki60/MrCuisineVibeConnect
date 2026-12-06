@@ -381,6 +381,28 @@ class CompanionHubTest {
         assertEquals(400, get(mapOf("since" to "abc")).status)
     }
 
+    @Test fun aManualRunFromAHandStepHasItsOwnJournalActivity() {
+        val b = Bench().ready()
+        val f = HubFixture(FakeHost(b.c))
+        val t = f.pair()
+        f.hub.updateMachine(b.snap)
+        f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
+
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)).ok)
+        b.step(200)
+        f.clock.advance(200)
+        f.hub.updateMachine(b.snap)
+        b.step(3_500)
+        f.clock.advance(3_500)
+        f.hub.updateMachine(b.snap)
+
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", t)))
+        assertEquals(listOf("recipe_started", "waiting", "job_started", "job_finished"),
+            page.entries.reversed().map { it.kind })
+        assertEquals(listOf("manual", "recipe"), page.activities.map { it.kind })
+        assertNotNull(state(f, t).session)
+    }
+
     @Test fun journalTracksJobsSessionsAndAlertsWithSequenceNumbers() {
         val b = Bench().ready()
         val f = HubFixture(FakeHost(b.c))

@@ -37,6 +37,9 @@ class MachineClient(private val context: Context) {
     private val eventListeners = ArrayList<(MachineEvent) -> Unit>()
     private val pending = HashMap<Int, (Verdict) -> Unit>()
     private var nextId = 1
+    private var pendingStarts = 0
+    private var acceptedStart: JobSpec? = null
+    val isStartingJob: Boolean get() = pendingStarts > 0 || acceptedStart != null
     private var service: Messenger? = null
     private var bound = false
     private val main = Handler(Looper.getMainLooper())
@@ -45,6 +48,7 @@ class MachineClient(private val context: Context) {
         when (msg.what) {
             Ipc.SNAPSHOT -> {
                 snapshot = Ipc.bundleToSnapshot(msg.data)
+                if (snapshot.jobActive && snapshot.jobLabel == acceptedStart?.label) acceptedStart = null
                 heard = true
                 for (l in ArrayList(snapshotListeners)) l(snapshot)
             }
@@ -117,7 +121,18 @@ class MachineClient(private val context: Context) {
         }
     }
 
-    fun start(spec: JobSpec, cb: (Verdict) -> Unit) = sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec), cb)
+    fun start(spec: JobSpec, cb: (Verdict) -> Unit) {
+        pendingStarts++
+        sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec)) { verdict ->
+            pendingStarts--
+            if (verdict.ok && (!snapshot.busy || snapshot.jobLabel != spec.label)) {
+                // A successful reply can arrive before the first snapshot of the new job.
+                acceptedStart = spec
+                main.postDelayed({ if (acceptedStart === spec) acceptedStart = null }, 5_000)
+            }
+            cb(verdict)
+        }
+    }
     fun pause(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.PAUSE, null, cb)
     fun resume(hot: Boolean = false, cb: (Verdict) -> Unit) =
         sendRaw(Ipc.RESUME, Bundle().apply { putBoolean("hot", hot) }, cb)

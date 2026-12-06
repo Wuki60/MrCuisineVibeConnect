@@ -160,7 +160,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         }
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
-            a.push(ManualScreen(a))
+            if (!a.snapshot.busy && !a.machine.isStartingJob) a.push(ManualScreen(a))
         }
         counterRow.addView(manualCookingBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         counterRow.minimumHeight = Ui.u(56)
@@ -724,7 +724,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 }
             }
         }
-        Ui.setButtonEnabled(manualCookingBtn, !s.busy)
+        Ui.setButtonEnabled(manualCookingBtn, !s.busy && !a.machine.isStartingJob)
         val running = ownsLaunchedJob(s)
         if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
             s.state != JobState.FINISHED && s.state != JobState.ABORTED) {

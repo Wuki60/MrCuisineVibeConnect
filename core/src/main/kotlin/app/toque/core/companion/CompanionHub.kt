@@ -514,7 +514,10 @@ class CompanionHub(
             totalSent = null
             lidTaint = false
             val sess = session
-            if (sess != null) {
+            val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
+            // Manual controls use the default label. Guided starts use a step-specific label.
+            val standaloneManual = manual && s.jobLabel == JobKind.MANUAL.label
+            if (sess != null && !standaloneManual) {
                 val a = sessionActivity
                 jobActivity = a
                 jobStep = sess.running.firstOrNull() ?: sess.current
@@ -522,7 +525,6 @@ class CompanionHub(
                 journal.add(wall, "step_started", tr("Étape %d lancée : %s", jobStep + 1, summary),
                     activityId = a?.id ?: 0, stepIndex = jobStep)
             } else {
-                val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
                 val a = journal.start(wall, if (manual) "manual" else "program", s.jobLabel, summary = jobSummary(s), totalMs = s.totalMs)
                 jobActivity = a
                 jobStep = -1
