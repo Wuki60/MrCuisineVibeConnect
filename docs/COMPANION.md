@@ -1102,7 +1102,9 @@ record (`GET /api/recipes/{id}`) is unchanged.
 **Activity** (`ActivityWire`): `id`, `kind` (`recipe`, `manual`, `program`), `title`, `recipeId`,
 `stepCount`, `handSteps`, `startedAt`, `endedAt` (0 while running), `outcome` (`running`, `finished`,
 `stopped`, `cancelled` (pause too long), `fault`, `abandoned` (recipe left before the end)),
-`summary`, `totalMs`, `endOrigin`. Jobs started during a guided recipe belong to the recipe's activity. A `recipe`
+`summary`, `totalMs`, `endOrigin`. Guided steps belong to the recipe's activity. Manual cooking opened from a hand step
+creates a separate `manual` activity with its own start, finish, and temperature alerts while
+the recipe session stays open. A `recipe`
 activity carries its `recipeId` (robots since Toque Compagnon's first version): the phone's journal opens that recipe's
 sheet when it is tapped, once it has checked that the recipe still exists (`GET /api/recipes/{id}`, `404` → the card
 stays untappable).

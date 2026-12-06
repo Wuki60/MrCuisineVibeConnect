@@ -50,6 +50,7 @@ class CompanionFavoriteStopTest {
         val favorites = HashMap<String, Boolean>()
         /** Une recette guidée est ouverte sur l'« écran » du robot. */
         var cookOpen = false
+        var ownsCurrentJob = true
 
         override fun pause() = CommandResult.OK
         override fun resume(stillAllowed: () -> Boolean) = CommandResult.OK
@@ -76,7 +77,7 @@ class CompanionFavoriteStopTest {
             calls += "stopRecipe"
             if (!cookOpen) return CommandResult.refuse("no_recipe", "Aucune recette en cours sur le robot")
             cookOpen = false
-            controller?.let { if (it.snapshot().jobActive) it.stop() }
+            controller?.let { if (ownsCurrentJob && it.snapshot().jobActive) it.stop() }
             hub.endSession(false)
             return CommandResult.OK
         }
@@ -220,6 +221,30 @@ class CompanionFavoriteStopTest {
         // Une seconde demande : plus de recette, refusée sans rien appeler.
         assertEquals(409, f.req("POST", "/api/session/stop", t).status)
         assertEquals(1, host.calls.size)
+    }
+
+    @Test fun aPhoneStoppingTheRecipeDoesNotOwnTheManualJobStop() {
+        val b = Bench().ready()
+        val host = Host(controller = b.c).apply {
+            cookOpen = true
+            ownsCurrentJob = false
+        }
+        val f = Fixture(host)
+        val token = f.pair()
+        f.hub.updateMachine(b.snap)
+        f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)).ok)
+        b.step(1_000)
+        f.hub.updateMachine(b.snap)
+
+        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
+        assertTrue(b.c.stop().ok)
+        b.step(1_000)
+        f.hub.updateMachine(b.snap)
+
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        assertEquals(Origin.PHONE, page.entries.single { it.kind == "recipe_abandoned" }.origin.kind)
+        assertEquals(Origin.ROBOT, page.entries.single { it.kind == "job_stopped" }.origin.kind)
     }
 
     @Test fun aRecipeLeftOnTheRobotIsStillJournaledAsBefore() {

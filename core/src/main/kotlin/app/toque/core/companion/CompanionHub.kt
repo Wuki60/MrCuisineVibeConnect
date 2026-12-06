@@ -755,20 +755,22 @@ class CompanionHub(
      * et la session se clôt sur la ligne « Recette arrêtée depuis… ». Revérifié sur le fil de l'appli.
      */
     internal fun stopRecipe(phone: Phone): CommandResult {
-        val p = synchronized(lock) {
-            stopRecipeLocked().also {
-                if (it.allowed) {
-                    mark("stop_recipe", phone)
-                    val s = snap
-                    if (s != null && s.jobActive && !ended(s.state)) mark("stop", phone)
-                }
+        val (permission, stopsJob) = synchronized(lock) {
+            val p = stopRecipeLocked()
+            val s = snap
+            val stopsJob = p.allowed && jobActivity != null && jobActivity === sessionActivity &&
+                s != null && s.jobActive && !ended(s.state)
+            if (p.allowed) {
+                mark("stop_recipe", phone)
+                if (stopsJob) mark("stop", phone)
             }
+            p to stopsJob
         }
-        if (!p.allowed) return refused(p)
+        if (!permission.allowed) return refused(permission)
         val r = host.stopRecipe()
         if (!r.ok) synchronized(lock) {
             pending.remove("stop_recipe")
-            pending.remove("stop")
+            if (stopsJob) pending.remove("stop")
         }
         return r
     }
