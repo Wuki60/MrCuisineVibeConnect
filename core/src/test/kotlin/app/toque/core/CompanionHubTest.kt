@@ -429,6 +429,33 @@ class CompanionHubTest {
         assertTrue(page.entries.any { it.kind == "recipe_finished" })
     }
 
+    @Test fun resumingDuringALiveStepKeepsItsJournalActivity() {
+        val b = Bench().ready()
+        val f = HubFixture(FakeHost(b.c))
+        val token = f.pair()
+        val recipe = CompanionData.veloute
+        val guided = CookSession.of(recipe, 2, running = listOf(2))
+        f.hub.updateSession(guided)
+        f.hub.updateMachine(b.snap)
+        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 3_000)
+            .copy(recipeJobOwner = guided.runId, recipeStep = 2)
+        assertTrue(b.c.startJob(spec).ok)
+        b.step(600)
+        f.hub.updateMachine(b.snap)
+
+        f.hub.endSession(completed = false, resumable = true)
+        f.hub.updateSession(guided)
+        b.step(4_000)
+        f.hub.updateMachine(b.snap)
+        f.hub.endSession(completed = true)
+
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        val started = page.entries.single { it.kind == "step_started" }
+        val finished = page.entries.single { it.kind == "step_finished" }
+        assertEquals(started.activityId, finished.activityId)
+        assertEquals("finished", page.activities.single { it.id == started.activityId }.outcome)
+    }
+
     @Test fun journalTracksJobsSessionsAndAlertsWithSequenceNumbers() {
         val b = Bench().ready()
         val f = HubFixture(FakeHost(b.c))

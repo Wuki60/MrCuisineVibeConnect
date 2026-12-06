@@ -88,6 +88,13 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
         a.endActor = actor
     }
 
+    fun reopen(a: Activity) {
+        a.endedAt = 0L
+        a.completionOrder = 0L
+        a.outcome = "running"
+        a.endActor = null
+    }
+
     fun activity(id: Long): Activity? = activities.lastOrNull { it.id == id }
 
     /** Dernière activité terminée. */

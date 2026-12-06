@@ -307,15 +307,17 @@ class CompanionHub(
         val old = session
         if (old == null || old.recipeId != s.recipeId || old.runId != s.runId) {
             if (old != null) endSessionLocked(false, resumable = false)
+            val live = snap?.takeIf { it.jobActive && !ended(it.state) && recipeOwns(it, s, legacyMatch = false) }
+            val resumed = lastRecipeEnd?.takeIf { live != null && suspended?.runId == s.runId && it.first == s.runId }
+                ?.let { journal.activity(it.second)?.takeIf { a -> a.outcome == "abandoned" } }
             // Reprise de la recette quittée, ou une autre recette : celle qui attendait n'attend plus.
             suspended = null
-            sessionStartedAt = now
-            val a = journal.start(now, "recipe", s.title, s.recipeId, s.steps.size, s.steps.count { it.step.machine == null })
+            val a = resumed?.also(journal::reopen)
+                ?: journal.start(now, "recipe", s.title, s.recipeId, s.steps.size, s.steps.count { it.step.machine == null })
+            sessionStartedAt = a.startedAt
             sessionActivity = a
-            val live = snap
-            if (live != null && live.jobActive && !ended(live.state) && recipeOwns(live, s, legacyMatch = false) &&
-                jobActivity?.kind != "recipe") {
-                jobActivity?.let { journal.end(it, now, "abandoned") }
+            if (live != null) {
+                jobActivity?.takeIf { it !== a && it.kind != "recipe" }?.let { journal.end(it, now, "abandoned") }
                 jobActivity = a
                 jobStep = live.recipeStep.takeIf { it in s.steps.indices } ?: s.current
             }
