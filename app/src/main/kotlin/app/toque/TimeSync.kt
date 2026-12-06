@@ -73,10 +73,13 @@ class TimeSync internal constructor(
         lookupValidationEpoch = validation
 
         if (connected != null && wallTime() < MIN_PLAUSIBLE_MS &&
-            SystemClock.elapsedRealtime() >= nextClockLookupAt && rootAvailable()) {
-            fixClock(networkTime())
-            if (wallTime() < MIN_PLAUSIBLE_MS) {
-                nextClockLookupAt = SystemClock.elapsedRealtime() + CLOCK_RETRY_MIN_MS
+            SystemClock.elapsedRealtime() >= nextClockLookupAt) {
+            nextClockLookupAt = 0L
+            if (rootAvailable()) {
+                fixClock(networkTime())
+                if (wallTime() < MIN_PLAUSIBLE_MS) {
+                    nextClockLookupAt = SystemClock.elapsedRealtime() + CLOCK_RETRY_MIN_MS
+                }
             }
         }
         val wanted = prefs.timeZone
@@ -146,6 +149,17 @@ class TimeSync internal constructor(
         val now = clock()
         return if (ok) Result(true, z, if (fixed) tr("Heure corrigée : %s (%s)", now, z) else tr("Il est %s (%s)", now, z))
         else Result(false, current(), tr("Le système a refusé le fuseau %s", z))
+    }
+
+    internal fun retryDelay(result: Result, fallback: () -> Long): Long {
+        val clockReady = wallTime() >= MIN_PLAUSIBLE_MS
+        if (clockReady && result.retryAfterMs != null) {
+            return if (lookupWithHttps) result.retryAfterMs else 1L
+        }
+        val clockDelay = if (lookupConnection != null && !clockReady && nextClockLookupAt != 0L) {
+            (nextClockLookupAt - SystemClock.elapsedRealtime()).coerceAtLeast(1L)
+        } else Long.MAX_VALUE
+        return minOf(fallback(), result.retryAfterMs ?: Long.MAX_VALUE, clockDelay)
     }
 
     /** Corrige l'horloge si elle s'écarte de plus de 2 min de l'heure donnée par un serveur. */
@@ -303,12 +317,8 @@ class TimeSync internal constructor(
                             log.write("heure", "alarme de synchro non posée : $e")
                         }
                     }
-                    val wait = when {
-                        r.ok -> 12 * 3600_000L
-                        r.retryAfterMs != null && !sync.lookupWithHttps && plausible() -> 1L
-                        r.retryAfterMs != null && sync.lookupWithHttps && plausible() -> r.retryAfterMs
-                        else -> minOf(retries[minOf(i++, retries.lastIndex)], r.retryAfterMs ?: Long.MAX_VALUE)
-                    }
+                    val wait = if (r.ok) 12 * 3600_000L
+                        else sync.retryDelay(r) { retries[minOf(i++, retries.lastIndex)] }
                     if (r.ok) i = 0
                     try {
                         val network = synchronized(lock) {

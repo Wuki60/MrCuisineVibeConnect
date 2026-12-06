@@ -135,8 +135,10 @@ class TimeSyncTest {
         background.run()
         assertEquals(firstRound, dateRequests)
         ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
-        background.run()
+        val failedAgain = background.run()
         assertEquals(firstRound + firstRound, dateRequests)
+        assertEquals(120_000L, failedAgain.retryAfterMs)
+        assertEquals(60_000L, background.retryDelay(failedAgain) { 1_800_000L })
 
         network = ShadowNetwork.newInstance(101)
         background.run()
