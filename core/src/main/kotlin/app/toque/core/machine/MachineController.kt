@@ -239,6 +239,7 @@ class MachineController(
         var endReason = ""
         var everStarted = false
         var stoppedWithRecipe = false
+        var completedNormally = false
         /** Minuterie envoyée pendant la phase courante (octets 25-27 du Smart), hors [PhaseTimer.Total]. */
         var timerS = 0
         /** Numéro du dernier échantillon reçu au début de la phase courante. */
@@ -766,6 +767,7 @@ class MachineController(
                 val b = j.barrier ?: Barrier(seq, now).also { j.barrier = it }
                 if (barrierMet(b, now)) {
                     j.state = JobState.FINISHED
+                    j.completedNormally = true
                     j.endReason = tr("Terminé")
                     noteEnd(j)
                     emit(EventType.JOB_FINISHED, j.spec.label)
@@ -1004,6 +1006,7 @@ class MachineController(
             recipeStepPrefix = j?.spec?.recipeStepPrefix.orEmpty(),
             guidedAdjustment = j?.spec?.guidedAdjustment ?: false,
             stoppedWithRecipe = j?.stoppedWithRecipe ?: false,
+            completedNormally = j?.completedNormally,
             jobFerment = j?.spec?.ferment ?: false,
             turboActive = turboStartedAt != null,
             turboRemainingMs = turboStartedAt?.let { (Limits.MAX_MS_TURBO_PRESS - (now - it)).coerceIn(0, Limits.MAX_MS_TURBO_PRESS) } ?: 0,

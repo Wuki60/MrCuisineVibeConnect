@@ -445,7 +445,14 @@ class CompanionHub(
             val steps = s.steps.mapIndexed { i, next ->
                 previous.steps.getOrNull(i)?.let { refreshEffectiveStep(it, next) } ?: next
             }
-            previous.copy(title = s.title, servings = s.servings, steps = steps)
+            val changedWeights = previous.steps.indices.filterTo(HashSet()) { i ->
+                previous.steps[i].weighedG != null && previous.steps[i].step.weigh?.grams != steps.getOrNull(i)?.step?.weigh?.grams
+            }
+            val current = minOf(previous.current, changedWeights.minOrNull() ?: Int.MAX_VALUE)
+            val waitingFor = if (current in changedWeights && steps.getOrNull(current)?.step?.weigh != null) WaitingFor.WEIGH
+                else previous.waitingFor
+            previous.copy(title = s.title, servings = s.servings, steps = steps, current = current,
+                done = previous.done - changedWeights, waitingFor = waitingFor)
         } else if (previous != null && previous.runId == s.runId) {
             val steps = s.steps.mapIndexed { i, next ->
                 previous.steps.getOrNull(i)?.takeIf { i < s.current }?.let { refreshEffectiveStep(it, next) } ?: next
@@ -461,8 +468,9 @@ class CompanionHub(
 
     private fun refreshEffectiveStep(previous: SessionStep, next: SessionStep): SessionStep {
         val effective = previous.step
+        val weighed = previous.weighedG.takeIf { effective.weigh?.grams == next.step.weigh?.grams }
         return previous.copy(step = next.step.copy(machine = effective.machine,
-            needsReview = effective.needsReview, reviewAlone = effective.reviewAlone))
+            needsReview = effective.needsReview, reviewAlone = effective.reviewAlone), weighedG = weighed)
     }
 
     private fun reusableSuspendedActivity(s: CookSession): Journal.Activity? {
@@ -785,7 +793,7 @@ class CompanionHub(
         if (ss != null && ended(ss) && (scopedStop || (ps != null && !ended(ps)))) {
             val a = jobActivity
             val inSession = a?.kind == "recipe"
-            if (ss == JobState.FINISHED) {
+            if (ss == JobState.FINISHED && (s.completedNormally ?: !s.hasFault)) {
                 if (inSession && jobCompletesStep) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
                     activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
                 else {
@@ -842,7 +850,7 @@ class CompanionHub(
     private fun reconcileSuspendedJob(s: Snapshot) {
         val waiting = suspended ?: return
         if (!s.jobActive || !ended(s.state) || !recipeOwns(s, waiting, legacyMatch = false)) return
-        val completed = if (s.state == JobState.FINISHED && !s.guidedAdjustment &&
+        val completed = if (s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault) && !s.guidedAdjustment &&
             s.recipeStep in waiting.steps.indices && sameRecipeSteps(s, waiting)) {
             s.recipeStep until (s.recipeStep + s.recipeStepCount).coerceIn(s.recipeStep + 1, waiting.steps.size)
         } else IntRange.EMPTY

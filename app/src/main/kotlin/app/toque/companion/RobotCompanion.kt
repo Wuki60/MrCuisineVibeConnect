@@ -297,10 +297,14 @@ class RobotCompanion(private val app: ToqueApp) {
                 return
             }
             val runId = saved.runId.ifEmpty { r.id }
-            val valid = if (saved.stepVersion.isEmpty() || saved.stepVersion == steps.version) r.steps.indices else 0 until step
-            val done = (saved.done ?: (0 until step).toSet()).filterTo(HashSet()) { it in valid }
-            val weighed = saved.weighed.filterKeys { it in valid }
-            val restored = CookSession.of(r, step, done, weighed = weighed, runId = runId,
+            val valid = if (saved.stepVersion.isEmpty() || saved.stepVersion == steps.version) r.steps.indices else 0..step
+            val changedWeights = saved.weighTargets.keys.filterTo(HashSet()) {
+                it in valid && r.steps.getOrNull(it)?.weigh?.grams != saved.weighTargets[it]
+            }
+            val done = (saved.done ?: (0 until step).toSet()).filterTo(HashSet()) { it in valid && it !in changedWeights }
+            val weighed = saved.weighed.filterKeys { it in valid && it !in changedWeights }
+            val current = minOf(step, changedWeights.minOrNull() ?: Int.MAX_VALUE)
+            val restored = CookSession.of(r, current, done, weighed = weighed, runId = runId,
                 stepVersion = steps.version, stepKeys = steps.keys)
             main.post {
                 if (app.prefs.guidedProgress() == saved) hub.suspendSession(restored)
@@ -317,7 +321,8 @@ class RobotCompanion(private val app: ToqueApp) {
         val weighed = current.steps.mapIndexedNotNull { i, step -> step.weighedG?.let { i to it } }.toMap()
         if (current.current == saved.step && current.done == saved.done && weighed == saved.weighed) return
         val prefix = RecipeCodec.GuidedSteps(current.stepVersion, current.stepKeys).prefixAt(current.current)
-        app.prefs.saveGuidedProgress(saved.recipeId, current.current, saved.runId, saved.stepVersion, prefix, current.done, weighed)
+        val targets = weighed.keys.mapNotNull { i -> current.steps.getOrNull(i)?.step?.weigh?.grams?.let { i to it } }.toMap()
+        app.prefs.saveGuidedProgress(saved.recipeId, current.current, saved.runId, saved.stepVersion, prefix, current.done, weighed, targets)
     }
 
     private fun restoreWaiting() {

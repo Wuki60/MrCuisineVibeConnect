@@ -235,32 +235,36 @@ class Prefs(context: Context) {
 
     data class GuidedProgress(
         val recipeId: String, val step: Int, val runId: String, val stepVersion: String, val stepPrefix: String,
-        val done: Set<Int>?, val weighed: Map<Int, Int>,
+        val done: Set<Int>?, val weighed: Map<Int, Int>, val weighTargets: Map<Int, Int>,
     )
 
     fun guidedProgress(): GuidedProgress =
         GuidedProgress(guidedRecipe, guidedStep, guidedRun, p.getString("guidedStepVersion", "").orEmpty(),
             p.getString("guidedStepPrefix", "").orEmpty(),
             p.getStringSet("guidedDone", null)?.mapNotNull { it.toIntOrNull() }?.toSet(),
-            p.getStringSet("guidedWeighed", emptySet()).orEmpty().mapNotNull { pair ->
-                val key = pair.substringBefore(':').toIntOrNull()
-                val value = pair.substringAfter(':').toIntOrNull()
-                if (key == null || value == null) null else key to value
-            }.toMap())
+            guidedWeights("guidedWeighed"), guidedWeights("guidedWeighTargets"))
+
+    private fun guidedWeights(key: String): Map<Int, Int> =
+        p.getStringSet(key, emptySet()).orEmpty().mapNotNull { pair ->
+            val step = pair.substringBefore(':').toIntOrNull()
+            val grams = pair.substringAfter(':').toIntOrNull()
+            if (step == null || grams == null) null else step to grams
+        }.toMap()
 
     fun clearGuidedProgress() {
         p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").remove("guidedStepPrefix")
-            .remove("guidedDone").remove("guidedWeighed").apply()
+            .remove("guidedDone").remove("guidedWeighed").remove("guidedWeighTargets").apply()
     }
 
     fun saveGuidedProgress(
         recipeId: String, step: Int, runId: String, stepVersion: String, stepPrefix: String,
-        done: Set<Int>, weighed: Map<Int, Int>,
+        done: Set<Int>, weighed: Map<Int, Int>, weighTargets: Map<Int, Int>,
     ) {
         p.edit().putString("guidedRecipe", recipeId).putInt("guidedStep", step)
             .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).putString("guidedStepPrefix", stepPrefix)
             .putStringSet("guidedDone", done.map { it.toString() }.toSet())
-            .putStringSet("guidedWeighed", weighed.map { (i, grams) -> "$i:$grams" }.toSet()).apply()
+            .putStringSet("guidedWeighed", weighed.map { (i, grams) -> "$i:$grams" }.toSet())
+            .putStringSet("guidedWeighTargets", weighTargets.map { (i, grams) -> "$i:$grams" }.toSet()).apply()
     }
     /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
     var guidedTitle: String by stringPref("guidedTitle", "")

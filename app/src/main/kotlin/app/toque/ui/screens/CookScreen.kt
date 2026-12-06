@@ -70,10 +70,16 @@ class CookScreen(
                 bookmark.recipeId == recipe.id && it.isNotEmpty()
         }
         ?: UUID.randomUUID().toString()
-    private val firstStep = if (resume) resumedStep ?: 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
+    private val changedWeights = if (resumedStep != null) {
+        bookmark.weighTargets.keys.filterTo(HashSet()) { recipe.steps.getOrNull(it)?.weigh?.grams != bookmark.weighTargets[it] }
+    } else emptySet()
+    private val firstStep = if (resume) minOf(resumedStep ?: 0, changedWeights.minOrNull() ?: Int.MAX_VALUE)
+        else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
-    private fun rememberGuidedStep(step: Int) =
-        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed)
+    private fun rememberGuidedStep(step: Int) {
+        val targets = weighed.keys.mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed, targets)
+    }
 
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
@@ -142,10 +148,10 @@ class CookScreen(
         a.app.recipes.markCooked(recipe.id)
     }
     private val savedIndices = if (bookmark.stepVersion.isEmpty() || bookmark.stepVersion == stepVersion) recipe.steps.indices
-        else 0 until firstStep
-    private val done = HashSet(resumedProgress?.done ?: if (resumedStep != null) {
+        else 0..firstStep
+    private val done = HashSet((resumedProgress?.done ?: if (resumedStep != null) {
         (bookmark.done ?: (0 until firstStep).toSet()).filter { it in savedIndices }
-    } else emptySet())
+    } else emptySet()) - changedWeights)
     private var launchedStep = -1
     private var launchedLabel = ""
     private var launchedFromAdjustment = false
@@ -162,7 +168,7 @@ class CookScreen(
         if (resumedProgress != null) {
             resumedProgress.steps.forEachIndexed { index, step -> step.weighedG?.let { put(index, it) } }
         } else if (resumedStep != null) {
-            putAll(bookmark.weighed.filterKeys { it in savedIndices })
+            putAll(bookmark.weighed.filterKeys { it in savedIndices && it !in changedWeights })
         }
     }
 

@@ -76,6 +76,7 @@ data class Snapshot(
     val recipeStepPrefix: String = "",
     val guidedAdjustment: Boolean = false,
     val stoppedWithRecipe: Boolean = false,
+    val completedNormally: Boolean? = null,
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
     val hasFault: Boolean get() = faultCode.isNotEmpty()
@@ -118,7 +119,10 @@ data class Snapshot(
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
         "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
-    ).apply { recipeJobOwner?.let { put("recipeJobOwner", it) } }
+    ).apply {
+        recipeJobOwner?.let { put("recipeJobOwner", it) }
+        completedNormally?.let { put("completedNormally", it) }
+    }
 
     companion object {
         fun fromMap(m: Map<String, Any?>): Snapshot {
@@ -149,6 +153,7 @@ data class Snapshot(
                 recipeStepVersion = s("recipeStepVersion"), recipeStepPrefix = s("recipeStepPrefix"),
                 guidedAdjustment = b("guidedAdjustment"),
                 stoppedWithRecipe = b("stoppedWithRecipe"),
+                completedNormally = m["completedNormally"] as? Boolean,
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),
