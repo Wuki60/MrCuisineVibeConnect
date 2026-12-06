@@ -21,11 +21,13 @@ class TimeSyncTest {
         app.prefs.timeZone = ZoneLookup.AUTO
         var network: Network? = null
         var validated = false
+        var validationEpoch = 0L
         val connection = { network?.let { TimeSync.Connection(it, validated) } }
         val wallTime = { ZoneLookup.PLAUSIBLE_SINCE_MS + 86_400_000L }
         val attempted = mutableListOf<String>()
         val providers = ZoneLookup.PROVIDERS.map { it.url }
-        val background = TimeSync(app, app.prefs, app.log, activeConnection = connection, wallTime = wallTime) { url ->
+        val background = TimeSync(app, app.prefs, app.log, activeConnection = connection,
+            validationEpoch = { validationEpoch }, wallTime = wallTime) { url ->
             attempted += url
             throw IOException("Provider unreachable")
         }
@@ -52,7 +54,8 @@ class TimeSyncTest {
 
         // The Settings action creates a new instance and can try the providers immediately.
         val requested = mutableListOf<String>()
-        TimeSync(app, app.prefs, app.log, activeConnection = connection, wallTime = wallTime) { url ->
+        TimeSync(app, app.prefs, app.log, activeConnection = connection,
+            validationEpoch = { validationEpoch }, wallTime = wallTime) { url ->
             requested += url
             throw IOException("Provider unreachable")
         }.run()
@@ -81,6 +84,12 @@ class TimeSyncTest {
         assertEquals(providers, attempted.drop(beforeValidation))
         background.run()
         assertEquals(providers, attempted.drop(beforeValidation))
+
+        // The network can lose and regain validation between lookups without changing its handle.
+        val beforeRevalidation = attempted.size
+        validationEpoch++
+        assertEquals(60_000L, background.run().retryAfterMs)
+        assertEquals(providers, attempted.drop(beforeRevalidation))
     }
 
     @Test fun anAccurateClockUnlocksTheHttpsProvidersDuringCooldown() {

@@ -18,6 +18,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Date et heure du robot, réglées toutes seules :
@@ -35,6 +36,7 @@ class TimeSync internal constructor(
     private val prefs: Prefs,
     private val log: Logbook,
     private val activeConnection: () -> Connection? = { connection(context) },
+    private val validationEpoch: () -> Long = { networkValidationEpoch.get() },
     private val wallTime: () -> Long = System::currentTimeMillis,
     private val fetchZone: (String) -> Pair<String, Long> = { url ->
         val response = Http.get(url, mapOf("Accept" to "application/json"), timeoutMs = 10_000, maxBytes = 64 * 1024)
@@ -46,6 +48,7 @@ class TimeSync internal constructor(
 
     private var lookupConnection: Connection? = null
     private var lookupWithHttps = false
+    private var lookupValidationEpoch = 0L
     private var nextZoneLookupAt = 0L
     private var zoneRetryDelayMs = ZONE_RETRY_MIN_MS
 
@@ -55,7 +58,8 @@ class TimeSync internal constructor(
     }
 
     fun run(): Result {
-        if (!plausible() && RootShell.available()) fixClock(networkTime())
+        val connected = activeConnection()
+        if (connected != null && !plausible() && RootShell.available()) fixClock(networkTime())
         val wanted = prefs.timeZone
         var zone: String? = null
         var source = tr("choix manuel")
@@ -63,7 +67,6 @@ class TimeSync internal constructor(
         if (wanted == ZoneLookup.AUTO) {
             fun missingZone(retryAfterMs: Long? = null) =
                 Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi."), retryAfterMs)
-            val connected = activeConnection()
             if (connected == null) {
                 lookupConnection = null
                 return missingZone()
@@ -71,10 +74,13 @@ class TimeSync internal constructor(
             val nowMs = wallTime()
             val httpsReady = nowMs >= MIN_PLAUSIBLE_MS
             val previous = lookupConnection
+            val validation = validationEpoch()
             if (connected.network != previous?.network ||
-                (connected.validated && previous?.validated != true) ||
+                validation != lookupValidationEpoch ||
+                (connected.validated && previous.validated == false) ||
                 (httpsReady && !lookupWithHttps)) resetZoneRetry()
             lookupConnection = connected
+            lookupValidationEpoch = validation
             lookupWithHttps = httpsReady
             val remaining = nextZoneLookupAt - SystemClock.elapsedRealtime()
             if (remaining > 0) return missingZone(remaining)
@@ -168,6 +174,7 @@ class TimeSync internal constructor(
         private const val MIN_PLAUSIBLE_MS = ZoneLookup.PLAUSIBLE_SINCE_MS
         private const val ZONE_RETRY_MIN_MS = 60_000L
         private const val ZONE_RETRY_MAX_MS = 300_000L
+        private val networkValidationEpoch = AtomicLong()
         private val available: Set<String> by lazy { TimeZone.getAvailableIDs().toHashSet() }
 
         /** Une seule ligne de journal neutre par processus pendant l'attente de NTP. */
@@ -242,9 +249,19 @@ class TimeSync internal constructor(
                 connectivity?.registerNetworkCallback(
                     NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(),
                     object : ConnectivityManager.NetworkCallback() {
+                        private val validated = mutableMapOf<Network, Boolean>()
+
                         override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
-                            if (!lastOk && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) &&
-                                network == connectivity.activeNetwork) wake()
+                            val usable = capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                            val previous = validated.put(network, usable)
+                            if (usable && previous != true && network == connectivity.activeNetwork) {
+                                if (previous == false) networkValidationEpoch.incrementAndGet()
+                                if (!lastOk) wake()
+                            }
+                        }
+
+                        override fun onLost(network: Network) {
+                            validated.remove(network)
                         }
                     },
                 )
