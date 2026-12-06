@@ -393,10 +393,10 @@ class CompanionHub(
     fun updateSession(s: CookSession) = synchronized(lock) {
         val now = clock.wallMs()
         val old = session
-        if (old == null || old.recipeId != s.recipeId || old.runId != s.runId) {
+        if (old == null || old.recipeId != s.recipeId || old.runId != s.runId || old.stepVersion != s.stepVersion) {
             if (old != null) endSessionLocked(false, resumable = false)
             val live = snap?.takeIf { it.jobActive && !ended(it.state) && recipeOwns(it, s, legacyMatch = false) }
-            val resuming = suspended?.runId == s.runId
+            val resuming = suspended?.let { it.runId == s.runId && it.stepVersion == s.stepVersion } == true
             val resumed = suspendedActivity.takeIf { resuming }
             if (!resuming) abandonSuspendedActivity(now)
             suspended = null
@@ -404,11 +404,9 @@ class CompanionHub(
             val a = resumed ?: startRecipeActivity(s, now)
             sessionStartedAt = a.startedAt
             sessionActivity = a
-            if (live != null) {
-                if (jobActivity !== a) {
-                    jobActivity?.takeIf { it.kind != "recipe" }?.let { journal.end(it, now, "abandoned") }
-                    assignRecipeJob(live, s, a)
-                }
+            if (live != null && jobActivity !== a && jobActivity?.kind != "recipe") {
+                jobActivity?.let { journal.end(it, now, "abandoned") }
+                assignRecipeJob(live, s, a)
             }
             waitingKey = ""
         }
@@ -442,7 +440,9 @@ class CompanionHub(
     fun suspendSession(s: CookSession) = synchronized(lock) {
         if (session != null) return@synchronized
         val previous = suspended
-        if (previous?.runId != s.runId) abandonSuspendedActivity(clock.wallMs())
+        if (previous?.runId != s.runId || previous.stepVersion != s.stepVersion) {
+            abandonSuspendedActivity(clock.wallMs())
+        }
         suspended = if (previous != null && previous.runId == s.runId && previous.stepVersion == s.stepVersion) {
             val steps = s.steps.mapIndexed { i, next ->
                 previous.steps.getOrNull(i)?.copy(step = next.step) ?: next
@@ -616,9 +616,11 @@ class CompanionHub(
     private fun recipeOwns(s: Snapshot, session: CookSession, legacyMatch: Boolean = true): Boolean =
         !s.standaloneManual && (s.recipeJobOwner?.let { it == session.runId } ?: legacyMatch)
 
+    private fun sameRecipeSteps(s: Snapshot, session: CookSession): Boolean =
+        s.recipeStepVersion.isEmpty() || session.stepVersion.isEmpty() || s.recipeStepVersion == session.stepVersion
+
     private fun assignRecipeJob(s: Snapshot, session: CookSession, activity: Journal.Activity) {
-        val sameSteps = s.recipeStepVersion.isEmpty() || session.stepVersion.isEmpty() ||
-            s.recipeStepVersion == session.stepVersion
+        val sameSteps = sameRecipeSteps(s, session)
         jobActivity = activity
         jobStep = if (sameSteps) {
             s.recipeStep.takeIf { it in session.steps.indices } ?: session.running.firstOrNull() ?: session.current
@@ -695,8 +697,13 @@ class CompanionHub(
             observedJobGeneration++
             val openRecipe = session?.takeIf { recipeOwns(s, it) }
             val restoredRecipe = suspended?.takeIf { recipeOwns(s, it, legacyMatch = false) }
-            val sess = openRecipe ?: restoredRecipe ?: previousRecipe?.first
+            val current = openRecipe ?: restoredRecipe
+            val historical = previousRecipe?.takeIf {
+                (current == null || !sameRecipeSteps(s, current)) && sameRecipeSteps(s, it.first)
+            }?.let { (recipe, id) -> journal.activity(id)?.let { recipe to it } }
+            val sess = historical?.first ?: current ?: previousRecipe?.first
             val recipeActivity = when {
+                historical != null -> historical.second
                 openRecipe != null -> sessionActivity
                 restoredRecipe != null -> suspendedActivity ?: startRecipeActivity(restoredRecipe, wall).also {
                     suspendedActivity = it
@@ -730,7 +737,7 @@ class CompanionHub(
         }
 
         val stoppedRecipeActivity = previousRecipe?.second?.takeIf { scopedStop }
-        val activityId = confirmedRecipeStop?.activityId ?: jobActivity?.id ?: stoppedRecipeActivity ?: 0
+        val activityId = jobActivity?.id ?: confirmedRecipeStop?.activityId ?: stoppedRecipeActivity ?: 0
         if (ss == JobState.PAUSED && ps != JobState.PAUSED) {
             val detail = if (s.bowlRemoved) "BOWL" else s.pauseReason
             journal.add(wall, "paused", pauseLabel(s), Alerts.PAUSE, pauseActor, activityId, jobStep, s.elapsedMs, detail)
@@ -775,7 +782,13 @@ class CompanionHub(
                         text = tr("Arrêté sur le robot après %s", SafetyPolicy.formatDuration(s.elapsedMs))
                     }
                 }
-                val stoppedStep = if (scopedStop) s.recipeStep.takeIf { it >= 0 } ?: jobStep else jobStep
+                val stoppedRecipe = if (a == null && scopedStop) {
+                    listOfNotNull(session, suspended, previousRecipe?.first).firstOrNull {
+                        recipeOwns(s, it, legacyMatch = false) && sameRecipeSteps(s, it)
+                    }
+                } else null
+                val stoppedStep = if (stoppedRecipe == null) jobStep
+                    else s.recipeStep.takeIf { it in stoppedRecipe.steps.indices } ?: -1
                 journal.add(wall, "job_$outcome", text, Alerts.JOB_END, stopper ?: Actor.ROBOT, activityId, stoppedStep, s.elapsedMs)
                 if (a != null && !inSession) journal.end(a, wall, outcome, stopper ?: Actor.ROBOT)
             }
