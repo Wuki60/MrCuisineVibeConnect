@@ -38,6 +38,8 @@ class TimeSync internal constructor(
     private val activeConnection: () -> Connection? = { connection(context) },
     private val validationEpoch: () -> Long = { networkValidationEpoch.get() },
     private val wallTime: () -> Long = System::currentTimeMillis,
+    private val rootAvailable: () -> Boolean = RootShell::available,
+    private val serverDate: (String) -> Long = { Http.serverDate(it) },
     private val fetchZone: (String) -> Pair<String, Long> = { url ->
         val response = Http.get(url, mapOf("Accept" to "application/json"), timeoutMs = 10_000, maxBytes = 64 * 1024)
         response.body to response.serverMs
@@ -50,6 +52,7 @@ class TimeSync internal constructor(
     private var lookupWithHttps = false
     private var lookupValidationEpoch = 0L
     private var nextZoneLookupAt = 0L
+    private var nextClockLookupAt = 0L
     private var zoneRetryDelayMs = ZONE_RETRY_MIN_MS
 
     private fun resetZoneRetry() {
@@ -59,7 +62,23 @@ class TimeSync internal constructor(
 
     fun run(): Result {
         val connected = activeConnection()
-        if (connected != null && !plausible() && RootShell.available()) fixClock(networkTime())
+        val previous = lookupConnection
+        val validation = validationEpoch()
+        if (connected?.network != previous?.network || validation != lookupValidationEpoch ||
+            (connected?.validated == true && previous?.validated == false)) {
+            resetZoneRetry()
+            nextClockLookupAt = 0L
+        }
+        lookupConnection = connected
+        lookupValidationEpoch = validation
+
+        if (connected != null && wallTime() < MIN_PLAUSIBLE_MS &&
+            SystemClock.elapsedRealtime() >= nextClockLookupAt && rootAvailable()) {
+            fixClock(networkTime())
+            if (wallTime() < MIN_PLAUSIBLE_MS) {
+                nextClockLookupAt = SystemClock.elapsedRealtime() + CLOCK_RETRY_MIN_MS
+            }
+        }
         val wanted = prefs.timeZone
         var zone: String? = null
         var source = tr("choix manuel")
@@ -67,20 +86,10 @@ class TimeSync internal constructor(
         if (wanted == ZoneLookup.AUTO) {
             fun missingZone(retryAfterMs: Long? = null) =
                 Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi."), retryAfterMs)
-            if (connected == null) {
-                lookupConnection = null
-                return missingZone()
-            }
+            if (connected == null) return missingZone()
             val nowMs = wallTime()
             val httpsReady = nowMs >= MIN_PLAUSIBLE_MS
-            val previous = lookupConnection
-            val validation = validationEpoch()
-            if (connected.network != previous?.network ||
-                validation != lookupValidationEpoch ||
-                (connected.validated && previous.validated == false) ||
-                (httpsReady && !lookupWithHttps)) resetZoneRetry()
-            lookupConnection = connected
-            lookupValidationEpoch = validation
+            if (httpsReady && !lookupWithHttps) resetZoneRetry()
             lookupWithHttps = httpsReady
             val remaining = nextZoneLookupAt - SystemClock.elapsedRealtime()
             if (remaining > 0) return missingZone(remaining)
@@ -157,7 +166,7 @@ class TimeSync internal constructor(
     private fun networkTime(): Long {
         for (url in TIME_URLS) {
             try {
-                val ms = Http.serverDate(url)
+                val ms = serverDate(url)
                 if (ms >= MIN_PLAUSIBLE_MS) return ms
             } catch (e: Exception) {
                 log.write("heure", "$url : ${e.message ?: e.toString()}")
@@ -172,6 +181,7 @@ class TimeSync internal constructor(
         /** 1er janvier 2025 : en dessous, l'heure d'un serveur n'est pas crédible. */
         /** Même limite que pour le fuseau (ZoneLookup) : une seule « date plausible » dans Toque. */
         private const val MIN_PLAUSIBLE_MS = ZoneLookup.PLAUSIBLE_SINCE_MS
+        private const val CLOCK_RETRY_MIN_MS = 60_000L
         private const val ZONE_RETRY_MIN_MS = 60_000L
         private const val ZONE_RETRY_MAX_MS = 300_000L
         private val networkValidationEpoch = AtomicLong()

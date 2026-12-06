@@ -99,7 +99,8 @@ class TimeSyncTest {
         val attempted = mutableListOf<String>()
         var wallTime = ZoneLookup.PLAUSIBLE_SINCE_MS - 1
         val background = TimeSync(app, app.prefs, app.log,
-            activeConnection = { TimeSync.Connection(network, true) }, wallTime = { wallTime }) { url ->
+            activeConnection = { TimeSync.Connection(network, true) }, wallTime = { wallTime },
+            rootAvailable = { false }) { url ->
             attempted += url
             throw IOException("Provider unreachable")
         }
@@ -111,4 +112,35 @@ class TimeSyncTest {
         background.run()
         assertEquals(ZoneLookup.PROVIDERS.map { it.url }, attempted.drop(1))
     }
+    @Test fun failedBootClockProbesWaitUntilTheDeadlineOrAConnectionChange() {
+        val app = RuntimeEnvironment.getApplication() as ScreenshotApp
+        app.prefs.timeZone = ZoneLookup.AUTO
+        var network: Network? = null
+        val dateRequests = mutableListOf<String>()
+        val background = TimeSync(app, app.prefs, app.log,
+            activeConnection = { network?.let { TimeSync.Connection(it, false) } },
+            wallTime = { ZoneLookup.PLAUSIBLE_SINCE_MS - 1 },
+            rootAvailable = { true },
+            serverDate = { url -> dateRequests += url; 0L },
+        ) { throw IOException("Provider unreachable") }
+
+        background.run()
+        assertEquals(0, dateRequests.size)
+        network = ShadowNetwork.newInstance(100)
+        background.run()
+        val firstRound = dateRequests.toList()
+        assertEquals(2, firstRound.size)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        background.run()
+        assertEquals(firstRound, dateRequests)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
+        background.run()
+        assertEquals(firstRound + firstRound, dateRequests)
+
+        network = ShadowNetwork.newInstance(101)
+        background.run()
+        assertEquals(firstRound + firstRound + firstRound, dateRequests)
+    }
+
 }
