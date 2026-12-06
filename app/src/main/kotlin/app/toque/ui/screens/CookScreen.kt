@@ -276,6 +276,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     private fun go(i: Int) {
         if (i < 0 || i >= recipe.steps.size) return
+        if (a.prefs.autoTareSteps && recipe.steps[i].weigh != null &&
+            (a.machine.isStartingJob || (a.snapshot.standaloneManual && a.snapshot.busy))) {
+            a.toast(tr("Un programme est déjà en cours"))
+            return
+        }
         advanceWhenVisible = null
         if (i > index) noteWeighed(index)
         hotAsked.clear()
