@@ -240,6 +240,13 @@ class PhoneSetsMealieStepTest {
         assertNotNull(findShown("ÉTAPE 3 SUR 4"))
         assertNotNull(findShown(handStep))
 
+        val elapsed = activity.snapshot.elapsedMs
+        click("Cuisson manuelle")
+        assertTrue(activity.current is ManualScreen)
+        assertTrue(activity.snapshot.elapsedMs >= elapsed)
+        activity.back()
+        idle()
+
         click("Précédent")
         assertFalse(buttonOf("Ajuster à la main").isEnabled)
         assertTrue(activity.snapshot.standaloneManual)

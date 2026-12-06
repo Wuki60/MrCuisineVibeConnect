@@ -162,7 +162,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         }
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
-            if (!a.snapshot.busy && !a.machine.isStartingJob) {
+            if (canOpenManualCooking(a.snapshot)) {
                 a.prefs.guidedRecipe = recipe.id
                 a.prefs.guidedStep = index
                 a.push(ManualScreen(a, standaloneManual = true))
@@ -737,7 +737,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 }
             }
         }
-        Ui.setButtonEnabled(manualCookingBtn, !s.busy && !a.machine.isStartingJob)
+        Ui.setButtonEnabled(manualCookingBtn, canOpenManualCooking(s))
         adjustManuallyBtn?.let { Ui.setButtonEnabled(it, !a.machine.isStartingJob && (!s.standaloneManual || !s.busy)) }
         val running = ownsLaunchedJob(s)
         if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
@@ -814,6 +814,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val s = a.snapshot
         if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
     }
+
+    private fun canOpenManualCooking(s: Snapshot): Boolean =
+        !a.machine.isStartingJob && (!s.busy || (s.standaloneManual && (s.running || s.state == JobState.PAUSED)))
 
     private fun ownsLaunchedJob(s: Snapshot): Boolean =
         launchedStep >= 0 && s.jobActive && !s.standaloneManual
