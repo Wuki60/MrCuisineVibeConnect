@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.net.Network
 import android.os.SystemClock
 import app.toque.core.i18n.tr
 import app.toque.core.machine.RootShell
@@ -28,9 +29,12 @@ import java.util.concurrent.atomic.AtomicBoolean
  * l'horloge plausible, même avec un fuseau choisi à la main.
  */
 class TimeSync internal constructor(
-    private val context: Context,
+    context: Context,
     private val prefs: Prefs,
     private val log: Logbook,
+    private val activeNetwork: () -> Network? = {
+        context.getSystemService(ConnectivityManager::class.java)?.activeNetwork
+    },
     private val fetchZone: (String) -> Pair<String, Long> = { url ->
         val response = Http.get(url, mapOf("Accept" to "application/json"), timeoutMs = 10_000, maxBytes = 64 * 1024)
         response.body to response.serverMs
@@ -38,8 +42,15 @@ class TimeSync internal constructor(
 ) {
     class Result(val ok: Boolean, val zone: String, val message: String, val retryAfterMs: Long? = null)
 
+    private var lookupNetwork: Network? = null
+    private var lookupWithHttps = false
     private var nextZoneLookupAt = 0L
     private var zoneRetryDelayMs = ZONE_RETRY_MIN_MS
+
+    private fun resetZoneRetry() {
+        nextZoneLookupAt = 0L
+        zoneRetryDelayMs = ZONE_RETRY_MIN_MS
+    }
 
     fun run(): Result {
         if (!plausible() && RootShell.available()) fixClock(networkTime())
@@ -50,10 +61,18 @@ class TimeSync internal constructor(
         if (wanted == ZoneLookup.AUTO) {
             fun missingZone(retryAfterMs: Long? = null) =
                 Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi."), retryAfterMs)
-            if (!online(context)) return missingZone()
+            val network = activeNetwork()
+            if (network == null) {
+                lookupNetwork = null
+                return missingZone()
+            }
+            val nowMs = System.currentTimeMillis()
+            val httpsReady = nowMs >= MIN_PLAUSIBLE_MS
+            if (network != lookupNetwork || (httpsReady && !lookupWithHttps)) resetZoneRetry()
+            lookupNetwork = network
+            lookupWithHttps = httpsReady
             val remaining = nextZoneLookupAt - SystemClock.elapsedRealtime()
             if (remaining > 0) return missingZone(remaining)
-            val nowMs = System.currentTimeMillis()
             for (p in ZoneLookup.PROVIDERS) {
                 // Horloge pas encore réglée : les services HTTPS échouent (TLS) ; on garde le HTTP.
                 if (!ZoneLookup.usable(p.url, nowMs)) {
@@ -82,8 +101,7 @@ class TimeSync internal constructor(
                 zoneRetryDelayMs = (delay * 2).coerceAtMost(ZONE_RETRY_MAX_MS)
                 return missingZone(delay)
             }
-            nextZoneLookupAt = 0L
-            zoneRetryDelayMs = ZONE_RETRY_MIN_MS
+            resetZoneRetry()
         } else {
             zone = wanted.takeIf { it in available } ?: return Result(false, current(), tr("Fuseau horaire inconnu : %s", wanted))
         }
