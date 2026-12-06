@@ -245,6 +245,19 @@ class ControllerTest {
         assertTrue(b.c.acknowledgeFault().ok)
     }
 
+    @Test fun recipeStopCanCancelAnAcceptedStartOnlyForItsOwnSession() {
+        val b = Bench().ready()
+        val manual = Programs.manual(3, 0, Direction.CLOCKWISE, 60_000)
+        assertTrue(b.c.startJob(manual.copy(recipeJobOwner = "recipe-2")).ok)
+        b.c.stopRecipeJob("recipe-1")
+        assertEquals(JobState.STARTING.name, b.snap.jobState)
+
+        b.c.stopRecipeJob("recipe-2")
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
+        b.step(400)
+        assertEquals(Operation.STOP.wire, b.lastOp())
+    }
+
     @Test fun stopThenStartAlwaysEmitsStopAndWaitsForStoppedMotor() {
         val b = Bench().ready()
         b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))

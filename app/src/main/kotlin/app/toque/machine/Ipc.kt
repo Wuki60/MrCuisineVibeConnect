@@ -70,6 +70,7 @@ object Ipc {
         b.putString("accessory", j.accessory.name)
         b.putBoolean("hot", j.hotBlendConfirmed)
         b.putBoolean("standaloneManual", j.standaloneManual)
+        b.putString("recipeJobOwner", j.recipeJobOwner)
         b.putBoolean("cooldown", j.cooldown)
         b.putBoolean("ferment", j.ferment)
         b.putIntArray("ops", j.phases.map { it.setting.operation.wire }.toIntArray())
@@ -128,6 +129,7 @@ object Ipc {
             accessory = try { Accessory.valueOf(b.getString("accessory") ?: "") } catch (_: Exception) { Accessory.BLADE },
             hotBlendConfirmed = b.getBoolean("hot"),
             standaloneManual = b.getBoolean("standaloneManual"),
+            recipeJobOwner = b.getString("recipeJobOwner").orEmpty(),
             cooldown = b.getBoolean("cooldown"),
             ferment = b.getBoolean("ferment"),
         )

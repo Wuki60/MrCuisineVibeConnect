@@ -38,6 +38,7 @@ import app.toque.ui.Screen
 import app.toque.ui.TimerPanel
 import app.toque.ui.Timers
 import app.toque.ui.Ui
+import java.util.UUID
 
 /**
  * Cuisine pas à pas. Chaque étape « machine » se lance d'un appui ; à la fin du programme,
@@ -113,6 +114,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.app.recipes.markCooked(recipe.id)
     }
     private val done = HashSet<Int>()
+    private val jobOwner = UUID.randomUUID().toString()
     private var launchedStep = -1
     private var launchedLabel = ""
     private var launchedFromAdjustment = false
@@ -256,7 +258,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     fun stopRecipe() {
         if (stopped) return
         stopped = true
-        if (launchedActive(a.snapshot)) a.machine.stop()
+        a.machine.stopRecipeJob(jobOwner)
         launchedStep = -1
         launchedCount = 1
         endSession(completed = false)
@@ -487,10 +489,19 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 // Réglage adopté : la cuisson manuelle part de lui (sinon celui de la recette, comme avant).
                 val stepIndex = index
                 val label = stepJobLabel(stepIndex)
-                a.push(ManualScreen(a, m, guidedJobLabel = label, onJobStarted = {
-                    trackLaunchedJob(stepIndex, label, 1, fromAdjustment = true)
-                    publish()
-                }))
+                val adjustment = ManualScreen.GuidedAdjustment(
+                    label = label,
+                    owner = jobOwner,
+                    canStart = { !stopped },
+                    onStarted = {
+                        if (!stopped) {
+                            trackLaunchedJob(stepIndex, label, 1, fromAdjustment = true)
+                            publish()
+                        }
+                    },
+                    onSnapshot = ::publish,
+                )
+                a.push(ManualScreen(a, m, adjustment = adjustment))
             }, Ui.lp(t = 6))
         }
         val blocked = violations.isNotEmpty() || (step.needsReview && index !in reviewed)
@@ -664,13 +675,15 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val first = index
         val m = machine(first) ?: return
         val series = series(first)
-        val job = series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk) ?: return
+        val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
+            ?.copy(recipeJobOwner = jobOwner) ?: return
         val count = series?.phases?.size ?: 1
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = first
         noteWeighed(first)
-        a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() }) { v ->
-            if (v.ok) {
+        a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() },
+            canStart = { !stopped }) { v ->
+            if (v.ok && !stopped) {
                 trackLaunchedJob(first, job.label, count)
                 hotAsked.remove(first)
             }
@@ -825,7 +838,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     private fun ownsLaunchedJob(s: Snapshot): Boolean =
-        launchedStep >= 0 && s.jobActive && s.jobLabel == launchedLabel
+        launchedStep >= 0 && s.jobActive && s.recipeJobOwner == jobOwner && s.jobLabel == launchedLabel
 
     /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */
     private fun launchedActive(s: Snapshot): Boolean =

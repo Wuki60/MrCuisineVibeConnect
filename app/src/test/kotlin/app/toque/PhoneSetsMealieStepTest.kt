@@ -331,6 +331,7 @@ class PhoneSetsMealieStepTest {
         click("OK")
         click("Démarrer")
         waitFor("guided adjustment running") { activity.snapshot.state == JobState.RUNNING }
+        assertEquals(listOf(1), offMain { phone.state().session?.running })
         offMain { phone.stopRecipe() }
         waitFor("guided adjustment stopped") { activity.snapshot.state == JobState.ABORTED }
     }

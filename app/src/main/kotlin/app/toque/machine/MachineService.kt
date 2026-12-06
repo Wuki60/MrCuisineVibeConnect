@@ -283,7 +283,10 @@ class MachineService : Service() {
                 val hot = data.getBoolean("hot")
                 l.post { c -> reply(to, id, c.resume(hot)) }
             }
-            Ipc.STOP -> l.post { c -> reply(to, id, c.stop()) }
+            Ipc.STOP -> {
+                val owner = data.getString("recipeJobOwner")
+                l.post { c -> reply(to, id, if (owner == null) c.stop() else c.stopRecipeJob(owner)) }
+            }
             Ipc.CLEAR -> l.post { c -> c.clearFinished(); reply(to, id, Verdict.OK) }
             Ipc.ADJUST -> {
                 val speed = if (data.containsKey("speed")) data.getInt("speed") else null

@@ -40,10 +40,17 @@ class ManualScreen(
     a: MainActivity,
     preset: app.toque.core.recipes.StepMachine? = null,
     internal val standaloneManual: Boolean = false,
-    private val guidedJobLabel: String? = null,
-    private val onJobStarted: () -> Unit = {},
+    private val adjustment: GuidedAdjustment? = null,
     private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
 ) : Screen(a) {
+    class GuidedAdjustment(
+        val label: String,
+        val owner: String,
+        val canStart: () -> Boolean,
+        val onStarted: () -> Unit,
+        val onSnapshot: () -> Unit,
+    )
+
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
 
     /** Températures du robot choisi (le Smart a 40 °C en plus) ; chauffe sans mélange seulement s'il la sait faire. */
@@ -190,14 +197,18 @@ class ManualScreen(
     }
 
     private fun spec(hot: Boolean = false) = set.spec(hot).let { job ->
-        job.copy(label = guidedJobLabel ?: job.label, standaloneManual = standaloneManual)
+        job.copy(
+            label = adjustment?.label ?: job.label,
+            standaloneManual = standaloneManual,
+            recipeJobOwner = adjustment?.owner.orEmpty(),
+        )
     }
 
-    private val scopedToJob = standaloneManual || guidedJobLabel != null
+    private val scopedToJob = standaloneManual || adjustment != null
 
     private fun followsManualJob(s: Snapshot): Boolean =
         onPick == null && s.kind == JobKind.MANUAL && when {
-            guidedJobLabel != null -> !s.standaloneManual && s.jobLabel == guidedJobLabel
+            adjustment != null -> s.recipeJobOwner == adjustment.owner && s.jobLabel == adjustment.label
             standaloneManual -> s.standaloneManual
             else -> true
         }
@@ -216,8 +227,8 @@ class ManualScreen(
         }
         configuredSeconds = seconds
         startedHere = true
-        a.startJob(spec()) { v ->
-            if (v.ok) onJobStarted() else startedHere = false
+        a.startJob(spec(), canStart = { adjustment?.canStart?.invoke() != false }) { v ->
+            if (v.ok) adjustment?.onStarted?.invoke() else startedHere = false
         }
     }
 
@@ -351,6 +362,7 @@ class ManualScreen(
         turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
         if (live) hint.text = tr("Réglages appliqués en direct")
         else if (!busy) refreshHintOnly()
+        adjustment?.onSnapshot?.invoke()
     }
 
     private fun refreshHintOnly() {

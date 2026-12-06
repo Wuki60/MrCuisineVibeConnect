@@ -899,8 +899,15 @@ class MainActivity : Activity() {
      * Démarre un programme ; si le contenu est chaud, demande d'abord la confirmation
      * de mixage (comme l'appli d'origine, mais avant tout mouvement).
      */
-    fun startJob(spec: JobSpec, onHotConfirmed: () -> Unit = {}, onHotAsked: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
+    fun startJob(
+        spec: JobSpec,
+        onHotConfirmed: () -> Unit = {},
+        onHotAsked: () -> Unit = {},
+        canStart: () -> Boolean = { true },
+        done: (Verdict) -> Unit = {},
+    ) {
         machine.start(spec) { v ->
+            if (!canStart()) return@start
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
                 onHotAsked()
                 confirm(
@@ -914,6 +921,7 @@ class MainActivity : Activity() {
                         if (prefs.hotRamp) " " + tr("La vitesse montera progressivement.") else "",
                     tr("Mixer quand même"), icon = Icon.Kind.THERMO,
                 ) {
+                    if (!canStart()) return@confirm
                     onHotConfirmed()
                     machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> refusal(v2); done(v2) }
                 }

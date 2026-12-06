@@ -104,6 +104,7 @@ data class JobSpec(
     val accessory: Accessory = Accessory.BLADE,
     val hotBlendConfirmed: Boolean = false,
     val standaloneManual: Boolean = false,
+    val recipeJobOwner: String = "",
     /**
      * Smart, Malaxer de l'écran Fonctions : comme l'appli d'origine, le pétrissage suivant attend
      * 30 min ([Limits.KNEAD_COOLDOWN_MS]). Pas posé pour les étapes « Pétrir » des recettes.
