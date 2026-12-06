@@ -354,6 +354,14 @@ class HomeScreen(a: MainActivity) : Screen(a) {
                 if (runCatching { repo.get(guided) == null }.getOrDefault(false)) clearGuidedProgress()
                 return null
             }
+            val version = a.prefs.guidedProgress().stepVersion
+            if (version.isNotEmpty()) {
+                val current = runCatching { repo.guidedStepVersion(guided) }.getOrNull()
+                if (current != null && current != version) {
+                    clearGuidedProgress()
+                    return null
+                }
+            }
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
             return title
         }
@@ -420,8 +428,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     private fun clearGuidedProgress() {
-        a.prefs.guidedRecipe = ""
-        a.prefs.guidedStep = 0
+        a.prefs.clearGuidedProgress()
         a.app.companion?.hub?.clearSuspended()
     }
 

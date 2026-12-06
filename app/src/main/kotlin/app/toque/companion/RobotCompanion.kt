@@ -265,7 +265,15 @@ class RobotCompanion(private val app: ToqueApp) {
             if (saved.recipeId.isEmpty()) return
             val r = app.recipes.getAdjusted(saved.recipeId) ?: return
             if (r.steps.isEmpty()) return
-            if (saved.stepVersion.isNotEmpty() && saved.stepVersion != app.recipes.guidedStepVersion(r.id)) return
+            if (saved.stepVersion.isNotEmpty() && saved.stepVersion != app.recipes.guidedStepVersion(r.id)) {
+                main.post {
+                    if (app.prefs.guidedProgress() == saved) {
+                        app.prefs.clearGuidedProgress()
+                        hub.clearSuspended()
+                    }
+                }
+                return
+            }
             val step = saved.step.coerceIn(0, r.steps.size - 1)
             val runId = saved.runId.ifEmpty { r.id }
             val restored = CookSession.of(r, step, (0 until step).toSet(), runId = runId)

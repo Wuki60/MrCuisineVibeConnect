@@ -238,6 +238,10 @@ class Prefs(context: Context) {
     fun guidedProgress(): GuidedProgress =
         GuidedProgress(guidedRecipe, guidedStep, guidedRun, p.getString("guidedStepVersion", "").orEmpty())
 
+    fun clearGuidedProgress() {
+        p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").apply()
+    }
+
     fun saveGuidedProgress(recipeId: String, step: Int, runId: String, stepVersion: String) {
         p.edit().putString("guidedRecipe", recipeId).putInt("guidedStep", step)
             .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).apply()

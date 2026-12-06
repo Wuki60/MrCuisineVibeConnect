@@ -460,6 +460,7 @@ class CompanionHubTest {
         f.hub.prepareSuspendedRecipeRestore(runId)
         f.hub.updateMachine(Snaps.running().copy(recipeJobOwner = runId))
         f.hub.updateMachine(Snaps.paused("USER").copy(recipeJobOwner = runId))
+        assertTrue(state(f, token).can.resume.allowed)
         f.hub.onMachineEvent(MachineEvent(EventType.LID_OPENED, "Couvercle ouvert"))
         assertFalse(state(f, token).can.resume.allowed)
 

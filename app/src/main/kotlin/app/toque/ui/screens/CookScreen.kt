@@ -56,7 +56,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
     private val firstStep = if (stepsChanged) 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
     init {
-        rememberGuidedStep(firstStep)
+        if (recipe.steps.isNotEmpty()) rememberGuidedStep(firstStep)
     }
 
     private fun rememberGuidedStep(step: Int) = a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion)

@@ -1145,6 +1145,12 @@ Programmes screen. Raising the temperature during the job (bowl below the new ta
 lowering it below the bowl's temperature does not. The sensor reads 0 below 37 °C, so 0 never counts.
 Rule: `TemperatureWatch` (core). Robots before this change never send the line.
 
+The robot's shared core carries its guided run, step range and manual-cooking ownership in
+`CookSession`, `JobSpec` and `Snapshot`. The machine controller exposes a recipe-scoped stop.
+The hub can defer journal attribution while restoring a recipe, while keeping machine controls
+live. These fields are internal to the robot and its machine IPC. Companion HTTP responses
+keep the same fields and routes.
+
 Each pause, step end and job end appears once. A completed guided step gives `step_finished`.
 An adjustment started from a recipe has `job_started` and `job_finished` on the recipe activity,
 leaving the step available to continue manually. Standalone jobs also give `job_finished`.
