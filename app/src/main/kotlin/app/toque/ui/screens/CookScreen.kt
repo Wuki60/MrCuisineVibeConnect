@@ -915,7 +915,7 @@ class CookScreen(
         if (key == sessionKey) return
         sessionKey = key
         try {
-            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner))
+            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner, stepVersion = stepVersion))
         } catch (t: Throwable) {
             a.app.log.write("compagnon", "session : $t")
         }

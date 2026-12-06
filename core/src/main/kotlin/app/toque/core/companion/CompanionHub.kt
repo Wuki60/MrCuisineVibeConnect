@@ -88,6 +88,7 @@ class CompanionHub(
     private var jobActivity: Journal.Activity? = null
     private var jobStartedAt = 0L
     private var jobStep = -1
+    private var jobCompletesStep = false
 
     // Pause en cours.
     private data class PauseTracking(
@@ -404,9 +405,10 @@ class CompanionHub(
             sessionStartedAt = a.startedAt
             sessionActivity = a
             if (live != null) {
-                jobActivity?.takeIf { it !== a && it.kind != "recipe" }?.let { journal.end(it, now, "abandoned") }
-                jobActivity = a
-                jobStep = live.recipeStep.takeIf { it in s.steps.indices } ?: s.current
+                if (jobActivity !== a) {
+                    jobActivity?.takeIf { it.kind != "recipe" }?.let { journal.end(it, now, "abandoned") }
+                    assignRecipeJob(live, s, a)
+                }
             }
             waitingKey = ""
         }
@@ -608,6 +610,16 @@ class CompanionHub(
     private fun recipeOwns(s: Snapshot, session: CookSession, legacyMatch: Boolean = true): Boolean =
         !s.standaloneManual && (s.recipeJobOwner?.let { it == session.runId } ?: legacyMatch)
 
+    private fun assignRecipeJob(s: Snapshot, session: CookSession, activity: Journal.Activity) {
+        val sameSteps = s.recipeStepVersion.isEmpty() || session.stepVersion.isEmpty() ||
+            s.recipeStepVersion == session.stepVersion
+        jobActivity = activity
+        jobStep = if (sameSteps) {
+            s.recipeStep.takeIf { it in session.steps.indices } ?: session.running.firstOrNull() ?: session.current
+        } else -1
+        jobCompletesStep = sameSteps && !s.guidedAdjustment
+    }
+
     /** Auteur de la commande [kind] envoyée il y a moins de [ATTRIBUTION_MS], consommée au passage. */
     private fun recent(kind: String, now: Long): Actor? {
         val p = pending[kind] ?: return null
@@ -689,9 +701,8 @@ class CompanionHub(
             val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
             if (sess != null && recipeActivity != null) {
                 val a = recipeActivity
-                jobActivity = a
-                jobStep = s.recipeStep.takeIf { it in sess.steps.indices } ?: sess.running.firstOrNull() ?: sess.current
-                if (s.guidedAdjustment) {
+                assignRecipeJob(s, sess, a)
+                if (!jobCompletesStep) {
                     journal.add(wall, "job_started", tr("Démarrage sur le robot : %s", s.jobLabel),
                         activityId = a.id, stepIndex = jobStep)
                 } else {
@@ -703,6 +714,7 @@ class CompanionHub(
                 val a = journal.start(wall, if (manual) "manual" else "program", s.jobLabel, summary = jobSummary(s), totalMs = s.totalMs)
                 jobActivity = a
                 jobStep = -1
+                jobCompletesStep = false
                 // Lancée depuis un téléphone (POST /api/machine/start) juste avant : à lui.
                 val starter = if (manual) recent("start", mono) else null
                 if (starter != null) journal.add(wall, "job_started", tr("Démarrage depuis %s : %s", starter.name, s.jobLabel),
@@ -729,7 +741,7 @@ class CompanionHub(
             val a = jobActivity
             val inSession = a?.kind == "recipe"
             if (ss == JobState.FINISHED) {
-                if (inSession && !s.guidedAdjustment) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
+                if (inSession && jobCompletesStep) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
                     activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
                 else {
                     journal.add(wall, "job_finished", tr("Terminé : %s", s.jobLabel), Alerts.JOB_END, activityId = activityId, elapsedMs = s.elapsedMs)

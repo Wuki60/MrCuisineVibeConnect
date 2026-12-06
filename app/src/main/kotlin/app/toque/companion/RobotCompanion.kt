@@ -276,7 +276,7 @@ class RobotCompanion(private val app: ToqueApp) {
             val steps = RecipeCodec.guidedSteps(source, adjustments)
             val step = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step) ?: 0
             val runId = saved.runId.ifEmpty { r.id }
-            val restored = CookSession.of(r, step, (0 until step).toSet(), runId = runId)
+            val restored = CookSession.of(r, step, (0 until step).toSet(), runId = runId, stepVersion = steps.version)
             main.post {
                 if (app.prefs.guidedProgress() == saved) hub.suspendSession(restored)
             }
