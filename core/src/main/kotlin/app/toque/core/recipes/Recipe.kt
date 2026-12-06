@@ -254,8 +254,16 @@ object RecipeCodec {
     )
 
     data class GuidedSteps(val version: String, val keys: List<String>) {
-        fun prefixAt(step: Int): String =
-            if (step in keys.indices) OwnStepSettings.fingerprint(Json.write(keys.take(step + 1))) else ""
+        private val prefixes by lazy {
+            var prefix = ""
+            keys.map { key -> OwnStepSettings.fingerprint("$prefix|$key").also { prefix = it } }
+        }
+
+        fun prefixAt(step: Int): String = prefixes.getOrNull(step).orEmpty()
+
+        fun preservesProgress(index: Int, savedVersion: String, verifiedPrefix: String?, resumeStep: Int): Boolean =
+            index in keys.indices && (savedVersion.isEmpty() || savedVersion == version ||
+                index <= resumeStep || (!verifiedPrefix.isNullOrEmpty() && verifiedPrefix == prefixAt(index)))
 
         fun matchesJob(jobVersion: String, jobPrefix: String, first: Int, count: Int): Boolean {
             if (first < 0 || count < 1 || first > keys.size - count) return false

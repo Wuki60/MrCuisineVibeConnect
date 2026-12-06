@@ -258,6 +258,20 @@ class ControllerTest {
         assertEquals(Operation.STOP.wire, b.lastOp())
     }
 
+    @Test fun recipeStopKeepsWaitingForTheMotorWhenTheTimerHasEnded() {
+        val b = Bench().ready()
+        val recipeId = "recipe-1"
+        assertTrue(b.c.startJob(Programs.manual(3, 0, Direction.CLOCKWISE, 3_000).copy(recipeJobOwner = recipeId)).ok)
+        repeat(40) { if (b.snap.state != JobState.STOPPING) b.step() }
+        assertEquals(JobState.STOPPING, b.snap.state)
+
+        b.c.stopRecipeJob(recipeId)
+        assertEquals(JobState.STOPPING, b.snap.state)
+        b.step(1_000)
+        assertEquals(JobState.ABORTED, b.snap.state)
+        assertFalse(b.events.any { it.type == EventType.JOB_FINISHED })
+    }
+
     @Test fun stopThenStartAlwaysEmitsStopAndWaitsForStoppedMotor() {
         val b = Bench().ready()
         b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))

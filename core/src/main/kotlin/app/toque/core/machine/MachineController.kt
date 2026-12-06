@@ -554,9 +554,9 @@ class MachineController(
     /** Stops a job from this recipe, including a start that has yet to reach the UI. */
     fun stopRecipeJob(owner: String): Verdict {
         val current = job ?: return Verdict.OK
-        if (!current.active || owner.isEmpty() || current.spec.recipeJobOwner != owner) return Verdict.OK
+        if (current.ended || owner.isEmpty() || current.spec.recipeJobOwner != owner) return Verdict.OK
         current.stoppedWithRecipe = true
-        return stop()
+        return if (current.active) stop() else Verdict.OK
     }
 
     /** Efface un programme terminé de l'affichage. */
@@ -766,11 +766,18 @@ class MachineController(
             JobState.STOPPING -> {
                 val b = j.barrier ?: Barrier(seq, now).also { j.barrier = it }
                 if (barrierMet(b, now)) {
-                    j.state = JobState.FINISHED
-                    j.completedNormally = true
-                    j.endReason = tr("Terminé")
-                    noteEnd(j)
-                    emit(EventType.JOB_FINISHED, j.spec.label)
+                    if (j.stoppedWithRecipe) {
+                        j.state = JobState.ABORTED
+                        j.endReason = tr("Arrêté")
+                        noteEnd(j)
+                        emit(EventType.JOB_ABORTED, j.endReason)
+                    } else {
+                        j.state = JobState.FINISHED
+                        j.completedNormally = true
+                        j.endReason = tr("Terminé")
+                        noteEnd(j)
+                        emit(EventType.JOB_FINISHED, j.spec.label)
+                    }
                 } else if (now - b.sinceMs > config.stopTimeoutMs) {
                     j.state = JobState.FINISHED
                     j.endReason = tr("Terminé")

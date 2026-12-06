@@ -12,6 +12,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.CommunityRecipes
+import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.Portions
@@ -131,15 +132,16 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             val r = a.app.recipes.get(a.prefs.guidedRecipe)
             if (r != null) {
                 val adjustments = a.app.recipes.adjustmentsOf(r.id)
+                val adjusted = r.adjusted(adjustments)
                 val steps = RecipeCodec.guidedSteps(r, adjustments)
                 val saved = a.prefs.guidedProgress()
-                val resolved = resolvedResumeStep(saved, steps)
-                if (resolved != resumeIndex) {
+                val resolved = resolvedResumeStep(saved, steps, adjusted)
+                if (resolved == null && resumeIndex != null) {
                     resolvedBookmark = saved to resolved
                     refresh()
                     return@setOnClickListener
                 }
-                a.push(CookScreen(a, r.adjusted(adjustments), saved.step, resume = true, guidedSteps = steps))
+                a.push(CookScreen(a, adjusted, saved.step, resume = true, guidedSteps = steps))
             } else {
                 clearGuidedProgress()
                 refresh()
@@ -372,9 +374,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
      * encore chargé : le titre gardé dans les préférences, sinon lu dans la base à part (une ligne),
      * pour que la carte « Reprendre » soit là tout de suite.
      */
-    private fun resolvedResumeStep(saved: Prefs.GuidedProgress, steps: RecipeCodec.GuidedSteps): Int? =
-        a.app.companion?.hub?.suspendedRun(saved.runId)?.takeIf { it.stepVersion == steps.version }?.current
-            ?: steps.resumeAt(saved.stepVersion, saved.stepPrefix, saved.step)
+    private fun resolvedResumeStep(saved: Prefs.GuidedProgress, steps: RecipeCodec.GuidedSteps, recipe: Recipe): Int? {
+        val suspended = a.app.companion?.hub?.suspendedRun(saved.runId)?.takeIf { it.stepVersion == steps.version }
+        return CookScreen.resolveResumePosition(saved, steps, recipe, suspended).step
+    }
 
     private fun guidedTitle(): String? {
         val saved = a.prefs.guidedProgress()
@@ -388,8 +391,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
                 if (runCatching { repo.get(guided) == null }.getOrDefault(false)) clearGuidedProgress()
                 return null
             }
-            val steps = runCatching { repo.guidedSteps(guided) }.getOrNull()
-            if (steps != null) resumeIndex = resolvedResumeStep(saved, steps)
+            runCatching {
+                val source = repo.get(guided) ?: return@runCatching
+                val adjustments = repo.adjustmentsOf(guided)
+                resumeIndex = resolvedResumeStep(saved, RecipeCodec.guidedSteps(source, adjustments), source.adjusted(adjustments))
+            }
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
             return title
         }

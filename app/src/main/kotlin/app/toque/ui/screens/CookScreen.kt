@@ -8,6 +8,7 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.Prefs
 import app.toque.core.companion.CookSession
 import app.toque.core.companion.WaitingFor
 import app.toque.core.i18n.tr
@@ -59,9 +60,9 @@ class CookScreen(
     private val resumedProgress = if (resume && bookmark.recipeId == recipe.id) {
         a.app.companion?.hub?.suspendedRun(bookmark.runId)?.takeIf { it.stepVersion == stepVersion }
     } else null
-    private val resumedStep = if (resume) {
-        resumedProgress?.current ?: guidedSteps.resumeAt(bookmark.stepVersion, bookmark.stepPrefix, startStep)
-    } else null
+    private val resumePosition = if (resume) resolveResumePosition(bookmark, guidedSteps, recipe, resumedProgress)
+        else ResumePosition(null, emptySet())
+    private val resumedStep = resumePosition.step
     private val liveBookmarkedRun = resume && bookmark.recipeId == recipe.id &&
         bookmark.runId.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == bookmark.runId
     private val jobOwner = bookmark.runId
@@ -70,24 +71,33 @@ class CookScreen(
                 bookmark.recipeId == recipe.id && it.isNotEmpty()
         }
         ?: UUID.randomUUID().toString()
-    private val changedWeights = if (resumedStep != null) {
-        val changed = bookmark.weighTargets.keys.filterTo(HashSet()) {
-            recipe.steps.getOrNull(it)?.weigh?.grams != bookmark.weighTargets[it]
-        }
-        resumedProgress?.steps?.forEachIndexed { index, step ->
-            if (step.weighedG != null && step.step.weigh?.grams != recipe.steps.getOrNull(index)?.weigh?.grams) changed += index
-        }
-        changed
-    } else emptySet()
-    private val firstStep = if (resume) minOf(resumedStep ?: 0, changedWeights.minOrNull() ?: Int.MAX_VALUE)
-        else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
+    private val changedWeights = resumePosition.changedWeights
+    private val firstStep = if (resume) resumedStep ?: 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
     private fun rememberGuidedStep(step: Int) {
         val targets = (weighed.keys + done).mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
-        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed, targets)
+        val verified = (done + weighed.keys).associateWith(guidedSteps::prefixAt)
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed, targets, verified)
     }
 
+    internal data class ResumePosition(val step: Int?, val changedWeights: Set<Int>)
+
     companion object {
+        internal fun resolveResumePosition(
+            saved: Prefs.GuidedProgress, steps: RecipeCodec.GuidedSteps, recipe: Recipe, suspended: CookSession?,
+        ): ResumePosition {
+            val position = suspended?.current ?: steps.resumeAt(saved.stepVersion, saved.stepPrefix, saved.step)
+            if (position == null) return ResumePosition(null, emptySet())
+            val changed = saved.weighTargets.keys.filterTo(HashSet()) { i ->
+                steps.preservesProgress(i, saved.stepVersion, saved.verifiedPrefixes[i], position) &&
+                    recipe.steps.getOrNull(i)?.weigh?.grams != saved.weighTargets[i]
+            }
+            suspended?.steps?.forEachIndexed { i, step ->
+                if (step.weighedG != null && step.step.weigh?.grams != recipe.steps.getOrNull(i)?.weigh?.grams) changed += i
+            }
+            return ResumePosition(minOf(position, changed.minOrNull() ?: Int.MAX_VALUE), changed)
+        }
+
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
         fun stepKey(id: String, i: Int): String = "$id|$i|"
 
@@ -153,8 +163,9 @@ class CookScreen(
         counted = true
         a.app.recipes.markCooked(recipe.id)
     }
-    private val savedIndices = if (bookmark.stepVersion.isEmpty() || bookmark.stepVersion == stepVersion) recipe.steps.indices
-        else 0..firstStep
+    private val savedIndices = recipe.steps.indices.filterTo(HashSet()) {
+        guidedSteps.preservesProgress(it, bookmark.stepVersion, bookmark.verifiedPrefixes[it], firstStep)
+    }
     private val done = HashSet((resumedProgress?.done ?: if (resumedStep != null) {
         (bookmark.done ?: (0 until firstStep).toSet()).filter { it in savedIndices }
     } else emptySet()) - changedWeights)

@@ -297,7 +297,9 @@ class RobotCompanion(private val app: ToqueApp) {
                 return
             }
             val runId = saved.runId.ifEmpty { r.id }
-            val valid = if (saved.stepVersion.isEmpty() || saved.stepVersion == steps.version) r.steps.indices else 0..step
+            val valid = r.steps.indices.filterTo(HashSet()) {
+                steps.preservesProgress(it, saved.stepVersion, saved.verifiedPrefixes[it], step)
+            }
             val changedWeights = saved.weighTargets.keys.filterTo(HashSet()) {
                 it in valid && r.steps.getOrNull(it)?.weigh?.grams != saved.weighTargets[it]
             }
@@ -325,8 +327,9 @@ class RobotCompanion(private val app: ToqueApp) {
         }.toMap()
         if (current.stepVersion == saved.stepVersion && current.current == saved.step && current.done == saved.done &&
             weighed == saved.weighed && targets == saved.weighTargets) return
+        val verified = (current.done + weighed.keys).associateWith(steps::prefixAt)
         app.prefs.saveGuidedProgress(saved.recipeId, current.current, saved.runId, current.stepVersion,
-            steps.prefixAt(current.current), current.done, weighed, targets)
+            steps.prefixAt(current.current), current.done, weighed, targets, verified)
     }
 
     private fun restoreWaiting() {
