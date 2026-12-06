@@ -413,13 +413,14 @@ data class CookSession(
     val waitingFor: WaitingFor,
     val runId: String = recipeId,
     val stepVersion: String = "",
+    val stepKeys: List<String> = emptyList(),
 ) {
     companion object {
         fun of(recipe: Recipe, current: Int, done: Set<Int> = emptySet(), running: List<Int> = emptyList(),
                waitingFor: WaitingFor = WaitingFor.NOTHING, weighed: Map<Int, Int> = emptyMap(), hotBlend: Set<Int> = emptySet(),
-               runId: String = recipe.id, stepVersion: String = "") =
+               runId: String = recipe.id, stepVersion: String = "", stepKeys: List<String> = emptyList()) =
             CookSession(recipe.id, recipe.title, recipe.servings,
                 recipe.steps.mapIndexed { i, s -> SessionStep(s, weighed[i], i in hotBlend) },
-                current, done, running, waitingFor, runId, stepVersion)
+                current, done, running, waitingFor, runId, stepVersion, stepKeys)
     }
 }

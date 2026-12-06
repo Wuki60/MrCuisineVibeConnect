@@ -53,6 +53,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     /** Titre de la recette guidée cherché dans la base (catalogue pas encore chargé) : une fois par recette. */
     private var titleLookup = ""
     private var resumeIndex: Int? = null
+    private var resolvedBookmark: Pair<Prefs.GuidedProgress, Int?>? = null
     private var unsub: (() -> Unit)? = null
     private var unsubCompanion: (() -> Unit)? = null
     /** Ce qui s'adapte dans une tuile quand la barre du bas lui prend de la hauteur. */
@@ -134,6 +135,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
                 val saved = a.prefs.guidedProgress()
                 val resolved = resolvedResumeStep(saved, steps)
                 if (resolved != resumeIndex) {
+                    resolvedBookmark = saved to resolved
                     refresh()
                     return@setOnClickListener
                 }
@@ -378,7 +380,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val saved = a.prefs.guidedProgress()
         val guided = saved.recipeId
         if (guided.isEmpty()) return null
-        resumeIndex = saved.step
+        val cached = resolvedBookmark?.takeIf { it.first == saved }
+        resumeIndex = if (cached != null) cached.second else saved.step
         val repo = a.app.recipes
         if (repo.loaded) {
             val title = repo.index.entry(guided)?.title ?: run {

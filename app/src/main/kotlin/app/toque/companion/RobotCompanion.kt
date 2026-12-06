@@ -1,6 +1,7 @@
 package app.toque.companion
 
 import app.toque.Prefs
+import app.toque.core.machine.JobState
 import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.adjusted
 import app.toque.core.companion.CommandResult
@@ -139,7 +140,10 @@ class RobotCompanion(private val app: ToqueApp) {
         started = true
         val saved = app.prefs.guidedProgress()
         if (saved.recipeId.isNotEmpty()) hub.prepareSuspendedRecipeRestore(saved.runId)
-        app.machine.onSnapshot { s -> safe("instantané") { hub.updateMachine(s) } }
+        app.machine.onSnapshot { s -> safe("instantané") {
+            hub.updateMachine(s)
+            if (s.state == JobState.FINISHED) saveSuspendedProgress()
+        } }
         app.machine.onEvent { e -> safe("évènement") { hub.onMachineEvent(e) } }
         refreshRobot()
         hub.onWaitingChanged {
@@ -158,7 +162,10 @@ class RobotCompanion(private val app: ToqueApp) {
             try {
                 restoreSuspended(saved)
             } finally {
-                main.post { hub.finishSuspendedRecipeRestore() }
+                main.post {
+                    hub.finishSuspendedRecipeRestore()
+                    saveSuspendedProgress()
+                }
             }
             restoreWaiting()
         }
@@ -284,16 +291,33 @@ class RobotCompanion(private val app: ToqueApp) {
             val adjustments = app.recipes.adjustmentsOf(source.id)
             val r = source.adjusted(adjustments)
             val steps = RecipeCodec.guidedSteps(source, adjustments)
-            val step = steps.resumeAt(saved.stepVersion, saved.stepPrefix, saved.step) ?: 0
+            val step = steps.resumeAt(saved.stepVersion, saved.stepPrefix, saved.step)
+            if (step == null) {
+                main.post { if (app.prefs.guidedProgress() == saved) hub.clearSuspended() }
+                return
+            }
             val runId = saved.runId.ifEmpty { r.id }
-            val done = if (saved.stepVersion.isEmpty()) (0 until step).toSet() else emptySet()
-            val restored = CookSession.of(r, step, done, runId = runId, stepVersion = steps.version)
+            val valid = if (saved.stepVersion.isEmpty() || saved.stepVersion == steps.version) r.steps.indices else 0 until step
+            val done = (saved.done ?: (0 until step).toSet()).filterTo(HashSet()) { it in valid }
+            val weighed = saved.weighed.filterKeys { it in valid }
+            val restored = CookSession.of(r, step, done, weighed = weighed, runId = runId,
+                stepVersion = steps.version, stepKeys = steps.keys)
             main.post {
                 if (app.prefs.guidedProgress() == saved) hub.suspendSession(restored)
             }
         } catch (t: Throwable) {
             app.log.write("compagnon", "recette à reprendre illisible : $t")
         }
+    }
+
+    private fun saveSuspendedProgress() {
+        val saved = app.prefs.guidedProgress()
+        val current = hub.suspendedRun(saved.runId) ?: return
+        if (current.stepVersion != saved.stepVersion || current.stepKeys.isEmpty()) return
+        val weighed = current.steps.mapIndexedNotNull { i, step -> step.weighedG?.let { i to it } }.toMap()
+        if (current.current == saved.step && current.done == saved.done && weighed == saved.weighed) return
+        val prefix = RecipeCodec.GuidedSteps(current.stepVersion, current.stepKeys).prefixAt(current.current)
+        app.prefs.saveGuidedProgress(saved.recipeId, current.current, saved.runId, saved.stepVersion, prefix, current.done, weighed)
     }
 
     private fun restoreWaiting() {

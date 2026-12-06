@@ -72,12 +72,8 @@ class CookScreen(
         ?: UUID.randomUUID().toString()
     private val firstStep = if (resume) resumedStep ?: 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
-    init {
-        if (recipe.steps.isNotEmpty()) rememberGuidedStep(firstStep)
-    }
-
     private fun rememberGuidedStep(step: Int) =
-        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step))
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed)
 
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
@@ -145,7 +141,11 @@ class CookScreen(
         counted = true
         a.app.recipes.markCooked(recipe.id)
     }
-    private val done = HashSet(resumedProgress?.done.orEmpty())
+    private val savedIndices = if (bookmark.stepVersion.isEmpty() || bookmark.stepVersion == stepVersion) recipe.steps.indices
+        else 0 until firstStep
+    private val done = HashSet(resumedProgress?.done ?: if (resumedStep != null) {
+        (bookmark.done ?: (0 until firstStep).toSet()).filter { it in savedIndices }
+    } else emptySet())
     private var launchedStep = -1
     private var launchedLabel = ""
     private var launchedFromAdjustment = false
@@ -159,7 +159,15 @@ class CookScreen(
     private var panelInfo = ""
     /** Poids relevé en quittant (ou en lançant) chaque étape de pesée, pour le compagnon. */
     private val weighed = HashMap<Int, Int>().apply {
-        resumedProgress?.steps?.forEachIndexed { index, step -> step.weighedG?.let { put(index, it) } }
+        if (resumedProgress != null) {
+            resumedProgress.steps.forEachIndexed { index, step -> step.weighedG?.let { put(index, it) } }
+        } else if (resumedStep != null) {
+            putAll(bookmark.weighed.filterKeys { it in savedIndices })
+        }
+    }
+
+    init {
+        if (recipe.steps.isNotEmpty()) rememberGuidedStep(firstStep)
     }
     /** Étapes dont la question « mixer à chaud » est posée à l'écran. */
     private val hotAsked = HashSet<Int>()
@@ -925,8 +933,9 @@ class CookScreen(
         val key = "$index|${done.sorted()}|$running|$waitingFor|${weighed.toSortedMap()}|${hotAsked.sorted()}|${adopted.keys.sorted()}|${reviewed.sorted()}"
         if (key == sessionKey) return
         sessionKey = key
+        if (a.prefs.guidedRun == jobOwner) rememberGuidedStep(index)
         try {
-            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner, stepVersion = stepVersion))
+            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner, stepVersion = stepVersion, stepKeys = guidedSteps.keys))
         } catch (t: Throwable) {
             a.app.log.write("compagnon", "session : $t")
         }

@@ -233,19 +233,34 @@ class Prefs(context: Context) {
     var guidedStep: Int by intPref("guidedStep", 0)
     val guidedRun: String get() = p.getString("guidedRun", "").orEmpty()
 
-    data class GuidedProgress(val recipeId: String, val step: Int, val runId: String, val stepVersion: String, val stepPrefix: String)
+    data class GuidedProgress(
+        val recipeId: String, val step: Int, val runId: String, val stepVersion: String, val stepPrefix: String,
+        val done: Set<Int>?, val weighed: Map<Int, Int>,
+    )
 
     fun guidedProgress(): GuidedProgress =
         GuidedProgress(guidedRecipe, guidedStep, guidedRun, p.getString("guidedStepVersion", "").orEmpty(),
-            p.getString("guidedStepPrefix", "").orEmpty())
+            p.getString("guidedStepPrefix", "").orEmpty(),
+            p.getStringSet("guidedDone", null)?.mapNotNull { it.toIntOrNull() }?.toSet(),
+            p.getStringSet("guidedWeighed", emptySet()).orEmpty().mapNotNull { pair ->
+                val key = pair.substringBefore(':').toIntOrNull()
+                val value = pair.substringAfter(':').toIntOrNull()
+                if (key == null || value == null) null else key to value
+            }.toMap())
 
     fun clearGuidedProgress() {
-        p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").remove("guidedStepPrefix").apply()
+        p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").remove("guidedStepPrefix")
+            .remove("guidedDone").remove("guidedWeighed").apply()
     }
 
-    fun saveGuidedProgress(recipeId: String, step: Int, runId: String, stepVersion: String, stepPrefix: String) {
+    fun saveGuidedProgress(
+        recipeId: String, step: Int, runId: String, stepVersion: String, stepPrefix: String,
+        done: Set<Int>, weighed: Map<Int, Int>,
+    ) {
         p.edit().putString("guidedRecipe", recipeId).putInt("guidedStep", step)
-            .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).putString("guidedStepPrefix", stepPrefix).apply()
+            .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).putString("guidedStepPrefix", stepPrefix)
+            .putStringSet("guidedDone", done.map { it.toString() }.toSet())
+            .putStringSet("guidedWeighed", weighed.map { (i, grams) -> "$i:$grams" }.toSet()).apply()
     }
     /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
     var guidedTitle: String by stringPref("guidedTitle", "")

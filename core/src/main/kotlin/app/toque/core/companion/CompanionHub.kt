@@ -396,9 +396,8 @@ class CompanionHub(
         if (old == null || old.recipeId != s.recipeId || old.runId != s.runId || old.stepVersion != s.stepVersion) {
             if (old != null) endSessionLocked(false, resumable = false)
             val live = snap?.takeIf { it.jobActive && !ended(it.state) && recipeOwns(it, s, legacyMatch = false) }
-            val resuming = suspended?.let { it.runId == s.runId && it.stepVersion == s.stepVersion } == true
-            val resumed = suspendedActivity.takeIf { resuming }
-            if (!resuming) abandonSuspendedActivity(now)
+            val resumed = reusableSuspendedActivity(s)
+            if (resumed == null) abandonSuspendedActivity(now)
             suspended = null
             suspendedActivity = null
             val a = resumed ?: startRecipeActivity(s, now)
@@ -440,22 +439,40 @@ class CompanionHub(
     fun suspendSession(s: CookSession) = synchronized(lock) {
         if (session != null) return@synchronized
         val previous = suspended
-        if (previous != null && (previous.runId != s.runId || previous.stepVersion != s.stepVersion)) {
-            abandonSuspendedActivity(clock.wallMs())
-        }
+        if (reusableSuspendedActivity(s) == null) abandonSuspendedActivity(clock.wallMs())
         suspended = if (previous != null && previous.runId == s.runId && previous.stepVersion == s.stepVersion) {
             val steps = s.steps.mapIndexed { i, next ->
-                previous.steps.getOrNull(i)?.copy(step = next.step) ?: next
+                previous.steps.getOrNull(i)?.let { refreshEffectiveStep(it, next) } ?: next
             }
             previous.copy(title = s.title, servings = s.servings, steps = steps)
         } else if (previous != null && previous.runId == s.runId) {
             val steps = s.steps.mapIndexed { i, next ->
-                previous.steps.getOrNull(i)?.takeIf { i < s.current }?.copy(step = next.step) ?: next
+                previous.steps.getOrNull(i)?.takeIf { i < s.current }?.let { refreshEffectiveStep(it, next) } ?: next
             }
             s.copy(steps = steps, done = previous.done.filterTo(HashSet()) { it < s.current })
         } else s
         suspendedStartedAt = suspendedActivity?.startedAt ?: 0L
         bumpLocked()
+    }
+
+    private fun refreshEffectiveStep(previous: SessionStep, next: SessionStep): SessionStep {
+        val effective = previous.step
+        return previous.copy(step = next.step.copy(machine = effective.machine,
+            needsReview = effective.needsReview, reviewAlone = effective.reviewAlone))
+    }
+
+    private fun reusableSuspendedActivity(s: CookSession): Journal.Activity? {
+        val previous = suspended ?: return null
+        val activity = suspendedActivity ?: return null
+        if (previous.runId != s.runId) return null
+        if (previous.stepVersion != s.stepVersion) {
+            val referenced = journal.referencedSteps(activity)
+            if (referenced.any { previous.stepKeys.getOrNull(it) == null ||
+                previous.stepKeys.getOrNull(it) != s.stepKeys.getOrNull(it) }) return null
+            activity.stepCount = s.steps.size
+            activity.handSteps = s.steps.count { it.step.machine == null }
+        }
+        return activity
     }
 
     fun suspendedRun(runId: String): CookSession? = synchronized(lock) {
