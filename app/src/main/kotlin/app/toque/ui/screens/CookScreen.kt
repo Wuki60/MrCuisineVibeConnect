@@ -1,5 +1,7 @@
 package app.toque.ui.screens
 
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
@@ -861,7 +863,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     override fun onHide() {
         unsubTimers?.invoke()
         unsubTimers = null
-        view.post { if (!a.isOnStack(this)) endSession(completed = false, resumable = a.prefs.guidedRecipe == recipe.id) }
+        // A covered screen has no attached view when Home removes it from the stack.
+        Handler(Looper.getMainLooper()).post {
+            if (!a.isOnStack(this)) endSession(completed = false, resumable = a.prefs.guidedRecipe == recipe.id)
+        }
     }
 
     /**

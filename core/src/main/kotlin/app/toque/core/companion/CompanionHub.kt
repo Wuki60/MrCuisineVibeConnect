@@ -606,7 +606,7 @@ class CompanionHub(
         }
         // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
         val inSession = session != null && jobActivity != null && jobActivity === sessionActivity
-        val eligible = ss != null && (inSession || (session == null && s.kind == JobKind.MANUAL && s.phaseCount == 1))
+        val eligible = ss != null && (inSession || (jobActivity?.kind == "manual" && s.phaseCount == 1))
         val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
             s.hasSample && tempKnown(s), s.actualTempC, targetCelsius(s))
         if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,

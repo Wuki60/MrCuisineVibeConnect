@@ -106,6 +106,19 @@ class TemperatureWatchTest {
         assertTrue(lines[0].activityId > 0)
     }
 
+    @Test fun aManualRunFromAHandStepStillReportsItsTemperature() {
+        val f = HubFixture()
+        val token = f.pair()
+        f.hub.updateMachine(Snaps.idle())
+        f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
+        val label = app.toque.core.machine.JobKind.MANUAL.label
+        for (t in listOf(22, 50, 90, 98, 100)) f.hub.updateMachine(heating(t).copy(jobLabel = label))
+        val page = journal(f, token)
+        val alert = page.entries.single { it.alert == Alerts.TEMP_REACHED }
+        assertEquals(page.activities.single { it.kind == "manual" }.id, alert.activityId)
+        assertEquals(-1, alert.stepIndex)
+    }
+
     @Test fun standaloneProgramNeverButSteamStepInARecipeYes() {
         val f = HubFixture()
         val token = f.pair()

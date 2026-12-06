@@ -266,6 +266,22 @@ class PhoneSetsMealieStepTest {
         assertFalse(buttonOf("Cuisson manuelle").isEnabled)
     }
 
+    @Test fun goingHomeFromManualCookingSuspendsTheRecipe() {
+        start()
+        val phone = pairPhone()
+        val recipe = app().recipes.getAdjusted(soupe.id)!!
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Cuisson manuelle")
+        assertTrue(activity.current is ManualScreen)
+        assertNotNull(offMain { phone.state().session })
+
+        activity.home()
+        idle()
+        val state = offMain { phone.state() }
+        assertNull(state.session)
+        assertNotNull(state.suspendedSession)
+    }
+
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {
         start()
         val app = app()
