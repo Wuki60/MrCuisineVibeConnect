@@ -484,7 +484,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (m.program == StepProgram.MANUAL) {
             panel.addView(Ui.button(c, tr("Ajuster à la main"), Ui.Style.GHOST, height = 46, textSize = 16f) {
                 // Réglage adopté : la cuisson manuelle part de lui (sinon celui de la recette, comme avant).
-                a.push(ManualScreen(a, m))
+                val stepIndex = index
+                val label = stepJobLabel(stepIndex)
+                a.push(ManualScreen(a, m, guidedJobLabel = label, onJobStarted = {
+                    trackLaunchedJob(stepIndex, label, 1)
+                    publish()
+                }))
             }, Ui.lp(t = 6))
         }
         val blocked = violations.isNotEmpty() || (step.needsReview && index !in reviewed)
@@ -642,23 +647,29 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         refreshOffer()
     }
 
+    private fun stepJobLabel(step: Int) = tr("Étape %d · %s", step + 1, recipe.title)
+
+    private fun trackLaunchedJob(step: Int, label: String, count: Int) {
+        countCooked()
+        launchedStep = step
+        launchedLabel = label
+        launchedCount = count
+        seenPhase = 0
+    }
+
     private fun launch() {
         if (stopped) return
         val first = index
         val m = machine(first) ?: return
         val series = series(first)
-        val job = series ?: m.toJob(tr("Étape %d · %s", first + 1, recipe.title), hotBlendConfirmed = hotBlendOk) ?: return
+        val job = series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk) ?: return
         val count = series?.phases?.size ?: 1
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = first
         noteWeighed(first)
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() }) { v ->
             if (v.ok) {
-                countCooked()
-                launchedStep = first
-                launchedLabel = job.label
-                launchedCount = count
-                seenPhase = 0
+                trackLaunchedJob(first, job.label, count)
                 hotAsked.remove(first)
             }
             publish()

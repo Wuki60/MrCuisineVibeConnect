@@ -308,6 +308,33 @@ class PhoneSetsMealieStepTest {
         assertEquals(1, activity.depth)
     }
 
+    @Test fun aGuidedAdjustmentLeavesAnIndependentJobAloneAndItsOwnJobStopsWithTheRecipe() {
+        start()
+        val phone = pairPhone()
+        val recipe = soupe.copy(steps = listOf(
+            Step("Laisser reposer."),
+            Step("", StepMachine(seconds = 60, speed = 3)),
+        ))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Cuisson manuelle")
+        click("Démarrer")
+        waitFor("independent job running") { activity.snapshot.state == JobState.RUNNING }
+        activity.back()
+        click("Suivant")
+        click("Ajuster à la main")
+        (activity.current as ManualScreen).onKnobPress()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertEquals(JobState.RUNNING, activity.snapshot.state)
+
+        activity.machine.stop()
+        waitFor("independent job stopped") { activity.snapshot.state == JobState.ABORTED }
+        click("OK")
+        click("Démarrer")
+        waitFor("guided adjustment running") { activity.snapshot.state == JobState.RUNNING }
+        offMain { phone.stopRecipe() }
+        waitFor("guided adjustment stopped") { activity.snapshot.state == JobState.ABORTED }
+    }
+
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {
         start()
         val app = app()

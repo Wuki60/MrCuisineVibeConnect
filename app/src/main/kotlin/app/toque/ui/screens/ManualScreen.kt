@@ -40,6 +40,8 @@ class ManualScreen(
     a: MainActivity,
     preset: app.toque.core.recipes.StepMachine? = null,
     internal val standaloneManual: Boolean = false,
+    private val guidedJobLabel: String? = null,
+    private val onJobStarted: () -> Unit = {},
     private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
 ) : Screen(a) {
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
@@ -187,10 +189,16 @@ class ManualScreen(
         refresh()
     }
 
-    private fun spec(hot: Boolean = false) = set.spec(hot).copy(standaloneManual = standaloneManual)
+    private fun spec(hot: Boolean = false) = set.spec(hot).let { job ->
+        job.copy(label = guidedJobLabel ?: job.label, standaloneManual = standaloneManual)
+    }
 
     private fun followsManualJob(s: Snapshot): Boolean =
-        s.kind == JobKind.MANUAL && (!standaloneManual || s.standaloneManual)
+        onPick == null && s.kind == JobKind.MANUAL && when {
+            guidedJobLabel != null -> !s.standaloneManual && s.jobLabel == guidedJobLabel
+            standaloneManual -> s.standaloneManual
+            else -> true
+        }
 
     private fun start() {
         onPick?.let { pick ->
@@ -199,14 +207,16 @@ class ManualScreen(
             return
         }
         val s = a.snapshot
-        if (standaloneManual && s.busy && !followsManualJob(s)) return
+        if (s.busy && !followsManualJob(s)) return
         if (s.state == JobState.PAUSED && followsManualJob(s)) {
             a.machine.resume(s.hotBlendConfirmed) { a.refusal(it) }
             return
         }
         configuredSeconds = seconds
         startedHere = true
-        a.startJob(spec()) { v -> if (!v.ok) startedHere = false }
+        a.startJob(spec()) { v ->
+            if (v.ok) onJobStarted() else startedHere = false
+        }
     }
 
     private fun sendAdjust() {
@@ -295,7 +305,7 @@ class ManualScreen(
     private fun showRing(s: Snapshot) {
         val editing = pendingEdit || SystemClock.uptimeMillis() < ownTargetUntil
         // °C exacts du programme (40 °C sur le Smart), pas le niveau de Toque juste en dessous.
-        val target = if (s.jobActive && s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
+        val target = if (s.jobActive && followsManualJob(s) && s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
         ring.set(if (s.hasSample) s.actualTempC else 0, target, s.speedLevel)
     }
 
@@ -357,7 +367,7 @@ class ManualScreen(
     override fun onKnobPress(): Boolean {
         if (onPick != null) { start(); return true }
         val s = a.snapshot
-        if (standaloneManual && s.busy && !followsManualJob(s)) return true
+        if (s.busy && !followsManualJob(s)) return true
         when {
             s.state == JobState.RUNNING -> a.machine.pause { a.refusal(it) }
             else -> start()
