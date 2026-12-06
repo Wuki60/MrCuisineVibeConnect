@@ -446,7 +446,8 @@ class CompanionHub(
                 previous.steps.getOrNull(i)?.let { refreshEffectiveStep(it, next) } ?: next
             }
             val changedWeights = previous.steps.indices.filterTo(HashSet()) { i ->
-                previous.steps[i].weighedG != null && previous.steps[i].step.weigh?.grams != steps.getOrNull(i)?.step?.weigh?.grams
+                (previous.steps[i].weighedG != null || i in previous.done) &&
+                    previous.steps[i].step.weigh?.grams != steps.getOrNull(i)?.step?.weigh?.grams
             }
             val current = minOf(previous.current, changedWeights.minOrNull() ?: Int.MAX_VALUE)
             val waitingFor = if (current in changedWeights && steps.getOrNull(current)?.step?.weigh != null) WaitingFor.WEIGH
@@ -457,7 +458,11 @@ class CompanionHub(
             val steps = s.steps.mapIndexed { i, next ->
                 previous.steps.getOrNull(i)?.takeIf { i < s.current }?.let { refreshEffectiveStep(it, next) } ?: next
             }
-            val done = previous.done.filterTo(HashSet()) { it <= s.current }
+            val changedWeights = previous.steps.indices.filterTo(HashSet()) { i ->
+                (previous.steps[i].weighedG != null || i in previous.done) &&
+                    previous.steps[i].step.weigh?.grams != steps.getOrNull(i)?.step?.weigh?.grams
+            }
+            val done = (s.done + previous.done.filter { it <= s.current }) - changedWeights
             val current = if (s.current in done) (s.current + 1).coerceAtMost(steps.lastIndex) else s.current
             s.copy(steps = steps, done = done, current = current)
         } else s

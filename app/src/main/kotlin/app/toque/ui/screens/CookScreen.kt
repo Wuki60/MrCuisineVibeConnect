@@ -77,7 +77,7 @@ class CookScreen(
         else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
     private fun rememberGuidedStep(step: Int) {
-        val targets = weighed.keys.mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
+        val targets = (weighed.keys + done).mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
         a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed, targets)
     }
 
@@ -274,6 +274,7 @@ class CookScreen(
     }
 
     private fun next() {
+        if (index in recipe.steps.indices && machine(index) == null) done += index
         if (index >= recipe.steps.size - 1) {
             countCooked()
             noteWeighed(index)
@@ -791,6 +792,10 @@ class CookScreen(
     }
 
     override fun onSnapshot(s: Snapshot) {
+        if (recipeOwnsJob(s) && matchesRecipeJob(s) && !s.guidedAdjustment &&
+            s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault)) {
+            done += s.recipeStep until s.recipeStep + s.recipeStepCount
+        }
         if (launchedStep < 0 && recipeJobActive(s) && matchesRecipeJob(s)) {
             launchedStep = s.recipeStep
             launchedLabel = s.jobLabel
@@ -1017,12 +1022,17 @@ class CookScreen(
 
     override fun onEvent(e: MachineEvent) {
         if (endsRecipe(e)) a.recipeDoneSound()
-        if (completesGuidedStep(e) && index in launchedStep until launchedStep + launchedCount) {
+        if (completesGuidedStep(e)) {
+            val following = index in launchedStep until launchedStep + launchedCount
             val finished = launchedStep + launchedCount - 1
-            for (k in launchedStep..finished) done += k
+            done += launchedStep..finished
             launchedStep = -1
             launchedCount = 1
-            if (index != finished) go(finished)
+            if (!following) {
+                publish()
+                return
+            }
+            if (index != finished) go(finished) else publish()
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
             view.postDelayed({

@@ -317,12 +317,16 @@ class RobotCompanion(private val app: ToqueApp) {
     private fun saveSuspendedProgress() {
         val saved = app.prefs.guidedProgress()
         val current = hub.suspendedRun(saved.runId) ?: return
-        if (current.stepVersion != saved.stepVersion || current.stepKeys.isEmpty()) return
+        val steps = RecipeCodec.GuidedSteps(current.stepVersion, current.stepKeys)
+        if (steps.resumeAt(saved.stepVersion, saved.stepPrefix, saved.step) == null) return
         val weighed = current.steps.mapIndexedNotNull { i, step -> step.weighedG?.let { i to it } }.toMap()
-        if (current.current == saved.step && current.done == saved.done && weighed == saved.weighed) return
-        val prefix = RecipeCodec.GuidedSteps(current.stepVersion, current.stepKeys).prefixAt(current.current)
-        val targets = weighed.keys.mapNotNull { i -> current.steps.getOrNull(i)?.step?.weigh?.grams?.let { i to it } }.toMap()
-        app.prefs.saveGuidedProgress(saved.recipeId, current.current, saved.runId, saved.stepVersion, prefix, current.done, weighed, targets)
+        val targets = (weighed.keys + current.done).mapNotNull { i ->
+            current.steps.getOrNull(i)?.step?.weigh?.grams?.let { i to it }
+        }.toMap()
+        if (current.stepVersion == saved.stepVersion && current.current == saved.step && current.done == saved.done &&
+            weighed == saved.weighed && targets == saved.weighTargets) return
+        app.prefs.saveGuidedProgress(saved.recipeId, current.current, saved.runId, current.stepVersion,
+            steps.prefixAt(current.current), current.done, weighed, targets)
     }
 
     private fun restoreWaiting() {
