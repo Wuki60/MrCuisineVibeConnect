@@ -206,14 +206,24 @@ class PhoneSetsMealieStepTest {
 
     @Test fun manualCookingOpensFromAnUnconfiguredStepAndBackReturnsToIt() {
         start()
-        val original = app().recipes.getAdjusted(soupe.id)!!
+        app().prefs.chainSteps = true
         val handStep = "Laisser reposer 5 min."
-        val recipe = original.copy(
+        val first = StepMachine(seconds = 5, speed = 1)
+        val second = first.copy(speed = 2)
+        val recipe = soupe.copy(
             ingredients = listOf(IngredientGroup(items = listOf(Ingredient(qty = "200", unit = "g", name = "Farine")))),
-            steps = listOf(Step(handStep)) + original.steps.drop(1),
+            steps = listOf(Step("", first), Step("", second), Step(handStep), Step("Servir.")),
         )
         activity.push(CookScreen(activity, recipe, 0))
-        assertNotNull(findShown("ÉTAPE 1 SUR 4"))
+        click("Lancer")
+        waitFor("second phase of guided cooking") {
+            activity.snapshot.state == JobState.RUNNING && activity.snapshot.phaseIndex == 1
+        }
+        click("Suivant")
+        assertNotNull(findShown("ÉTAPE 3 SUR 4"))
+        waitFor("guided job finished") { activity.snapshot.state == JobState.FINISHED }
+        click("OK")
+        waitFor("guided job dismissed") { !activity.snapshot.jobActive }
 
         click("Cuisson manuelle")
         assertTrue(activity.current is ManualScreen)
@@ -224,7 +234,7 @@ class PhoneSetsMealieStepTest {
         activity.back()
         idle()
         assertTrue(activity.current is CookScreen)
-        assertNotNull(findShown("ÉTAPE 1 SUR 4"))
+        assertNotNull(findShown("ÉTAPE 3 SUR 4"))
         assertNotNull(findShown(handStep))
 
         decor.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),

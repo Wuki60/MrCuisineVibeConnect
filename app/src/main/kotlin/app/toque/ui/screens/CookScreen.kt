@@ -112,6 +112,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
     private val done = HashSet<Int>()
     private var launchedStep = -1
+    private var launchedLabel = ""
     /** Étapes couvertes par le programme lancé (plusieurs quand elles sont enchaînées). */
     private var launchedCount = 1
     /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
@@ -644,6 +645,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             if (v.ok) {
                 countCooked()
                 launchedStep = first
+                launchedLabel = job.label
                 launchedCount = count
                 seenPhase = 0
                 hotAsked.remove(first)
@@ -721,7 +723,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 }
             }
         }
-        val running = launchedStep >= 0 && s.jobActive
+        val running = ownsLaunchedJob(s)
         if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
             s.state != JobState.FINISHED && s.state != JobState.ABORTED) {
             // Série en cours : à chaque nouveau réglage, l'écran passe à l'étape correspondante.
@@ -797,9 +799,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
     }
 
+    private fun ownsLaunchedJob(s: Snapshot): Boolean =
+        launchedStep >= 0 && s.jobActive && s.jobLabel == launchedLabel
+
     /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */
     private fun launchedActive(s: Snapshot): Boolean =
-        launchedStep >= 0 && s.jobActive && s.state != JobState.FINISHED && s.state != JobState.ABORTED
+        ownsLaunchedJob(s) && s.state != JobState.FINISHED && s.state != JobState.ABORTED
 
     /** Ce que le robot attend de la personne en ce moment. */
     private fun waitingFor(s: Snapshot): WaitingFor {
@@ -881,7 +886,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** Le programme qui se termine est le dernier réglage machine de la recette. */
     private fun endsRecipe(e: MachineEvent): Boolean {
-        if (e.type != EventType.JOB_FINISHED || launchedStep < 0) return false
+        if (e.type != EventType.JOB_FINISHED || launchedStep < 0 || e.message != launchedLabel) return false
         if (index < launchedStep || index >= launchedStep + launchedCount) return false
         val finished = launchedStep + launchedCount - 1
         return (finished + 1 until recipe.steps.size).none { recipe.steps[it].machine != null }
@@ -891,7 +896,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     override fun onEvent(e: MachineEvent) {
         if (endsRecipe(e)) a.recipeDoneSound()
-        if (e.type == EventType.JOB_FINISHED && launchedStep >= 0 && index >= launchedStep && index < launchedStep + launchedCount) {
+        if (e.type == EventType.JOB_FINISHED && launchedStep >= 0 && e.message == launchedLabel &&
+            index in launchedStep until launchedStep + launchedCount) {
             val finished = launchedStep + launchedCount - 1
             for (k in launchedStep..finished) done += k
             launchedStep = -1
