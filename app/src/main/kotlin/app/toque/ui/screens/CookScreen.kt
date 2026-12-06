@@ -299,7 +299,7 @@ class CookScreen(
 
     private fun next() {
         val step = recipe.steps.getOrNull(index)
-        if (step != null && machine(index) == null && (step.weigh == null || a.snapshot.weightValid)) done += index
+        if (step != null && machine(index) == null && (step.weigh == null || canRecordWeight(a.snapshot))) done += index
         if (index >= recipe.steps.size - 1) {
             countCooked()
             noteWeighed(index)
@@ -391,10 +391,6 @@ class CookScreen(
         text.text = step.text.ifBlank { step.machine?.summary ?: "" }
         val w = step.weigh
         weighBox.visibility = if (w != null) View.VISIBLE else View.GONE
-        if (w != null) {
-            weighLabel.text = (if (w.originalGrams > 0) tr("Pesez %d g (recette : %d g)", w.grams, w.originalGrams) else tr("Pesez %d g", w.grams)) +
-                if (w.label.isNotBlank()) " · ${w.label}" else ""
-        }
         ingredientsBtn.visibility = if (step.machine != null && IngredientsCard.has(recipe)) View.VISIBLE else View.GONE
         manualCookingBtn.visibility = if (step.machine == null && w == null) View.VISIBLE else View.GONE
         Ui.setButtonEnabled(prevBtn, index > 0)
@@ -749,7 +745,7 @@ class CookScreen(
     }
 
     private fun launch() {
-        if (stopped) return
+        if (stopped || tareOnEntry) return
         val first = index
         val m = machine(first) ?: return
         val series = series(first)
@@ -836,13 +832,13 @@ class CookScreen(
     override fun onSnapshot(s: Snapshot) {
         if (tareOnEntry && a.current === this) {
             val requestedAfter = entryTareRequestedAfter
-            val gotSample = requestedAfter != null && s.sampledTareTxFrame > requestedAfter && s.weightValid && s.ready
-            if (!a.prefs.autoTareSteps || gotSample) {
+            if (requestedAfter == null && autoTare()) entryTareRequestedAfter = s.txFrames
+            else if (requestedAfter == null || !s.ready || !a.prefs.autoTareSteps || s.txFrames < requestedAfter ||
+                (s.sampledTareTxFrame > requestedAfter && s.weightValid)) {
+                // A scale that was unavailable on entry requires a deliberate tare later.
                 tareOnEntry = false
                 entryTareRequestedAfter = null
                 if (a.prefs.guidedRun == jobOwner) rememberGuidedStep(index)
-            } else if (requestedAfter == null || !s.ready || s.txFrames < requestedAfter) {
-                entryTareRequestedAfter = if (autoTare()) s.txFrames else null
             }
         }
         recordFinishedJob(s)
@@ -876,12 +872,18 @@ class CookScreen(
     }
 
     private fun showSnapshot(s: Snapshot) {
-        val w = recipe.steps.getOrNull(index)?.weigh
+        val step = recipe.steps.getOrNull(index)
+        val w = step?.weigh
         if (w != null) {
-            weighValue.text = if (s.hasSample) "${s.weightG} g" else "—"
-            weighBar.progress = if (w.grams > 0) s.weightG.toFloat() / w.grams else 0f
+            setIfChanged(text, if (tareOnEntry) "" else step.text.ifBlank { step.machine?.summary ?: "" })
+            val weightPrompt = if (w.originalGrams > 0) tr("Pesez %d g (recette : %d g)", w.grams, w.originalGrams)
+                else tr("Pesez %d g", w.grams)
+            val ingredient = if (w.label.isNotBlank()) " · ${w.label}" else ""
+            setIfChanged(weighLabel, if (tareOnEntry) tr("Mesure…") else weightPrompt + ingredient)
+            weighValue.text = if (s.hasSample && !tareOnEntry) "${s.weightG} g" else "—"
+            weighBar.progress = if (w.grams > 0 && !tareOnEntry) s.weightG.toFloat() / w.grams else 0f
             weighBar.color = if (s.weightG > w.grams * 1.05f) Ui.WARN else Ui.COOL
-            if (s.hasSample && w.grams > 0) {
+            if (s.hasSample && w.grams > 0 && !tareOnEntry) {
                 // Armé seulement après avoir vu un poids sous la quantité (pas de bip en arrivant
                 // sur l'étape avec un bol déjà chargé), réarmé après une tare.
                 if (s.weightG < w.grams * 0.9f) weighArmed = true
@@ -899,7 +901,7 @@ class CookScreen(
         val ps = panelState
         if (m.program != StepProgram.TURBO && ::startBtn.isInitialized) {
             startBtn.visibility = if (mine && s.state != JobState.FINISHED && s.state != JobState.ABORTED) View.GONE else View.VISIBLE
-            if (s.busy && !mine) Ui.setButtonEnabled(startBtn, false)
+            if (tareOnEntry || (s.busy && !mine)) Ui.setButtonEnabled(startBtn, false)
             else if (reviewBtn == null && m.violations().isEmpty()) Ui.setButtonEnabled(startBtn, !s.busy)
         }
         if (!mine && ps != null) {
@@ -952,9 +954,11 @@ class CookScreen(
 
     // ------------------------------------------------------------------ compagnon
 
+    private fun canRecordWeight(s: Snapshot): Boolean = s.weightValid && !tareOnEntry
+
     private fun noteWeighed(i: Int) {
         val s = a.snapshot
-        if (recipe.steps.getOrNull(i)?.weigh != null && s.weightValid && !tareOnEntry) weighed[i] = s.weightG
+        if (recipe.steps.getOrNull(i)?.weigh != null && canRecordWeight(s)) weighed[i] = s.weightG
     }
 
     private fun matchesRecipeJob(s: Snapshot): Boolean =
