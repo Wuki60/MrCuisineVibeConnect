@@ -367,7 +367,11 @@ class MainActivity : Activity() {
         unsubscribe = app.machine.onSnapshot { s ->
             topBar.update(s)
             machineBar.update(s)
-            stack.lastOrNull()?.onSnapshot(s)
+            val screen = stack.lastOrNull()
+            screen?.onSnapshot(s)
+            if (screen !is CookScreen && !s.recipeJobOwner.isNullOrEmpty()) {
+                (stack.lastOrNull { it is CookScreen } as? CookScreen)?.onCoveredMachineSnapshot(s)
+            }
             standby.onSnapshot(s)
             splash.onSnapshot(s, app.machine.heard)
             knobRing(s)

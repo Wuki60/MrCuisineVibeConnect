@@ -71,7 +71,13 @@ class CookScreen(
         }
         ?: UUID.randomUUID().toString()
     private val changedWeights = if (resumedStep != null) {
-        bookmark.weighTargets.keys.filterTo(HashSet()) { recipe.steps.getOrNull(it)?.weigh?.grams != bookmark.weighTargets[it] }
+        val changed = bookmark.weighTargets.keys.filterTo(HashSet()) {
+            recipe.steps.getOrNull(it)?.weigh?.grams != bookmark.weighTargets[it]
+        }
+        resumedProgress?.steps?.forEachIndexed { index, step ->
+            if (step.weighedG != null && step.step.weigh?.grams != recipe.steps.getOrNull(index)?.weigh?.grams) changed += index
+        }
+        changed
     } else emptySet()
     private val firstStep = if (resume) minOf(resumedStep ?: 0, changedWeights.minOrNull() ?: Int.MAX_VALUE)
         else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
@@ -166,7 +172,9 @@ class CookScreen(
     /** Poids relevé en quittant (ou en lançant) chaque étape de pesée, pour le compagnon. */
     private val weighed = HashMap<Int, Int>().apply {
         if (resumedProgress != null) {
-            resumedProgress.steps.forEachIndexed { index, step -> step.weighedG?.let { put(index, it) } }
+            resumedProgress.steps.forEachIndexed { index, step ->
+                if (index !in changedWeights) step.weighedG?.let { put(index, it) }
+            }
         } else if (resumedStep != null) {
             putAll(bookmark.weighed.filterKeys { it in savedIndices && it !in changedWeights })
         }
@@ -274,7 +282,8 @@ class CookScreen(
     }
 
     private fun next() {
-        if (index in recipe.steps.indices && machine(index) == null) done += index
+        val step = recipe.steps.getOrNull(index)
+        if (step != null && machine(index) == null && (step.weigh == null || a.snapshot.weightValid)) done += index
         if (index >= recipe.steps.size - 1) {
             countCooked()
             noteWeighed(index)
@@ -550,7 +559,6 @@ class CookScreen(
                             publish()
                         }
                     },
-                    onSnapshot = ::publish,
                 )
                 a.push(ManualScreen(a, m, adjustment = adjustment))
             }, Ui.lp(t = 6))
@@ -791,11 +799,20 @@ class CookScreen(
         return n
     }
 
-    override fun onSnapshot(s: Snapshot) {
+    internal fun onCoveredMachineSnapshot(s: Snapshot) {
+        recordFinishedJob(s)
+        publish()
+    }
+
+    private fun recordFinishedJob(s: Snapshot) {
         if (recipeOwnsJob(s) && matchesRecipeJob(s) && !s.guidedAdjustment &&
             s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault)) {
             done += s.recipeStep until s.recipeStep + s.recipeStepCount
         }
+    }
+
+    override fun onSnapshot(s: Snapshot) {
+        recordFinishedJob(s)
         if (launchedStep < 0 && recipeJobActive(s) && matchesRecipeJob(s)) {
             launchedStep = s.recipeStep
             launchedLabel = s.jobLabel
@@ -904,7 +921,7 @@ class CookScreen(
 
     private fun noteWeighed(i: Int) {
         val s = a.snapshot
-        if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
+        if (recipe.steps.getOrNull(i)?.weigh != null && s.weightValid) weighed[i] = s.weightG
     }
 
     private fun matchesRecipeJob(s: Snapshot): Boolean =

@@ -1508,10 +1508,6 @@ class CompanionHub(
         SessionWire(c.recipeId, c.title, c.servings, c.steps.size, c.current, c.done.sorted(), c.running,
             c.waitingFor.key, startedAt, c.steps.mapIndexed { i, st -> Wires.step(i, st.step, st.weighedG, st.hotBlendOnRobot) })
 
-    /** `machine.weightValid` : une vraie pesée (base prête, balance normale, moteur et Turbo arrêtés). */
-    private fun weightValid(s: Snapshot): Boolean = s.hasSample && s.link == LinkState.READY && s.scaleState == "normal" &&
-        !s.motorOn && !s.turboActive && RobotProfiles.active.capabilities.scale
-
     /** `machine.heating` : Toque fait chauffer la base (le programme en cours a une température). */
     private fun heating(s: Snapshot): Boolean = s.jobActive && s.state == JobState.RUNNING && s.jobTempC > 0 && !s.hasFault
 
@@ -1544,7 +1540,7 @@ class CompanionHub(
         val wall = clock.wallMs()
         val machine = MachineWire(s.link.name, s.link.label, s.ready, s.faultCode, s.faultMessage, s.hasSample,
             s.actualTempC, s.targetTempC, s.hot, s.weightG, s.scaleStable, s.lidOpen, s.bowlDetected, s.bowlRemoved,
-            s.motorOn, s.heaterOn, s.turboActive, tempKnown(s), weightValid(s), heating(s))
+            s.motorOn, s.heaterOn, s.turboActive, tempKnown(s), s.weightValid, heating(s))
         val job = if (!s.jobActive) null else {
             val pause = if (s.state != JobState.PAUSED) null else {
                 val pause = controlPause

@@ -52,7 +52,6 @@ class ManualScreen(
         val matchesJob: (Snapshot) -> Boolean,
         val canStart: () -> Boolean,
         val onStarted: () -> Unit,
-        val onSnapshot: () -> Unit,
     )
 
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
@@ -376,7 +375,6 @@ class ManualScreen(
         turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
         if (live) hint.text = tr("Réglages appliqués en direct")
         else if (!busy) refreshHintOnly()
-        adjustment?.onSnapshot?.invoke()
     }
 
     private fun refreshHintOnly() {

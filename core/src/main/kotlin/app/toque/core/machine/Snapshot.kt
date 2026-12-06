@@ -1,5 +1,6 @@
 package app.toque.core.machine
 
+import app.toque.core.robot.RobotProfiles
 import app.toque.core.robot.Capabilities
 
 /**
@@ -79,6 +80,8 @@ data class Snapshot(
     val completedNormally: Boolean? = null,
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
+    val weightValid: Boolean get() = hasSample && link == LinkState.READY && scaleState == "normal" &&
+        !motorOn && !turboActive && RobotProfiles.active.capabilities.scale
     val hasFault: Boolean get() = faultCode.isNotEmpty()
     val state: JobState? get() = if (jobState.isEmpty()) null else JobState.valueOf(jobState)
     val kind: JobKind? get() = if (jobKind.isEmpty()) null else JobKind.valueOf(jobKind)
