@@ -55,7 +55,6 @@ data class Snapshot(
     val jobReverse: Boolean = false,
     val accessory: String = Accessory.BLADE.name,
     val hotBlendConfirmed: Boolean = false,
-    val standaloneManual: Boolean = false,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
     val turboActive: Boolean = false,
@@ -68,6 +67,7 @@ data class Snapshot(
     val txFrames: Long = 0,
     val rxFrames: Long = 0,
     val invalidFrames: Long = 0,
+    val standaloneManual: Boolean = false,
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
     val hasFault: Boolean get() = faultCode.isNotEmpty()

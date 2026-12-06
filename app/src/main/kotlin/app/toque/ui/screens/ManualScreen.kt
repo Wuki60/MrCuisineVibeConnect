@@ -36,12 +36,21 @@ import app.toque.ui.ValueCard
  * Avec [onPick], sert à choisir le réglage d'une étape de recette perso : mêmes cartes et mêmes
  * limites de sécurité, mais rien ne démarre ; « Utiliser ce réglage » le renvoie.
  */
-class ManualScreen(
+class ManualScreen private constructor(
     a: MainActivity,
-    preset: app.toque.core.recipes.StepMachine? = null,
-    internal val standaloneManual: Boolean = false,
-    private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
+    preset: app.toque.core.recipes.StepMachine?,
+    private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)?,
+    internal val standaloneManual: Boolean,
 ) : Screen(a) {
+    constructor(
+        a: MainActivity,
+        preset: app.toque.core.recipes.StepMachine? = null,
+        onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
+    ) : this(a, preset, onPick, standaloneManual = false)
+
+    internal constructor(a: MainActivity, standaloneManual: Boolean) :
+        this(a, preset = null, onPick = null, standaloneManual = standaloneManual)
+
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
 
     /** Températures du robot choisi (le Smart a 40 °C en plus) ; chauffe sans mélange seulement s'il la sait faire. */
