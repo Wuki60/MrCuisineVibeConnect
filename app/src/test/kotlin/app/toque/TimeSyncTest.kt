@@ -22,9 +22,10 @@ class TimeSyncTest {
         var network: Network? = null
         var validated = false
         val connection = { network?.let { TimeSync.Connection(it, validated) } }
+        val wallTime = { ZoneLookup.PLAUSIBLE_SINCE_MS + 86_400_000L }
         val attempted = mutableListOf<String>()
         val providers = ZoneLookup.PROVIDERS.map { it.url }
-        val background = TimeSync(app, app.prefs, app.log, activeConnection = connection) { url ->
+        val background = TimeSync(app, app.prefs, app.log, activeConnection = connection, wallTime = wallTime) { url ->
             attempted += url
             throw IOException("Provider unreachable")
         }
@@ -51,7 +52,7 @@ class TimeSyncTest {
 
         // The Settings action creates a new instance and can try the providers immediately.
         val requested = mutableListOf<String>()
-        TimeSync(app, app.prefs, app.log, activeConnection = connection) { url ->
+        TimeSync(app, app.prefs, app.log, activeConnection = connection, wallTime = wallTime) { url ->
             requested += url
             throw IOException("Provider unreachable")
         }.run()
