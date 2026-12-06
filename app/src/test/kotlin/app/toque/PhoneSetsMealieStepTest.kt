@@ -13,6 +13,8 @@ import app.toque.core.companion.client.CompanionClient
 import app.toque.core.companion.client.CompanionException
 import app.toque.core.i18n.I18n
 import app.toque.core.machine.JobState
+import app.toque.core.machine.Programs
+import app.toque.core.protocol.Direction
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.OwnStepSettings
@@ -274,6 +276,12 @@ class PhoneSetsMealieStepTest {
         click("Cuisson manuelle")
         assertTrue(activity.current is ManualScreen)
         assertNotNull(offMain { phone.state().session })
+        // A late start from another screen must stay outside these standalone controls.
+        activity.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 60_000))
+        waitFor("unrelated job running") { activity.snapshot.state == JobState.RUNNING }
+        (activity.current as ManualScreen).onKnobPress()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
+        assertEquals(JobState.RUNNING, activity.snapshot.state)
 
         activity.home()
         idle()

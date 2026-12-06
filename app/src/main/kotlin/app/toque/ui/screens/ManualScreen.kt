@@ -146,7 +146,7 @@ class ManualScreen(
         val e = set.change(card, dir)
         set = e.settings
         for (m in e.messages) a.toast(m)
-        val liveEdit = following && s.kind?.name == "MANUAL"
+        val liveEdit = following && followsManualJob(s)
         if (liveEdit) {
             if (card == 0) timeEdited = true
             if (set.tempLevel != old.tempLevel || set.smartLevel != old.smartLevel) touchedTemp = true
@@ -189,6 +189,9 @@ class ManualScreen(
 
     private fun spec(hot: Boolean = false) = set.spec(hot).copy(standaloneManual = standaloneManual)
 
+    private fun followsManualJob(s: Snapshot): Boolean =
+        s.kind == JobKind.MANUAL && (!standaloneManual || s.standaloneManual)
+
     private fun start() {
         onPick?.let { pick ->
             pick(app.toque.core.recipes.StepSettings.manualPicked(set))
@@ -196,7 +199,8 @@ class ManualScreen(
             return
         }
         val s = a.snapshot
-        if (s.state == JobState.PAUSED && s.kind?.name == "MANUAL") {
+        if (standaloneManual && s.busy && !followsManualJob(s)) return
+        if (s.state == JobState.PAUSED && followsManualJob(s)) {
             a.machine.resume(s.hotBlendConfirmed) { a.refusal(it) }
             return
         }
@@ -208,7 +212,7 @@ class ManualScreen(
     private fun sendAdjust() {
         pendingEdit = false
         val s = a.snapshot
-        if (!s.jobActive || s.kind?.name != "MANUAL") return
+        if (!s.jobActive || !followsManualJob(s)) return
         // Seuls les réglages touchés ici partent ; la durée n'est renvoyée que si elle a été modifiée :
         // changer la vitesse ne relance pas le minuteur.
         val total: Long? = if (timeEdited) s.elapsedMs + seconds * 1000L else null
@@ -231,7 +235,7 @@ class ManualScreen(
                 val q = if (RobotProfiles.active.capabilities.measuresTemperature) tr("Le bol est à %d °C. Passer à la vitesse %d ?", a.snapshot.actualTempC, shown)
                     else tr("Ce robot ne mesure pas toujours la température du bol : Toque considère le contenu comme chaud. Passer à la vitesse %d ?", shown)
                 a.confirm(tr("Contenu chaud"), q, tr("Confirmer"), icon = Icon.Kind.THERMO) {
-                    a.machine.adjust(sp, tl, rv, total, true, sl) { a.refusal(it) }
+                    if (followsManualJob(a.snapshot)) a.machine.adjust(sp, tl, rv, total, true, sl) { a.refusal(it) }
                 }
                 resync()
             } else {
@@ -299,7 +303,7 @@ class ManualScreen(
         showRing(s)
         weight.text = if (s.hasSample) tr("Balance : %d g", s.weightG) else tr("Base non connectée")
         if (onPick != null) return
-        val manualJob = s.kind?.name == "MANUAL" && (s.state == JobState.RUNNING || s.state == JobState.STARTING || s.state == JobState.PAUSED)
+        val manualJob = followsManualJob(s) && (s.state == JobState.RUNNING || s.state == JobState.STARTING || s.state == JobState.PAUSED)
         live = manualJob && s.state != JobState.PAUSED
         following = manualJob && s.phaseCount == 1
         tempCard.repeatEnabled = !live
@@ -353,6 +357,7 @@ class ManualScreen(
     override fun onKnobPress(): Boolean {
         if (onPick != null) { start(); return true }
         val s = a.snapshot
+        if (standaloneManual && s.busy && !followsManualJob(s)) return true
         when {
             s.state == JobState.RUNNING -> a.machine.pause { a.refusal(it) }
             else -> start()
