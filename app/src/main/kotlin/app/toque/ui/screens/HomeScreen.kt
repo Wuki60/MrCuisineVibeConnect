@@ -123,7 +123,12 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         resumeCard.isClickable = true
         resumeCard.setOnClickListener {
             val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
-            if (r != null) a.push(CookScreen(a, r, a.prefs.guidedStep, resume = true)) else { a.prefs.guidedRecipe = ""; refresh() }
+            if (r != null) {
+                a.push(CookScreen(a, r, a.prefs.guidedStep, resume = true))
+            } else {
+                clearGuidedProgress()
+                refresh()
+            }
         }
         knobTargets += search to 36f
         knobTargets += recent to 28f
@@ -345,7 +350,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         if (guided.isEmpty()) return null
         val repo = a.app.recipes
         if (repo.loaded) {
-            val title = repo.index.entry(guided)?.title ?: return null
+            val title = repo.index.entry(guided)?.title ?: run {
+                clearGuidedProgress()
+                return null
+            }
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
             return title
         }
@@ -411,6 +419,12 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         view.removeCallbacks(tick)
     }
 
+    private fun clearGuidedProgress() {
+        a.prefs.guidedRecipe = ""
+        a.prefs.guidedStep = 0
+        a.app.companion?.hub?.clearSuspended()
+    }
+
     /** Retire la recette en cours de l'accueil (sans toucher à un programme qui tourne). */
     private fun abandonGuided() {
         if (a.snapshot.busy) {
@@ -419,9 +433,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
         a.confirm(tr("Abandonner la recette"), tr("Elle ne sera plus proposée sur l'accueil. Vous pourrez la recommencer depuis les recettes."),
             tr("Abandonner"), icon = Icon.Kind.CLOSE) {
-            a.prefs.guidedRecipe = ""
-            a.prefs.guidedStep = 0
-            a.app.companion?.hub?.clearSuspended()
+            clearGuidedProgress()
             refresh()
         }
     }

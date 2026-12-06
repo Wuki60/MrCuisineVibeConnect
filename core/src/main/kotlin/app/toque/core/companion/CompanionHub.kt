@@ -314,8 +314,7 @@ class CompanionHub(
             if (!resuming) abandonSuspendedActivity(now)
             suspended = null
             suspendedActivity = null
-            val a = resumed ?: journal.start(now, "recipe", s.title, s.recipeId, s.steps.size,
-                s.steps.count { it.step.machine == null })
+            val a = resumed ?: startRecipeActivity(s, now)
             sessionStartedAt = a.startedAt
             sessionActivity = a
             if (live != null) {
@@ -323,7 +322,6 @@ class CompanionHub(
                 jobActivity = a
                 jobStep = live.recipeStep.takeIf { it in s.steps.indices } ?: s.current
             }
-            if (resumed == null) journal.add(now, "recipe_started", tr("Recette lancée sur le robot"), activityId = a.id)
             waitingKey = ""
         }
         session = s
@@ -369,6 +367,10 @@ class CompanionHub(
             bumpLocked()
         }
     }
+
+    private fun startRecipeActivity(s: CookSession, now: Long): Journal.Activity =
+        journal.start(now, "recipe", s.title, s.recipeId, s.steps.size, s.steps.count { it.step.machine == null })
+            .also { journal.add(now, "recipe_started", tr("Recette lancée sur le robot"), activityId = it.id) }
 
     private fun abandonSuspendedActivity(now: Long) {
         val a = suspendedActivity ?: return
@@ -558,8 +560,16 @@ class CompanionHub(
             totalSent = null
             lidTaint = false
             val openRecipe = session?.takeIf { recipeOwns(s, it) }
-            val sess = openRecipe ?: previousRecipe?.first
-            val recipeActivity = if (openRecipe != null) sessionActivity else previousRecipe?.let { journal.activity(it.second) }
+            val restoredRecipe = suspended?.takeIf { recipeOwns(s, it, legacyMatch = false) }
+            val sess = openRecipe ?: restoredRecipe ?: previousRecipe?.first
+            val recipeActivity = when {
+                openRecipe != null -> sessionActivity
+                restoredRecipe != null -> suspendedActivity ?: startRecipeActivity(restoredRecipe, wall).also {
+                    suspendedActivity = it
+                    suspendedStartedAt = it.startedAt
+                }
+                else -> previousRecipe?.let { journal.activity(it.second) }
+            }
             val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
             if (sess != null && recipeActivity != null) {
                 val a = recipeActivity
@@ -651,7 +661,7 @@ class CompanionHub(
             jobStep = -1
         }
         // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
-        val inSession = session != null && jobActivity != null && jobActivity === sessionActivity
+        val inSession = jobActivity != null && (jobActivity === sessionActivity || jobActivity === suspendedActivity)
         val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
         val eligible = ss != null && (inSession || (manual && session?.let { recipeOwns(s, it) } != true))
         val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,

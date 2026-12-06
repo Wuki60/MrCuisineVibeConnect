@@ -134,7 +134,6 @@ class RobotCompanion(private val app: ToqueApp) {
     fun start() {
         if (started) return
         started = true
-        app.machine.onSnapshot { s -> safe("instantané") { hub.updateMachine(s) } }
         app.machine.onEvent { e -> safe("évènement") { hub.onMachineEvent(e) } }
         refreshRobot()
         hub.onWaitingChanged {
@@ -145,8 +144,11 @@ class RobotCompanion(private val app: ToqueApp) {
         hub.onPairingChanged { main.post { syncServer(); fire(Change.PAIRING) } }
         // Nombre de personnes changé sur la page d'une recette : la recette en attente, si c'est elle, suit.
         app.recipes.onAdjusted { id -> safe("personnes") { app.recipes.getAdjusted(id)?.let { hub.recipeServingsChanged(id, it.servings) } } }
-        io.execute { restoreWaiting() }
-        io.execute { restoreSuspended() }
+        io.execute {
+            restoreSuspended()
+            main.post { app.machine.onSnapshot { s -> safe("instantané") { hub.updateMachine(s) } } }
+            restoreWaiting()
+        }
         syncServer()
     }
 
