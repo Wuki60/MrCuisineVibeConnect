@@ -515,9 +515,7 @@ class CompanionHub(
             lidTaint = false
             val sess = session
             val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
-            // Manual controls use the default label. Guided starts use a step-specific label.
-            val standaloneManual = manual && s.jobLabel == JobKind.MANUAL.label
-            if (sess != null && !standaloneManual) {
+            if (sess != null && !s.standaloneManual) {
                 val a = sessionActivity
                 jobActivity = a
                 jobStep = sess.running.firstOrNull() ?: sess.current
@@ -606,7 +604,8 @@ class CompanionHub(
         }
         // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
         val inSession = session != null && jobActivity != null && jobActivity === sessionActivity
-        val eligible = ss != null && (inSession || (jobActivity?.kind == "manual" && s.phaseCount == 1))
+        val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
+        val eligible = ss != null && (inSession || (manual && (session == null || s.standaloneManual)))
         val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
             s.hasSample && tempKnown(s), s.actualTempC, targetCelsius(s))
         if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,

@@ -39,6 +39,7 @@ import app.toque.ui.ValueCard
 class ManualScreen(
     a: MainActivity,
     preset: app.toque.core.recipes.StepMachine? = null,
+    private val standaloneManual: Boolean = false,
     private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
 ) : Screen(a) {
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
@@ -186,7 +187,7 @@ class ManualScreen(
         refresh()
     }
 
-    private fun spec(hot: Boolean = false) = set.spec(hot)
+    private fun spec(hot: Boolean = false) = set.spec(hot).copy(standaloneManual = standaloneManual)
 
     private fun start() {
         onPick?.let { pick ->

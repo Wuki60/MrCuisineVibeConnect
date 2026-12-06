@@ -69,6 +69,7 @@ object Ipc {
         b.putBoolean("cyclic", j.cyclic)
         b.putString("accessory", j.accessory.name)
         b.putBoolean("hot", j.hotBlendConfirmed)
+        b.putBoolean("standaloneManual", j.standaloneManual)
         b.putBoolean("cooldown", j.cooldown)
         b.putBoolean("ferment", j.ferment)
         b.putIntArray("ops", j.phases.map { it.setting.operation.wire }.toIntArray())
@@ -126,6 +127,7 @@ object Ipc {
             cyclic = b.getBoolean("cyclic"),
             accessory = try { Accessory.valueOf(b.getString("accessory") ?: "") } catch (_: Exception) { Accessory.BLADE },
             hotBlendConfirmed = b.getBoolean("hot"),
+            standaloneManual = b.getBoolean("standaloneManual"),
             cooldown = b.getBoolean("cooldown"),
             ferment = b.getBoolean("ferment"),
         )

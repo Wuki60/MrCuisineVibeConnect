@@ -162,7 +162,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         }
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
-            if (!a.snapshot.busy && !a.machine.isStartingJob) a.push(ManualScreen(a))
+            if (!a.snapshot.busy && !a.machine.isStartingJob) {
+                a.prefs.guidedRecipe = recipe.id
+                a.prefs.guidedStep = index
+                a.push(ManualScreen(a, standaloneManual = true))
+            }
         }
         counterRow.addView(manualCookingBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         counterRow.minimumHeight = Ui.u(56)

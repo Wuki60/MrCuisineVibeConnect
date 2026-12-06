@@ -987,6 +987,7 @@ class MachineController(
             jobReverse = s?.direction == Direction.COUNTER_CLOCKWISE,
             accessory = j?.spec?.accessory?.name ?: Accessory.BLADE.name,
             hotBlendConfirmed = j?.spec?.hotBlendConfirmed ?: false,
+            standaloneManual = j?.spec?.standaloneManual ?: false,
             jobFerment = j?.spec?.ferment ?: false,
             turboActive = turboStartedAt != null,
             turboRemainingMs = turboStartedAt?.let { (Limits.MAX_MS_TURBO_PRESS - (now - it)).coerceIn(0, Limits.MAX_MS_TURBO_PRESS) } ?: 0,

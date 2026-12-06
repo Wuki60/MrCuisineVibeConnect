@@ -388,7 +388,7 @@ class CompanionHubTest {
         f.hub.updateMachine(b.snap)
         f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
 
-        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)).ok)
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 2_000).copy(standaloneManual = true)).ok)
         b.step(200)
         f.clock.advance(200)
         f.hub.updateMachine(b.snap)
@@ -420,7 +420,7 @@ class CompanionHubTest {
         f.hub.updateSession(CookSession.of(r, 1, setOf(0), waitingFor = WaitingFor.WEIGH))
         f.hub.updateSession(CookSession.of(r, 1, setOf(0), waitingFor = WaitingFor.WEIGH))
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), waitingFor = WaitingFor.LAUNCH, weighed = mapOf(1 to 21)))
-        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000, label = r.title)
+        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)
         assertTrue(b.c.startJob(spec).ok)
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), listOf(2), WaitingFor.NOTHING, mapOf(1 to 21)))
         sync()

@@ -111,8 +111,7 @@ class TemperatureWatchTest {
         val token = f.pair()
         f.hub.updateMachine(Snaps.idle())
         f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
-        val label = app.toque.core.machine.JobKind.MANUAL.label
-        for (t in listOf(22, 50, 90, 98, 100)) f.hub.updateMachine(heating(t).copy(jobLabel = label))
+        for (t in listOf(22, 50, 90, 98, 100)) f.hub.updateMachine(heating(t).copy(standaloneManual = true))
         val page = journal(f, token)
         val alert = page.entries.single { it.alert == Alerts.TEMP_REACHED }
         assertEquals(page.activities.single { it.kind == "manual" }.id, alert.activityId)

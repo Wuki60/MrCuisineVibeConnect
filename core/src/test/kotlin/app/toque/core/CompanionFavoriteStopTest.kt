@@ -233,7 +233,7 @@ class CompanionFavoriteStopTest {
         val token = f.pair()
         f.hub.updateMachine(b.snap)
         f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
-        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)).ok)
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000).copy(standaloneManual = true)).ok)
         b.step(1_000)
         f.hub.updateMachine(b.snap)
 
