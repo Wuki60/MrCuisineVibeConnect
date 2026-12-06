@@ -37,9 +37,11 @@ class MachineClient(private val context: Context) {
     private val eventListeners = ArrayList<(MachineEvent) -> Unit>()
     private val pending = HashMap<Int, (Verdict) -> Unit>()
     private var nextId = 1
-    private var pendingStarts = 0
+    private val pendingStarts = ArrayList<JobSpec>()
     private var acceptedStart: JobSpec? = null
-    val isStartingJob: Boolean get() = pendingStarts > 0 || acceptedStart != null
+    val isStartingJob: Boolean get() = pendingStarts.isNotEmpty() || acceptedStart != null
+    fun isStartingRecipeJob(owner: String): Boolean =
+        pendingStarts.any { it.recipeJobOwner == owner } || acceptedStart?.recipeJobOwner == owner
     private var service: Messenger? = null
     private var bound = false
     private val main = Handler(Looper.getMainLooper())
@@ -122,9 +124,9 @@ class MachineClient(private val context: Context) {
     }
 
     fun start(spec: JobSpec, cb: (Verdict) -> Unit) {
-        pendingStarts++
+        pendingStarts += spec
         sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec)) { verdict ->
-            pendingStarts--
+            pendingStarts.remove(spec)
             if (verdict.ok && (!snapshot.busy || snapshot.jobLabel != spec.label)) {
                 // A successful reply can arrive before the first snapshot of the new job.
                 acceptedStart = spec

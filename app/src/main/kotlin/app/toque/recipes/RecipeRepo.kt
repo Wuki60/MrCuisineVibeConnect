@@ -483,8 +483,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     fun getAdjusted(id: String): Recipe? = get(id)?.let { it.adjusted(adjustmentsOf(it.id)) }
 
     /** Source steps and owner-entered machine settings, before portions or quantity corrections. */
-    fun guidedStepVersion(id: String): String? = get(id)?.let { recipe ->
-        RecipeCodec.guidedStepVersion(recipe, adjustmentsOf(id))
+    fun guidedSteps(id: String): RecipeCodec.GuidedSteps? = get(id)?.let { recipe ->
+        RecipeCodec.guidedSteps(recipe, adjustmentsOf(id))
     }
 
     private fun loadAdjustments(db: SQLiteDatabase) {

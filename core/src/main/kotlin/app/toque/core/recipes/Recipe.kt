@@ -253,11 +253,23 @@ object RecipeCodec {
         },
     )
 
-    /** Fingerprint of the ordered recipe steps and their machine settings. */
-    fun guidedStepVersion(recipe: Recipe, adjustments: RecipeAdjustments = RecipeAdjustments()): String {
+    data class GuidedSteps(val version: String, val keys: List<String>) {
+        fun resumeAt(savedVersion: String, savedKey: String, step: Int): Int? {
+            if (keys.isEmpty()) return null
+            if (savedVersion.isEmpty() || savedVersion == version) return step.coerceIn(keys.indices)
+            if (savedKey.isEmpty()) return null
+            if (keys.getOrNull(step) == savedKey) return step
+            return keys.indices.singleOrNull { keys[it] == savedKey }
+        }
+    }
+
+    /** Source step identity before scaling quantities, including owner-entered machine settings. */
+    fun guidedSteps(recipe: Recipe, adjustments: RecipeAdjustments = RecipeAdjustments()): GuidedSteps {
         val machineSettings = RecipeAdjustments(steps = adjustments.steps)
         val steps = recipe.corrected(machineSettings).steps.map { it.copy(needsReview = false, reviewAlone = false) }
-        return OwnStepSettings.fingerprint(Json.write(toMap(recipe.copy(steps = steps))["steps"]))
+        val fields = toMap(recipe.copy(steps = steps))["steps"].list()
+        val keys = fields.map { OwnStepSettings.fingerprint(Json.write(it)) }
+        return GuidedSteps(OwnStepSettings.fingerprint(Json.write(keys)), keys)
     }
 
     fun fromMap(m: Map<String, Any?>, fallbackSource: RecipeSource = RecipeSource.IMPORTED): Recipe? {

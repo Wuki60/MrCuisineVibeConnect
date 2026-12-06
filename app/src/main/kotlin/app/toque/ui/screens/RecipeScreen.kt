@@ -696,7 +696,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
         // La recette reçue du téléphone est lancée : elle quitte l'accueil.
         val hub = a.app.companion?.hub
         if (hub != null && isReceived()) hub.clearWaiting(WaitingEnd.LAUNCHED)
-        a.push(CookScreen(a, shown, 0, stepVersion = RecipeCodec.guidedStepVersion(recipe, adjustments)))
+        a.push(CookScreen(a, shown, 0, guidedSteps = RecipeCodec.guidedSteps(recipe, adjustments)))
     }
 
     // ------------------------------------------------------------------ recette reçue du téléphone

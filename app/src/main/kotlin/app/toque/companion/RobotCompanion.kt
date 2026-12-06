@@ -149,7 +149,11 @@ class RobotCompanion(private val app: ToqueApp) {
         hub.onPhonesChanged { main.post { syncServer(); fire(Change.PHONES) } }
         hub.onPairingChanged { main.post { syncServer(); fire(Change.PAIRING) } }
         // Nombre de personnes changé sur la page d'une recette : la recette en attente, si c'est elle, suit.
-        app.recipes.onAdjusted { id -> safe("personnes") { app.recipes.getAdjusted(id)?.let { hub.recipeServingsChanged(id, it.servings) } } }
+        app.recipes.onAdjusted { id ->
+            safe("personnes") { app.recipes.getAdjusted(id)?.let { hub.recipeServingsChanged(id, it.servings) } }
+            val progress = app.prefs.guidedProgress()
+            if (progress.recipeId == id) io.execute { restoreSuspended(progress) }
+        }
         io.execute {
             try {
                 restoreSuspended(saved)
@@ -269,19 +273,12 @@ class RobotCompanion(private val app: ToqueApp) {
             val adjustments = app.recipes.adjustmentsOf(source.id)
             val r = source.adjusted(adjustments)
             if (r.steps.isEmpty()) return
-            val changed = saved.stepVersion.isNotEmpty() &&
-                saved.stepVersion != RecipeCodec.guidedStepVersion(source, adjustments)
-            val step = if (changed) 0 else saved.step.coerceIn(0, r.steps.size - 1)
+            val steps = RecipeCodec.guidedSteps(source, adjustments)
+            val step = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step) ?: 0
             val runId = saved.runId.ifEmpty { r.id }
             val restored = CookSession.of(r, step, (0 until step).toSet(), runId = runId)
             main.post {
-                if (app.prefs.guidedProgress() != saved) return@post
-                val live = app.machine.snapshot
-                val hasLiveJob = saved.runId.isNotEmpty() && live.busy && live.recipeJobOwner == saved.runId
-                if (changed && app.machine.heard && !hasLiveJob) {
-                    app.prefs.clearGuidedProgress()
-                    hub.clearSuspended()
-                } else hub.suspendSession(restored)
+                if (app.prefs.guidedProgress() == saved) hub.suspendSession(restored)
             }
         } catch (t: Throwable) {
             app.log.write("compagnon", "recette à reprendre illisible : $t")

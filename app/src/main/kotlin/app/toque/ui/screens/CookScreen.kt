@@ -52,24 +52,24 @@ class CookScreen(
     private val recipe: Recipe,
     startStep: Int,
     resume: Boolean = false,
-    private val stepVersion: String = RecipeCodec.guidedStepVersion(recipe),
+    private val guidedSteps: RecipeCodec.GuidedSteps = RecipeCodec.guidedSteps(recipe),
 ) : Screen(a) {
     private val bookmark = a.prefs.guidedProgress()
-    private val stepsChanged = resume && bookmark.stepVersion.isNotEmpty() && bookmark.stepVersion != stepVersion
+    private val stepVersion = guidedSteps.version
+    private val resumedStep = if (resume) guidedSteps.resumeAt(bookmark.stepVersion, bookmark.stepKey, startStep) else null
     private val liveBookmarkedRun = resume && bookmark.recipeId == recipe.id &&
         bookmark.runId.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == bookmark.runId
     private val jobOwner = bookmark.runId
-        .takeIf { resume && (!stepsChanged || liveBookmarkedRun) && bookmark.recipeId == recipe.id && it.isNotEmpty() }
+        .takeIf { resume && (resumedStep != null || liveBookmarkedRun) && bookmark.recipeId == recipe.id && it.isNotEmpty() }
         ?: UUID.randomUUID().toString()
-    private val firstStep = if (stepsChanged || (liveBookmarkedRun && a.snapshot.recipeStepVersion != stepVersion)) {
-        0
-    } else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
+    private val firstStep = if (resume) resumedStep ?: 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
     init {
         if (recipe.steps.isNotEmpty()) rememberGuidedStep(firstStep)
     }
 
-    private fun rememberGuidedStep(step: Int) = a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion)
+    private fun rememberGuidedStep(step: Int) =
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.keys.getOrNull(step).orEmpty())
 
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
@@ -264,7 +264,7 @@ class CookScreen(
 
     /** « Arrêter la recette » : confirmation d'abord (rouge), « Continuer » ne change rien. */
     private fun askStop() {
-        val running = recipeJobActive(a.snapshot)
+        val running = recipeJobActive(a.snapshot) || a.machine.isStartingRecipeJob(jobOwner)
         a.confirm(tr("Arrêter la recette ?"),
             if (running) tr("Le programme en cours s'arrête, et la recette ne sera plus proposée sur l'accueil.")
             else tr("La recette ne sera plus proposée sur l'accueil."),

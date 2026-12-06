@@ -233,18 +233,19 @@ class Prefs(context: Context) {
     var guidedStep: Int by intPref("guidedStep", 0)
     val guidedRun: String get() = p.getString("guidedRun", "").orEmpty()
 
-    data class GuidedProgress(val recipeId: String, val step: Int, val runId: String, val stepVersion: String)
+    data class GuidedProgress(val recipeId: String, val step: Int, val runId: String, val stepVersion: String, val stepKey: String)
 
     fun guidedProgress(): GuidedProgress =
-        GuidedProgress(guidedRecipe, guidedStep, guidedRun, p.getString("guidedStepVersion", "").orEmpty())
+        GuidedProgress(guidedRecipe, guidedStep, guidedRun, p.getString("guidedStepVersion", "").orEmpty(),
+            p.getString("guidedStepKey", "").orEmpty())
 
     fun clearGuidedProgress() {
-        p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").apply()
+        p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").remove("guidedStepKey").apply()
     }
 
-    fun saveGuidedProgress(recipeId: String, step: Int, runId: String, stepVersion: String) {
+    fun saveGuidedProgress(recipeId: String, step: Int, runId: String, stepVersion: String, stepKey: String) {
         p.edit().putString("guidedRecipe", recipeId).putInt("guidedStep", step)
-            .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).apply()
+            .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).putString("guidedStepKey", stepKey).apply()
     }
     /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
     var guidedTitle: String by stringPref("guidedTitle", "")

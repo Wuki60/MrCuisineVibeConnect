@@ -50,6 +50,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private val knob by lazy { KnobFocus(view, HomeKnob()) }
     /** Titre de la recette guidée cherché dans la base (catalogue pas encore chargé) : une fois par recette. */
     private var titleLookup = ""
+    private var resumeIndex: Int? = null
     private var unsub: (() -> Unit)? = null
     private var unsubCompanion: (() -> Unit)? = null
     /** Ce qui s'adapte dans une tuile quand la barre du bas lui prend de la hauteur. */
@@ -127,8 +128,14 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             val r = a.app.recipes.get(a.prefs.guidedRecipe)
             if (r != null) {
                 val adjustments = a.app.recipes.adjustmentsOf(r.id)
-                val version = RecipeCodec.guidedStepVersion(r, adjustments)
-                a.push(CookScreen(a, r.adjusted(adjustments), a.prefs.guidedStep, resume = true, stepVersion = version))
+                val steps = RecipeCodec.guidedSteps(r, adjustments)
+                val saved = a.prefs.guidedProgress()
+                val resolved = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step)
+                if (resolved != resumeIndex) {
+                    refresh()
+                    return@setOnClickListener
+                }
+                a.push(CookScreen(a, r.adjusted(adjustments), saved.step, resume = true, guidedSteps = steps))
             } else {
                 clearGuidedProgress()
                 refresh()
@@ -340,7 +347,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         settingsSub.visibility = if (update != null) View.VISIBLE else View.GONE
         val title = guidedTitle()
         resumeCard.visibility = if (title != null) View.VISIBLE else View.GONE
-        if (title != null) resumeText.text = tr("Reprendre « %s » — étape %d", title, a.prefs.guidedStep + 1)
+        if (title != null) {
+            val step = resumeIndex
+            resumeText.text = if (step == null) tr("Cuisiner") + " · " + title
+                else tr("Reprendre « %s » — étape %d", title, step + 1)
+        }
         refreshReceived()
     }
 
@@ -350,24 +361,18 @@ class HomeScreen(a: MainActivity) : Screen(a) {
      * pour que la carte « Reprendre » soit là tout de suite.
      */
     private fun guidedTitle(): String? {
-        val guided = a.prefs.guidedRecipe
+        val saved = a.prefs.guidedProgress()
+        val guided = saved.recipeId
         if (guided.isEmpty()) return null
+        resumeIndex = saved.step
         val repo = a.app.recipes
         if (repo.loaded) {
             val title = repo.index.entry(guided)?.title ?: run {
                 if (runCatching { repo.get(guided) == null }.getOrDefault(false)) clearGuidedProgress()
                 return null
             }
-            val version = a.prefs.guidedProgress().stepVersion
-            if (version.isNotEmpty()) {
-                val current = runCatching { repo.guidedStepVersion(guided) }.getOrNull()
-                val savedRun = a.prefs.guidedRun
-                val hasLiveJob = savedRun.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == savedRun
-                if (current != null && current != version && a.machine.heard && !hasLiveJob) {
-                    clearGuidedProgress()
-                    return null
-                }
-            }
+            val steps = runCatching { repo.guidedSteps(guided) }.getOrNull()
+            if (steps != null) resumeIndex = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step)
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
             return title
         }

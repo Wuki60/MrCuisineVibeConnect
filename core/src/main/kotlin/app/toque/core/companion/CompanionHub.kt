@@ -441,7 +441,7 @@ class CompanionHub(
         if (session != null) return@synchronized
         if (suspended?.runId != s.runId) abandonSuspendedActivity(clock.wallMs())
         suspended = s
-        suspendedStartedAt = 0L
+        suspendedStartedAt = suspendedActivity?.startedAt ?: 0L
         bumpLocked()
     }
 
