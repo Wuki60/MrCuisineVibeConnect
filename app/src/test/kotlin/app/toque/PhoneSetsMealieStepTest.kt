@@ -311,11 +311,11 @@ class PhoneSetsMealieStepTest {
         assertEquals(0, app().prefs.guidedStep)
     }
 
-    @Test fun guideAdvancesWhenReturningFromAnAdjustmentOpenedAfterCompletion() {
+    @Test fun returningFromAnAdjustmentShowsTheNextStepWithoutStartingIt() {
         start()
-        app().prefs.chainSteps = false
+        app().prefs.chainSteps = true
         val machine = StepMachine(seconds = 2, speed = 1)
-        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("Servir.")))
+        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("", steam)))
         activity.push(CookScreen(activity, recipe, 0))
         click("Lancer")
         waitFor("guided program finished") { activity.snapshot.state == JobState.FINISHED }
@@ -327,10 +327,28 @@ class PhoneSetsMealieStepTest {
         idle()
 
         assertNotNull(findShown("ÉTAPE 2 SUR 2"))
-        assertNotNull(findShown("Servir."))
+        assertEquals(JobState.FINISHED, activity.snapshot.state)
+        assertTrue(buttonOf("Lancer").isEnabled)
     }
 
-    @Test fun aNewCookInvalidatesADeferredGuideAdvance() {
+    @Test fun clearingTheFinishedStatusKeepsAnUninterruptedChain() {
+        start()
+        app().prefs.chainSteps = true
+        val machine = StepMachine(seconds = 2, speed = 1)
+        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("", steam)))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Lancer")
+        waitFor("guided program finished") { activity.snapshot.state == JobState.FINISHED }
+
+        click("OK")
+        waitFor("finished status cleared") { !activity.snapshot.jobActive }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+
+        waitFor("next guided program running") { activity.snapshot.state == JobState.RUNNING }
+        assertNotNull(findShown("ÉTAPE 2 SUR 2"))
+    }
+
+    @Test fun aSeparateCookKeepsItsResultWhenTheGuideAdvances() {
         start()
         app().prefs.chainSteps = false
         val machine = StepMachine(seconds = 2, speed = 1)
@@ -348,7 +366,8 @@ class PhoneSetsMealieStepTest {
         activity.back()
         idle()
 
-        assertNotNull(findShown("ÉTAPE 1 SUR 2"))
+        assertNotNull(findShown("ÉTAPE 2 SUR 2"))
+        assertNotNull(findShown("Servir."))
         assertEquals(JobState.FINISHED, activity.snapshot.state)
         assertEquals(manualLabel, activity.snapshot.jobLabel)
     }

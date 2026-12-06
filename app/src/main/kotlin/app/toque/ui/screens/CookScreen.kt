@@ -119,6 +119,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
     private var seenPhase = -1
     private var advanceWhenVisible: (() -> Unit)? = null
+    private var hideCount = 0
     /** « Mixer quand même » à chaud déjà accepté pendant cette recette : pas de nouvelle question. */
     private var hotBlendOk = false
     /** Message fixe de l'étape (vérification, refus), réaffiché hors cuisson. */
@@ -884,6 +885,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
      * pour les téléphones. Recouvert par un autre écran (« Ajuster à la main »), elle continue.
      */
     override fun onHide() {
+        hideCount++
         unsubTimers?.invoke()
         unsubTimers = null
         // A covered screen has no attached view when Home removes it from the stack.
@@ -936,28 +938,34 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
             val startRequests = a.machine.startRequests
+            val guideHides = hideCount
             Handler(Looper.getMainLooper()).postDelayed({
-                advanceFromFinishedJob(finished, chain, startRequests)
+                advanceFromFinishedJob(finished, chain, startRequests, guideHides)
             }, if (chain) 400L else 1_500L)
         }
     }
 
-    private fun advanceFromFinishedJob(finished: Int, chain: Boolean, startRequests: Long) {
-        if (index != finished || stopped || a.machine.startRequests != startRequests ||
-            a.snapshot.busy || a.machine.isStartingJob || !a.isOnStack(this)) return
+    private fun advanceFromFinishedJob(finished: Int, chain: Boolean, startRequests: Long, guideHides: Int) {
+        if (index != finished || stopped || !a.isOnStack(this)) return
         if (a.current !== this) {
-            advanceWhenVisible = { advanceFromFinishedJob(finished, chain, startRequests) }
+            advanceWhenVisible = { showStepAfter(finished, autoStart = false) }
             return
         }
-        val finishedJobStillShown = a.snapshot.state == JobState.FINISHED
-        if (finishedJobStillShown) a.machine.clearFinished()
-        if (finished < recipe.steps.lastIndex) {
-            val autoStart = chain && a.prefs.chainSteps && finishedJobStillShown
-            // The first step in the chain already showed the settings.
-            if (autoStart) reviewed += finished + 1
-            go(finished + 1)
-            if (autoStart) launch()
+        if (hideCount != guideHides) {
+            showStepAfter(finished, autoStart = false)
+            return
         }
+        if (a.machine.startRequests != startRequests || a.snapshot.busy || a.machine.isStartingJob) return
+        if (a.snapshot.state == JobState.FINISHED) a.machine.clearFinished()
+        showStepAfter(finished, autoStart = chain && a.prefs.chainSteps)
+    }
+
+    private fun showStepAfter(finished: Int, autoStart: Boolean) {
+        if (index != finished || stopped || finished >= recipe.steps.lastIndex) return
+        // The first step in the chain already showed the settings.
+        if (autoStart) reviewed += finished + 1
+        go(finished + 1)
+        if (autoStart) launch()
     }
 
     override fun onKnob(delta: Int): Boolean {
