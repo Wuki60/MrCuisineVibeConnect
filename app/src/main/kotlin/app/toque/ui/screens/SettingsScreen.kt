@@ -574,6 +574,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(toggle(tr("Exiger la détection du bol"), a.prefs.requireBowl) { on ->
             a.prefs.requireBowl = on
             a.machine.reconfigure { a.refusal(it) }
+            a.app.companion?.setRequireBowl(on)
         }, Ui.lp(t = 10))
         bowlText = hint("")
         p.addView(bowlText, Ui.lp(t = 4, b = 8))
