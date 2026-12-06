@@ -269,20 +269,19 @@ class RobotCompanion(private val app: ToqueApp) {
             val adjustments = app.recipes.adjustmentsOf(source.id)
             val r = source.adjusted(adjustments)
             if (r.steps.isEmpty()) return
-            if (saved.stepVersion.isNotEmpty() && saved.stepVersion != RecipeCodec.guidedStepVersion(source, adjustments)) {
-                main.post {
-                    if (app.prefs.guidedProgress() == saved) {
-                        app.prefs.clearGuidedProgress()
-                        hub.clearSuspended()
-                    }
-                }
-                return
-            }
-            val step = saved.step.coerceIn(0, r.steps.size - 1)
+            val changed = saved.stepVersion.isNotEmpty() &&
+                saved.stepVersion != RecipeCodec.guidedStepVersion(source, adjustments)
+            val step = if (changed) 0 else saved.step.coerceIn(0, r.steps.size - 1)
             val runId = saved.runId.ifEmpty { r.id }
             val restored = CookSession.of(r, step, (0 until step).toSet(), runId = runId)
             main.post {
-                if (app.prefs.guidedProgress() == saved) hub.suspendSession(restored)
+                if (app.prefs.guidedProgress() != saved) return@post
+                val live = app.machine.snapshot
+                val hasLiveJob = saved.runId.isNotEmpty() && live.busy && live.recipeJobOwner == saved.runId
+                if (changed && app.machine.heard && !hasLiveJob) {
+                    app.prefs.clearGuidedProgress()
+                    hub.clearSuspended()
+                } else hub.suspendSession(restored)
             }
         } catch (t: Throwable) {
             app.log.write("compagnon", "recette à reprendre illisible : $t")

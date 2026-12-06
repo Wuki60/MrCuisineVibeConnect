@@ -56,9 +56,14 @@ class CookScreen(
 ) : Screen(a) {
     private val bookmark = a.prefs.guidedProgress()
     private val stepsChanged = resume && bookmark.stepVersion.isNotEmpty() && bookmark.stepVersion != stepVersion
+    private val liveBookmarkedRun = resume && bookmark.recipeId == recipe.id &&
+        bookmark.runId.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == bookmark.runId
     private val jobOwner = bookmark.runId
-        .takeIf { resume && !stepsChanged && bookmark.recipeId == recipe.id && it.isNotEmpty() } ?: UUID.randomUUID().toString()
-    private val firstStep = if (stepsChanged) 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
+        .takeIf { resume && (!stepsChanged || liveBookmarkedRun) && bookmark.recipeId == recipe.id && it.isNotEmpty() }
+        ?: UUID.randomUUID().toString()
+    private val firstStep = if (stepsChanged || (liveBookmarkedRun && a.snapshot.recipeStepVersion != stepVersion)) {
+        0
+    } else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
 
     init {
         if (recipe.steps.isNotEmpty()) rememberGuidedStep(firstStep)
@@ -510,6 +515,7 @@ class CookScreen(
                     label = label,
                     owner = jobOwner,
                     step = stepIndex,
+                    stepVersion = stepVersion,
                     canStart = { !stopped },
                     onStarted = {
                         if (!stopped) {
@@ -695,7 +701,8 @@ class CookScreen(
         val series = series(first)
         val count = series?.phases?.size ?: 1
         val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
-            ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count) ?: return
+            ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count, recipeStepVersion = stepVersion)
+            ?: return
         rememberGuidedStep(first)
         noteWeighed(first)
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() },
@@ -757,7 +764,8 @@ class CookScreen(
     }
 
     override fun onSnapshot(s: Snapshot) {
-        if (launchedStep < 0 && recipeJobActive(s) && s.recipeStep in recipe.steps.indices) {
+        if (launchedStep < 0 && recipeJobActive(s) && s.recipeStepVersion == stepVersion &&
+            s.recipeStep in recipe.steps.indices) {
             launchedStep = s.recipeStep
             launchedLabel = s.jobLabel
             launchedCount = s.recipeStepCount.coerceIn(1, recipe.steps.size - s.recipeStep)

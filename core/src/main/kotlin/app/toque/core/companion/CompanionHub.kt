@@ -135,6 +135,8 @@ class CompanionHub(
     private var suspendedActivity: Journal.Activity? = null
     private sealed interface MachineObservation {
         data class Sample(val snapshot: Snapshot, val wall: Long, val mono: Long) : MachineObservation
+        data class Adjustment(val generation: Long, val at: Long, val message: String, val actor: Actor,
+                              val elapsedMs: Long, val detail: String) : MachineObservation
         data object LidOpened : MachineObservation
     }
     private class RestoringRecipeJournal(val runId: String) {
@@ -330,11 +332,18 @@ class CompanionHub(
         val restoring = restoringRecipeJournal ?: return@synchronized
         restoringRecipeJournal = null
         var prev = restoring.before
+        val targets = HashMap<Long, Pair<Long, Int>>()
         for (observation in restoring.observations) {
             when (observation) {
                 is MachineObservation.Sample -> {
                     observe(prev, observation.snapshot, observation.wall, observation.mono)
+                    jobActivity?.let { targets[observedJobGeneration] = it.id to jobStep }
                     prev = observation.snapshot
+                }
+                is MachineObservation.Adjustment -> {
+                    val (activityId, step) = targets[observation.generation] ?: (0L to -1)
+                    journal.add(observation.at, "adjusted", observation.message, actor = observation.actor,
+                        activityId = activityId, stepIndex = step, elapsedMs = observation.elapsedMs, detail = observation.detail)
                 }
                 MachineObservation.LidOpened -> observedPause.lidTaint = true
             }
@@ -645,7 +654,9 @@ class CompanionHub(
             recent("pause", mono) ?: Actor.ROBOT
         } else Actor.ROBOT
         updatePauseTracking(p, s, observedPause, wall, mono, pauseActor)
-        val scopedStop = ss == JobState.ABORTED && s.stoppedWithRecipe &&
+        val matchesScopedStop = pendingRecipeJobStop?.runId == s.recipeJobOwner ||
+            lastRecipeEnd?.first?.runId == s.recipeJobOwner || (sameJob && ps != null && !ended(ps))
+        val scopedStop = ss == JobState.ABORTED && s.stoppedWithRecipe && matchesScopedStop &&
             (p?.stoppedWithRecipe != true || p.recipeJobOwner != s.recipeJobOwner)
         val recipeStop = if (scopedStop) pendingRecipeJobStop?.takeIf { it.runId == s.recipeJobOwner } else null
         if (recipeStop != null) pendingRecipeJobStop = null
@@ -1324,9 +1335,18 @@ class CompanionHub(
                 val detail = listOfNotNull(req.speed?.let { "speed=$it" }, req.tempC?.let { "tempC=$it" },
                     req.totalMs?.let { "totalMs=$it" }, req.addMs?.let { "addMs=$it" }, req.reverse?.let { "reverse=$it" },
                     cmd.totalMs?.let { "newTotalMs=$it" }).joinToString(";")
-                journal.add(clock.wallMs(), "adjusted", tr("Réglage modifié : %s", parts.joinToString(" · ")), actor = Actor.of(phone),
-                    activityId = jobActivity?.id ?: 0, stepIndex = jobStep, elapsedMs = snap?.elapsedMs ?: 0, detail = detail)
-                bumpLocked()
+                val at = clock.wallMs()
+                val message = tr("Réglage modifié : %s", parts.joinToString(" · "))
+                val actor = Actor.of(phone)
+                val elapsed = snap?.elapsedMs ?: 0
+                val restoring = restoringRecipeJournal
+                if (restoring?.observations?.isNotEmpty() == true) {
+                    restoring.observations += MachineObservation.Adjustment(generation, at, message, actor, elapsed, detail)
+                } else {
+                    journal.add(at, "adjusted", message, actor = actor, activityId = jobActivity?.id ?: 0,
+                        stepIndex = jobStep, elapsedMs = elapsed, detail = detail)
+                    bumpLocked()
+                }
             }
         }
         return r

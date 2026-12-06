@@ -361,7 +361,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             val version = a.prefs.guidedProgress().stepVersion
             if (version.isNotEmpty()) {
                 val current = runCatching { repo.guidedStepVersion(guided) }.getOrNull()
-                if (current != null && current != version) {
+                val savedRun = a.prefs.guidedRun
+                val hasLiveJob = savedRun.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == savedRun
+                if (current != null && current != version && a.machine.heard && !hasLiveJob) {
                     clearGuidedProgress()
                     return null
                 }
@@ -414,7 +416,14 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     override fun onShow() {
         refreshClock()
         refresh()
-        unsub = a.app.recipes.onChange { refresh() }
+        val removeCatalogueListener = a.app.recipes.onChange { refresh() }
+        val removeAdjustmentListener = a.app.recipes.onAdjusted { id ->
+            if (id == a.prefs.guidedRecipe && a.current === this) refresh()
+        }
+        unsub = {
+            removeCatalogueListener()
+            removeAdjustmentListener()
+        }
         unsubCompanion = a.app.companion?.onChange { ch -> if (ch == RobotCompanion.Change.WAITING) refreshReceived() }
         a.updates.onChange = { refresh() }
         view.removeCallbacks(tick)

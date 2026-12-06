@@ -73,6 +73,7 @@ object Ipc {
         b.putString("recipeJobOwner", j.recipeJobOwner)
         b.putInt("recipeStep", j.recipeStep)
         b.putInt("recipeStepCount", j.recipeStepCount)
+        b.putString("recipeStepVersion", j.recipeStepVersion)
         b.putBoolean("guidedAdjustment", j.guidedAdjustment)
         b.putBoolean("cooldown", j.cooldown)
         b.putBoolean("ferment", j.ferment)
@@ -135,6 +136,7 @@ object Ipc {
             recipeJobOwner = b.getString("recipeJobOwner").orEmpty(),
             recipeStep = b.getInt("recipeStep", -1),
             recipeStepCount = b.getInt("recipeStepCount", 1),
+            recipeStepVersion = b.getString("recipeStepVersion").orEmpty(),
             guidedAdjustment = b.getBoolean("guidedAdjustment"),
             cooldown = b.getBoolean("cooldown"),
             ferment = b.getBoolean("ferment"),
