@@ -40,19 +40,19 @@ class TimeSyncTest {
             NetworkInfo.DetailedState.CONNECTED, ConnectivityManager.TYPE_WIFI, 0, true, true,
         )
         connectivity.setActiveNetworkInfo(wifi)
-        background.run()
+        assertEquals(60_000L, background.run().retryAfterMs)
         assertEquals(providers, attempted)
 
         ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
-        background.run()
+        assertEquals(30_000L, background.run().retryAfterMs)
         assertEquals(providers, attempted)
 
         ShadowSystemClock.advanceBy(Duration.ofSeconds(30))
-        background.run()
+        assertEquals(120_000L, background.run().retryAfterMs)
         assertEquals(providers + providers, attempted)
 
         ShadowSystemClock.advanceBy(Duration.ofSeconds(60))
-        background.run()
+        assertEquals(60_000L, background.run().retryAfterMs)
         assertEquals(providers + providers, attempted)
 
         // The Settings action creates a new instance and can try the providers immediately.
@@ -64,7 +64,12 @@ class TimeSyncTest {
         assertEquals(providers, requested)
 
         ShadowSystemClock.advanceBy(Duration.ofSeconds(60))
-        background.run()
+        assertEquals(240_000L, background.run().retryAfterMs)
         assertEquals(providers + providers + providers, attempted)
+
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(240))
+        assertEquals(300_000L, background.run().retryAfterMs)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(300))
+        assertEquals(300_000L, background.run().retryAfterMs)
     }
 }

@@ -36,7 +36,7 @@ class TimeSync internal constructor(
         response.body to response.serverMs
     },
 ) {
-    class Result(val ok: Boolean, val zone: String, val message: String)
+    class Result(val ok: Boolean, val zone: String, val message: String, val retryAfterMs: Long? = null)
 
     private var nextZoneLookupAt = 0L
     private var zoneRetryDelayMs = ZONE_RETRY_MIN_MS
@@ -48,8 +48,11 @@ class TimeSync internal constructor(
         var source = tr("choix manuel")
         var serverMs = 0L
         if (wanted == ZoneLookup.AUTO) {
-            val missingZone = { Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi.")) }
-            if (!online(context) || SystemClock.elapsedRealtime() < nextZoneLookupAt) return missingZone()
+            fun missingZone(retryAfterMs: Long? = null) =
+                Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi."), retryAfterMs)
+            if (!online(context)) return missingZone()
+            val remaining = nextZoneLookupAt - SystemClock.elapsedRealtime()
+            if (remaining > 0) return missingZone(remaining)
             val nowMs = System.currentTimeMillis()
             for (p in ZoneLookup.PROVIDERS) {
                 // Horloge pas encore réglée : les services HTTPS échouent (TLS) ; on garde le HTTP.
@@ -74,9 +77,10 @@ class TimeSync internal constructor(
                 }
             }
             if (zone == null) {
-                nextZoneLookupAt = SystemClock.elapsedRealtime() + zoneRetryDelayMs
-                zoneRetryDelayMs = (zoneRetryDelayMs * 2).coerceAtMost(ZONE_RETRY_MAX_MS)
-                return missingZone()
+                val delay = zoneRetryDelayMs
+                nextZoneLookupAt = SystemClock.elapsedRealtime() + delay
+                zoneRetryDelayMs = (delay * 2).coerceAtMost(ZONE_RETRY_MAX_MS)
+                return missingZone(delay)
             }
             nextZoneLookupAt = 0L
             zoneRetryDelayMs = ZONE_RETRY_MIN_MS
@@ -224,7 +228,11 @@ class TimeSync internal constructor(
                             log.write("heure", "alarme de synchro non posée : $e")
                         }
                     }
-                    val wait = if (r.ok) 12 * 3600_000L else retries[minOf(i++, retries.size - 1)]
+                    val wait = when {
+                        r.ok -> 12 * 3600_000L
+                        r.retryAfterMs != null && plausible() -> r.retryAfterMs
+                        else -> minOf(retries[minOf(i++, retries.lastIndex)], r.retryAfterMs ?: Long.MAX_VALUE)
+                    }
                     if (r.ok) i = 0
                     try {
                         val network = synchronized(lock) {
