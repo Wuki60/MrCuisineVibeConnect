@@ -51,9 +51,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
         .takeIf { resume && a.prefs.guidedRecipe == recipe.id && it.isNotEmpty() } ?: UUID.randomUUID().toString()
 
     init {
-        if (resume && a.prefs.guidedRecipe == recipe.id && a.prefs.guidedRun.isEmpty()) {
-            a.prefs.saveGuidedProgress(recipe.id, startStep, jobOwner)
-        }
+        val step = startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner)
     }
 
     companion object {

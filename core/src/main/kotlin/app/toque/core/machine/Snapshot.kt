@@ -55,13 +55,6 @@ data class Snapshot(
     val jobReverse: Boolean = false,
     val accessory: String = Accessory.BLADE.name,
     val hotBlendConfirmed: Boolean = false,
-    val standaloneManual: Boolean = false,
-    /** An empty owner denotes an independent job. Legacy hosts may omit ownership. */
-    val recipeJobOwner: String? = null,
-    val recipeStep: Int = -1,
-    val recipeStepCount: Int = 1,
-    val guidedAdjustment: Boolean = false,
-    val stoppedWithRecipe: Boolean = false,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
     val turboActive: Boolean = false,
@@ -74,6 +67,13 @@ data class Snapshot(
     val txFrames: Long = 0,
     val rxFrames: Long = 0,
     val invalidFrames: Long = 0,
+    val standaloneManual: Boolean = false,
+    /** An empty owner denotes an independent job. Legacy hosts may omit ownership. */
+    val recipeJobOwner: String? = null,
+    val recipeStep: Int = -1,
+    val recipeStepCount: Int = 1,
+    val guidedAdjustment: Boolean = false,
+    val stoppedWithRecipe: Boolean = false,
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
     val hasFault: Boolean get() = faultCode.isNotEmpty()
