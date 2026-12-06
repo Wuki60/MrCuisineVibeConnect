@@ -982,7 +982,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
             view.postDelayed({
-                if (index == finished && !stopped) {
+                if (index == finished && !stopped && a.isOnStack(this) && a.prefs.guidedRun == jobOwner) {
                     a.machine.clearFinished()
                     if (index < recipe.steps.size - 1) {
                         // Étape enchaînée : le réglage a été vu avec la première étape de la série.

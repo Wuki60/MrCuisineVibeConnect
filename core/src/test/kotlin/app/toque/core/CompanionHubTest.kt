@@ -453,6 +453,22 @@ class CompanionHubTest {
         assertEquals(recipe.id, page.activities.single { it.id == started.activityId }.recipeId)
     }
 
+    @Test fun restoredPauseKeepsAnInterveningLidOpenEvent() {
+        val f = HubFixture()
+        val token = f.pair()
+        val runId = "saved-run"
+        f.hub.prepareSuspendedRecipeRestore(runId)
+        f.hub.updateMachine(Snaps.running().copy(recipeJobOwner = runId))
+        f.hub.updateMachine(Snaps.paused("USER").copy(recipeJobOwner = runId))
+        f.hub.onMachineEvent(MachineEvent(EventType.LID_OPENED, "Couvercle ouvert"))
+        assertFalse(state(f, token).can.resume.allowed)
+
+        f.hub.suspendSession(CookSession.of(CompanionData.veloute, 2, runId = runId))
+        f.hub.finishSuspendedRecipeRestore()
+
+        assertEquals("lid_opened_during_pause", state(f, token).can.resume.code)
+    }
+
     @Test fun resumingDuringALiveStepKeepsItsJournalActivity() {
         val b = Bench().ready()
         val f = HubFixture(FakeHost(b.c))

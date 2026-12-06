@@ -243,11 +243,15 @@ class PhoneSetsMealieStepTest {
         decor.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
         decor.layout(0, 0, 1024, 600)
-        val duration = requireNotNull(findShown("Durée lue dans l'étape"))
-        val visible = Rect()
-        assertTrue("The step duration must fit while the machine bar is open",
-            duration.getGlobalVisibleRect(visible) && duration.height == visible.height())
-        assertTrue(duration.layout.height <= duration.height - duration.paddingTop - duration.paddingBottom)
+        val caption = requireNotNull(findShown("Durée lue dans l'étape"))
+        val readout = (caption.parent as ViewGroup).getChildAt(0) as TextView
+        assertEquals("05:00", readout.text.toString())
+        for (part in listOf(caption, readout)) {
+            val visible = Rect()
+            assertTrue("The step duration must fit while the machine bar is open",
+                part.getGlobalVisibleRect(visible) && part.height == visible.height() && part.width == visible.width())
+            assertTrue(part.layout.height <= part.height - part.paddingTop - part.paddingBottom)
+        }
     }
 
     @Test fun manualShortcutStaysDisabledWhenResumingDuringAGuidedJob() {

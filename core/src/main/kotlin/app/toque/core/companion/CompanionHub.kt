@@ -119,9 +119,13 @@ class CompanionHub(
     private var sessionActivity: Journal.Activity? = null
     private var lastRecipeEnd: Pair<CookSession, Long>? = null
     private var suspendedActivity: Journal.Activity? = null
+    private sealed interface MachineObservation {
+        data class Sample(val snapshot: Snapshot) : MachineObservation
+        data object LidOpened : MachineObservation
+    }
     private class RestoringRecipeJournal(val runId: String) {
         var before: Snapshot? = null
-        val samples = ArrayList<Snapshot>()
+        val observations = ArrayList<MachineObservation>()
     }
     private var restoringRecipeJournal: RestoringRecipeJournal? = null
     private var sessionStartedAt = 0L
@@ -267,10 +271,10 @@ class CompanionHub(
         snap = s
         val seq = journal.lastSeq
         val restoring = restoringRecipeJournal
-        if (restoring != null && (restoring.samples.isNotEmpty() || s.recipeJobOwner == restoring.runId)) {
-            if (restoring.samples.isEmpty()) restoring.before = prev
-            if (!sameStructure(prev, s) || !sameTelemetry(prev, s) || restoring.samples.isEmpty()) {
-                restoring.samples += s
+        if (restoring != null && (restoring.observations.isNotEmpty() || s.recipeJobOwner == restoring.runId)) {
+            if (restoring.observations.isEmpty()) restoring.before = prev
+            if (!sameStructure(prev, s) || !sameTelemetry(prev, s) || restoring.observations.isEmpty()) {
+                restoring.observations += MachineObservation.Sample(s)
             }
         } else {
             observe(prev, s)
@@ -298,19 +302,31 @@ class CompanionHub(
     fun finishSuspendedRecipeRestore() = synchronized(lock) {
         val restoring = restoringRecipeJournal ?: return@synchronized
         restoringRecipeJournal = null
-        val seq = journal.lastSeq
         var prev = restoring.before
-        for (s in restoring.samples) {
-            observe(prev, s)
-            prev = s
+        for (observation in restoring.observations) {
+            when (observation) {
+                is MachineObservation.Sample -> {
+                    observe(prev, observation.snapshot)
+                    prev = observation.snapshot
+                }
+                MachineObservation.LidOpened -> lidTaint = true
+            }
         }
-        if (journal.lastSeq != seq) bumpLocked()
+        if (restoring.observations.isNotEmpty()) bumpLocked()
     }
 
     /** Évènements de la machine : ne rien manquer d'une ouverture du couvercle pendant une pause. */
     fun onMachineEvent(e: MachineEvent) = synchronized(lock) {
         // Quel que soit l'état vu : l'ouverture peut précéder le premier Snapshot « en pause ».
-        if (e.type == EventType.LID_OPENED) lidTaint = true
+        if (e.type == EventType.LID_OPENED) {
+            val restoring = restoringRecipeJournal
+            if (restoring == null) {
+                lidTaint = true
+            } else {
+                if (restoring.observations.isEmpty()) restoring.before = snap
+                restoring.observations += MachineObservation.LidOpened
+            }
+        }
     }
 
     // ------------------------------------------------------------------ adresses de confiance
@@ -1196,7 +1212,7 @@ class CompanionHub(
                 if (pauseBowl || s.bowlRemoved) Permission.no("bowl_removed", tr("Bol retiré : reprenez sur le robot"))
                 else Permission.no("lid_opened", tr("Couvercle ouvert : reprenez sur le robot"))
             s.pauseReason != PauseReason.USER.name -> Permission.no("safety", tr("Arrêt de sécurité : reprenez sur le robot"))
-            !pauseKnown -> Permission.no("pause_unknown", tr("Début de la pause non suivi : reprenez sur le robot"))
+            !pauseKnown || restoringRecipeJournal?.observations?.isNotEmpty() == true -> Permission.no("pause_unknown", tr("Début de la pause non suivi : reprenez sur le robot"))
             lidTaint || s.lidOpen || s.bowlRemoved ->
                 Permission.no("lid_opened_during_pause", tr("Le couvercle a été ouvert pendant la pause : reprenez sur le robot"))
             s.hot && s.jobSpeed >= 4 && !s.hotBlendConfirmed -> Permission.no("hot_blend", tr("Contenu chaud : reprenez sur le robot"))
