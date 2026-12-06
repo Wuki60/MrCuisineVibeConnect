@@ -448,9 +448,18 @@ class CompanionHub(
                 previous.steps.getOrNull(i)?.copy(step = next.step) ?: next
             }
             previous.copy(title = s.title, servings = s.servings, steps = steps)
+        } else if (previous != null && previous.runId == s.runId) {
+            val steps = s.steps.mapIndexed { i, next ->
+                previous.steps.getOrNull(i)?.takeIf { i < s.current }?.copy(step = next.step) ?: next
+            }
+            s.copy(steps = steps, done = previous.done.filterTo(HashSet()) { it < s.current })
         } else s
         suspendedStartedAt = suspendedActivity?.startedAt ?: 0L
         bumpLocked()
+    }
+
+    fun suspendedRun(runId: String): CookSession? = synchronized(lock) {
+        suspended?.takeIf { runId.isNotEmpty() && it.runId == runId }
     }
 
     /** La recette à reprendre ne l'est plus (abandonnée sur l'accueil du robot). */
@@ -791,6 +800,23 @@ class CompanionHub(
                     else s.recipeStep.takeIf { it in stoppedRecipe.steps.indices } ?: -1
                 journal.add(wall, "job_$outcome", text, Alerts.JOB_END, stopper ?: Actor.ROBOT, activityId, stoppedStep, s.elapsedMs)
                 if (a != null && !inSession) journal.end(a, wall, outcome, stopper ?: Actor.ROBOT)
+            }
+            val waiting = suspended
+            if (waiting != null && jobActivity != null && jobActivity === suspendedActivity) {
+                val completed = if (ss == JobState.FINISHED && jobCompletesStep && jobStep in waiting.steps.indices) {
+                    jobStep until (jobStep + s.recipeStepCount).coerceIn(jobStep + 1, waiting.steps.size)
+                } else IntRange.EMPTY
+                val done = waiting.done + completed
+                val current = if (waiting.current in completed) (completed.last + 1).coerceAtMost(waiting.steps.lastIndex)
+                    else waiting.current
+                val next = waiting.steps.getOrNull(current)
+                val waitingFor = when {
+                    current == waiting.steps.lastIndex && current in done -> WaitingFor.FINISH
+                    next?.step?.weigh != null && next.weighedG == null -> WaitingFor.WEIGH
+                    next?.step?.machine != null && current !in done -> WaitingFor.LAUNCH
+                    else -> WaitingFor.HAND
+                }
+                suspended = waiting.copy(current = current, done = done, running = emptyList(), waitingFor = waitingFor)
             }
             jobActivity = null
             jobStep = -1

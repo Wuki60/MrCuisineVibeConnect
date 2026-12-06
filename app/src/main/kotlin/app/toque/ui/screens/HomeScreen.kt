@@ -4,6 +4,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.core.machine.JobState
+import app.toque.Prefs
 import app.toque.companion.RobotCompanion
 import app.toque.core.companion.WaitingEnd
 import app.toque.core.i18n.I18n
@@ -130,7 +132,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
                 val adjustments = a.app.recipes.adjustmentsOf(r.id)
                 val steps = RecipeCodec.guidedSteps(r, adjustments)
                 val saved = a.prefs.guidedProgress()
-                val resolved = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step)
+                val resolved = resolvedResumeStep(saved, steps)
                 if (resolved != resumeIndex) {
                     refresh()
                     return@setOnClickListener
@@ -291,7 +293,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
     }
 
-    override fun onSnapshot(s: Snapshot) = setCompact(MachineBar.shownFor(s))
+    private var resumeJobState: JobState? = null
+
+    override fun onSnapshot(s: Snapshot) {
+        setCompact(MachineBar.shownFor(s))
+        if (s.state != resumeJobState) {
+            resumeJobState = s.state
+            if (a.prefs.guidedRecipe.isNotEmpty() && (s.state == JobState.FINISHED || s.state == JobState.ABORTED)) refresh()
+        }
+    }
 
     private fun refreshClock() {
         // Après une coupure de courant, la tablette se croit en 2010 : rien de faux tant que l'heure n'est pas réglée.
@@ -360,6 +370,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
      * encore chargé : le titre gardé dans les préférences, sinon lu dans la base à part (une ligne),
      * pour que la carte « Reprendre » soit là tout de suite.
      */
+    private fun resolvedResumeStep(saved: Prefs.GuidedProgress, steps: RecipeCodec.GuidedSteps): Int? =
+        a.app.companion?.hub?.suspendedRun(saved.runId)?.takeIf { it.stepVersion == steps.version }?.current
+            ?: steps.resumeAt(saved.stepVersion, saved.stepPrefix, saved.step)
+
     private fun guidedTitle(): String? {
         val saved = a.prefs.guidedProgress()
         val guided = saved.recipeId
@@ -372,7 +386,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
                 return null
             }
             val steps = runCatching { repo.guidedSteps(guided) }.getOrNull()
-            if (steps != null) resumeIndex = steps.resumeAt(saved.stepVersion, saved.stepKey, saved.step)
+            if (steps != null) resumeIndex = resolvedResumeStep(saved, steps)
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
             return title
         }

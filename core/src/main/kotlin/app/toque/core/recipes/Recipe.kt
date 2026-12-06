@@ -254,11 +254,13 @@ object RecipeCodec {
     )
 
     data class GuidedSteps(val version: String, val keys: List<String>) {
-        fun resumeAt(savedVersion: String, savedKey: String, step: Int): Int? {
+        fun prefixAt(step: Int): String =
+            if (step in keys.indices) OwnStepSettings.fingerprint(Json.write(keys.take(step + 1))) else ""
+
+        fun resumeAt(savedVersion: String, savedPrefix: String, step: Int): Int? {
             if (keys.isEmpty()) return null
             if (savedVersion.isEmpty() || savedVersion == version) return step.coerceIn(keys.indices)
-            if (savedKey.isEmpty()) return null
-            return keys.indices.singleOrNull { keys[it] == savedKey }
+            return step.takeIf { savedPrefix.isNotEmpty() && savedPrefix == prefixAt(it) }
         }
     }
 

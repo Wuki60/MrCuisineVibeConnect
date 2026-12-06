@@ -56,7 +56,12 @@ class CookScreen(
 ) : Screen(a) {
     private val bookmark = a.prefs.guidedProgress()
     private val stepVersion = guidedSteps.version
-    private val resumedStep = if (resume) guidedSteps.resumeAt(bookmark.stepVersion, bookmark.stepKey, startStep) else null
+    private val resumedProgress = if (resume && bookmark.recipeId == recipe.id) {
+        a.app.companion?.hub?.suspendedRun(bookmark.runId)?.takeIf { it.stepVersion == stepVersion }
+    } else null
+    private val resumedStep = if (resume) {
+        resumedProgress?.current ?: guidedSteps.resumeAt(bookmark.stepVersion, bookmark.stepPrefix, startStep)
+    } else null
     private val liveBookmarkedRun = resume && bookmark.recipeId == recipe.id &&
         bookmark.runId.isNotEmpty() && a.snapshot.busy && a.snapshot.recipeJobOwner == bookmark.runId
     private val jobOwner = bookmark.runId
@@ -72,7 +77,7 @@ class CookScreen(
     }
 
     private fun rememberGuidedStep(step: Int) =
-        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.keys.getOrNull(step).orEmpty())
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step))
 
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
@@ -140,7 +145,7 @@ class CookScreen(
         counted = true
         a.app.recipes.markCooked(recipe.id)
     }
-    private val done = HashSet<Int>()
+    private val done = HashSet(resumedProgress?.done.orEmpty())
     private var launchedStep = -1
     private var launchedLabel = ""
     private var launchedFromAdjustment = false
@@ -153,7 +158,9 @@ class CookScreen(
     /** Message fixe de l'étape (vérification, refus), réaffiché hors cuisson. */
     private var panelInfo = ""
     /** Poids relevé en quittant (ou en lançant) chaque étape de pesée, pour le compagnon. */
-    private val weighed = HashMap<Int, Int>()
+    private val weighed = HashMap<Int, Int>().apply {
+        resumedProgress?.steps?.forEachIndexed { index, step -> step.weighedG?.let { put(index, it) } }
+    }
     /** Étapes dont la question « mixer à chaud » est posée à l'écran. */
     private val hotAsked = HashSet<Int>()
     /** Dernière session envoyée au compagnon (rien n'est renvoyé tant qu'elle ne change pas). */
