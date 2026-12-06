@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.os.SystemClock
 import app.toque.core.i18n.tr
 import app.toque.core.machine.RootShell
 import app.toque.core.time.ZoneLookup
@@ -29,6 +30,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 class TimeSync(private val context: Context, private val prefs: Prefs, private val log: Logbook) {
     class Result(val ok: Boolean, val zone: String, val message: String)
 
+    private var nextZoneLookupAt = 0L
+
     fun run(): Result {
         if (!plausible() && RootShell.available()) fixClock(networkTime())
         val wanted = prefs.timeZone
@@ -36,6 +39,8 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
         var source = tr("choix manuel")
         var serverMs = 0L
         if (wanted == ZoneLookup.AUTO) {
+            val missingZone = { Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi.")) }
+            if (SystemClock.elapsedRealtime() < nextZoneLookupAt) return missingZone()
             val nowMs = System.currentTimeMillis()
             for (p in ZoneLookup.PROVIDERS) {
                 // Horloge pas encore réglée : les services HTTPS échouent (TLS) ; on garde le HTTP.
@@ -59,7 +64,11 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
                     log.write("heure", "${p.name} : ${e.message ?: e.toString()}")
                 }
             }
-            if (zone == null) return Result(false, current(), tr("Fuseau horaire introuvable : vérifiez le Wi-Fi."))
+            if (zone == null) {
+                nextZoneLookupAt = SystemClock.elapsedRealtime() + ZONE_RETRY_MIN_MS
+                return missingZone()
+            }
+            nextZoneLookupAt = 0L
         } else {
             zone = wanted.takeIf { it in available } ?: return Result(false, current(), tr("Fuseau horaire inconnu : %s", wanted))
         }
@@ -124,6 +133,7 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
         /** 1er janvier 2025 : en dessous, l'heure d'un serveur n'est pas crédible. */
         /** Même limite que pour le fuseau (ZoneLookup) : une seule « date plausible » dans Toque. */
         private const val MIN_PLAUSIBLE_MS = ZoneLookup.PLAUSIBLE_SINCE_MS
+        private const val ZONE_RETRY_MIN_MS = 60_000L
         private val available: Set<String> by lazy { TimeZone.getAvailableIDs().toHashSet() }
 
         /** Une seule ligne de journal neutre par processus pendant l'attente de NTP. */
@@ -186,11 +196,13 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
                 // Au démarrage, le Wi-Fi arrive au bout de 30 à 60 s : on réessaie souvent d'abord.
                 val retries = longArrayOf(3_000, 5_000, 5_000, 5_000, 10_000, 10_000, 10_000, 15_000, 30_000,
                     60_000, 120_000, 300_000, 600_000, 1_800_000)
+                // Keep the lookup cooldown even when a connectivity broadcast wakes the scheduler.
+                val sync = TimeSync(context, prefs, log)
                 var i = 0
                 var alarmSet = false
                 while (true) {
                     val r = try {
-                        TimeSync(context, prefs, log).run()
+                        sync.run()
                     } catch (e: Throwable) {
                         log.write("heure", "erreur : ${e.message}")
                         Result(false, current(), "")
