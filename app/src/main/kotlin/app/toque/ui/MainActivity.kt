@@ -27,6 +27,7 @@ import app.toque.Prefs
 import app.toque.TimeSync
 import app.toque.ToqueApp
 import app.toque.companion.RobotCompanion
+import app.toque.LanguageFiles
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
@@ -380,7 +381,7 @@ class MainActivity : Activity() {
 
     /** Applique la langue choisie dans les réglages : l'interface est reconstruite, on revient aux réglages. */
     fun applyLanguage() {
-        I18n.select(I18n.resolve(prefs.language, Locale.getDefault().language).code)
+        I18n.select(LanguageFiles.resolve(prefs.language).code)
         reopenSettings = true
         recreate()
     }

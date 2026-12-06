@@ -38,7 +38,7 @@ robot without sending anything to its motor base and asks you to confirm it.
 > risk and follow the first-run procedure.
 >
 > The interface is available in **English**, **French**, **German**, **Spanish**, **Catalan**,
-> **Polish** and **Ukrainian** (*Settings › Language and time*), and other languages can be added with a single file
+> **Polish**, **Ukrainian** and **Portuguese (Portugal)**, and other languages can be added with a single file
 > (see below).
 
 ## Community site: [toqueapp.org](https://toqueapp.org)
@@ -330,6 +330,9 @@ From the command line: `gradlew assembleDebug` (and `gradlew :core:test` for the
    `127.0.0.1`). `python tools/twin.py --send "lid 1"` opens the lid, etc.
 
 ## Add a language
+
+Select **Português (Portugal)** in *Settings › Language and time*. To keep a specific Lidl
+recipe catalogue when changing the interface, select its language under *Settings › Recipes › Lidl*.
 
 The app is written in French; each other language is one file in
 [`app/src/main/assets/lang/`](app/src/main/assets/lang) (`en.json` for English).

@@ -15,6 +15,7 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.ScrollView
 import android.widget.TextView
+import app.toque.LanguageFiles
 import app.toque.Prefs
 import app.toque.TimeSync
 import app.toque.adb.AdbWifi
@@ -721,8 +722,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
 
     private fun languageAndTimePage(p: LinearLayout) {
         // Nom bilingue, jamais traduit : la langue se retrouve quelle que soit celle qui est affichée.
-        val options = listOf(I18n.AUTO to tr("Automatique (langue du système)")) + I18n.languages.map { it.code to it.name }
-        p.addView(choice("Langue · Language", dropdown(options, a.prefs.language) { code ->
+        val options = listOf(I18n.AUTO to tr("Automatique (langue du système)")) + LanguageFiles.options()
+        p.addView(choice("Langue · Language", dropdown(options, LanguageFiles.selectedOption(a.prefs.language)) { code ->
             a.prefs.language = code
             // L'activité est recréée : les réglages rouverts reviennent sur cette famille (voir [reopened]).
             a.applyLanguage()

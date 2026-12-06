@@ -38,7 +38,7 @@ robot sans rien envoyer à sa base moteur et demande de le confirmer.
 > À utiliser à vos risques, en suivant la procédure de premier essai.
 >
 > L'interface existe en **français**, **anglais**, **allemand**, **espagnol**, **catalan**,
-> **polonais** et **ukrainien** (*Réglages › Langue et heure*).
+> **polonais**, **ukrainien** et **portugais (Portugal)** (*Réglages › Langue et heure*).
 
 ## Le site communautaire : [toqueapp.org](https://toqueapp.org)
 
@@ -344,6 +344,10 @@ En ligne de commande : `gradlew assembleDebug` (et `gradlew :core:test` pour les
    hôte `127.0.0.1`). `python tools/twin.py --send "lid 1"` ouvre le couvercle, etc.
 
 ## Ajouter une langue
+
+Sélectionnez **Português (Portugal)** dans *Réglages › Langue et heure*. Pour garder un
+catalogue Lidl lorsque vous changez la langue de l’interface, choisissez la langue des recettes
+dans *Réglages › Recettes › Lidl*.
 
 L'appli est écrite en français ; chaque autre langue est un fichier dans
 [`app/src/main/assets/lang/`](app/src/main/assets/lang) (`en.json` pour l'anglais).
