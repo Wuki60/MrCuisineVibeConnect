@@ -115,6 +115,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private val done = HashSet<Int>()
     private var launchedStep = -1
     private var launchedLabel = ""
+    private var launchedFromAdjustment = false
     /** Étapes couvertes par le programme lancé (plusieurs quand elles sont enchaînées). */
     private var launchedCount = 1
     /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
@@ -487,7 +488,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 val stepIndex = index
                 val label = stepJobLabel(stepIndex)
                 a.push(ManualScreen(a, m, guidedJobLabel = label, onJobStarted = {
-                    trackLaunchedJob(stepIndex, label, 1)
+                    trackLaunchedJob(stepIndex, label, 1, fromAdjustment = true)
                     publish()
                 }))
             }, Ui.lp(t = 6))
@@ -649,8 +650,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     private fun stepJobLabel(step: Int) = tr("Étape %d · %s", step + 1, recipe.title)
 
-    private fun trackLaunchedJob(step: Int, label: String, count: Int) {
-        countCooked()
+    private fun trackLaunchedJob(step: Int, label: String, count: Int, fromAdjustment: Boolean = false) {
+        if (!fromAdjustment) countCooked()
+        launchedFromAdjustment = fromAdjustment
         launchedStep = step
         launchedLabel = label
         launchedCount = count
@@ -912,18 +914,21 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** Le programme qui se termine est le dernier réglage machine de la recette. */
     private fun endsRecipe(e: MachineEvent): Boolean {
-        if (e.type != EventType.JOB_FINISHED || launchedStep < 0 || e.message != launchedLabel) return false
+        if (!completesGuidedStep(e)) return false
         if (index < launchedStep || index >= launchedStep + launchedCount) return false
         val finished = launchedStep + launchedCount - 1
         return (finished + 1 until recipe.steps.size).none { recipe.steps[it].machine != null }
     }
 
+    // A manually adjusted job belongs to the recipe for Stop, but leaves advancement to the cook.
+    private fun completesGuidedStep(e: MachineEvent) =
+        e.type == EventType.JOB_FINISHED && !launchedFromAdjustment && launchedStep >= 0 && e.message == launchedLabel
+
     override fun ownsFinishSound(e: MachineEvent): Boolean = endsRecipe(e)
 
     override fun onEvent(e: MachineEvent) {
         if (endsRecipe(e)) a.recipeDoneSound()
-        if (e.type == EventType.JOB_FINISHED && launchedStep >= 0 && e.message == launchedLabel &&
-            index in launchedStep until launchedStep + launchedCount) {
+        if (completesGuidedStep(e) && index in launchedStep until launchedStep + launchedCount) {
             val finished = launchedStep + launchedCount - 1
             for (k in launchedStep..finished) done += k
             launchedStep = -1

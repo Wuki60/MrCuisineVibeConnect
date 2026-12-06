@@ -193,6 +193,8 @@ class ManualScreen(
         job.copy(label = guidedJobLabel ?: job.label, standaloneManual = standaloneManual)
     }
 
+    private val scopedToJob = standaloneManual || guidedJobLabel != null
+
     private fun followsManualJob(s: Snapshot): Boolean =
         onPick == null && s.kind == JobKind.MANUAL && when {
             guidedJobLabel != null -> !s.standaloneManual && s.jobLabel == guidedJobLabel
@@ -207,7 +209,7 @@ class ManualScreen(
             return
         }
         val s = a.snapshot
-        if (s.busy && !followsManualJob(s)) return
+        if (scopedToJob && s.busy && !followsManualJob(s)) return
         if (s.state == JobState.PAUSED && followsManualJob(s)) {
             a.machine.resume(s.hotBlendConfirmed) { a.refusal(it) }
             return
@@ -305,7 +307,8 @@ class ManualScreen(
     private fun showRing(s: Snapshot) {
         val editing = pendingEdit || SystemClock.uptimeMillis() < ownTargetUntil
         // °C exacts du programme (40 °C sur le Smart), pas le niveau de Toque juste en dessous.
-        val target = if (s.jobActive && followsManualJob(s) && s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
+        val followsTarget = !scopedToJob || followsManualJob(s)
+        val target = if (s.jobActive && followsTarget && s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
         ring.set(if (s.hasSample) s.actualTempC else 0, target, s.speedLevel)
     }
 
@@ -367,7 +370,7 @@ class ManualScreen(
     override fun onKnobPress(): Boolean {
         if (onPick != null) { start(); return true }
         val s = a.snapshot
-        if (s.busy && !followsManualJob(s)) return true
+        if (scopedToJob && s.busy && !followsManualJob(s)) return true
         when {
             s.state == JobState.RUNNING -> a.machine.pause { a.refusal(it) }
             else -> start()
