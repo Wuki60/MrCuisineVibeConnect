@@ -411,12 +411,14 @@ data class CookSession(
     /** Étapes couvertes par le programme lancé (plusieurs quand elles sont enchaînées) ; vide sinon. */
     val running: List<Int>,
     val waitingFor: WaitingFor,
+    val runId: String = recipeId,
 ) {
     companion object {
         fun of(recipe: Recipe, current: Int, done: Set<Int> = emptySet(), running: List<Int> = emptyList(),
-               waitingFor: WaitingFor = WaitingFor.NOTHING, weighed: Map<Int, Int> = emptyMap(), hotBlend: Set<Int> = emptySet()) =
+               waitingFor: WaitingFor = WaitingFor.NOTHING, weighed: Map<Int, Int> = emptyMap(), hotBlend: Set<Int> = emptySet(),
+               runId: String = recipe.id) =
             CookSession(recipe.id, recipe.title, recipe.servings,
                 recipe.steps.mapIndexed { i, s -> SessionStep(s, weighed[i], i in hotBlend) },
-                current, done, running, waitingFor)
+                current, done, running, waitingFor, runId)
     }
 }

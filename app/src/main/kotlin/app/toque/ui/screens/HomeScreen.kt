@@ -123,7 +123,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         resumeCard.isClickable = true
         resumeCard.setOnClickListener {
             val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
-            if (r != null) a.push(CookScreen(a, r, a.prefs.guidedStep)) else { a.prefs.guidedRecipe = ""; refresh() }
+            if (r != null) a.push(CookScreen(a, r, a.prefs.guidedStep, resume = true)) else { a.prefs.guidedRecipe = ""; refresh() }
         }
         knobTargets += search to 36f
         knobTargets += recent to 28f

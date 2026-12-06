@@ -302,13 +302,18 @@ class CompanionHub(
     fun updateSession(s: CookSession) = synchronized(lock) {
         val now = clock.wallMs()
         val old = session
-        if (old == null || old.recipeId != s.recipeId) {
+        if (old == null || old.recipeId != s.recipeId || old.runId != s.runId) {
             if (old != null) endSessionLocked(false, resumable = false)
             // Reprise de la recette quittée, ou une autre recette : celle qui attendait n'attend plus.
             suspended = null
             sessionStartedAt = now
             val a = journal.start(now, "recipe", s.title, s.recipeId, s.steps.size, s.steps.count { it.step.machine == null })
             sessionActivity = a
+            val live = snap
+            if (live != null && live.jobActive && !ended(live.state) && recipeOwns(live, s, legacyMatch = false)) {
+                jobActivity = a
+                jobStep = live.recipeStep.takeIf { it in s.steps.indices } ?: s.current
+            }
             journal.add(now, "recipe_started", tr("Recette lancée sur le robot"), activityId = a.id)
             waitingKey = ""
         }
@@ -493,7 +498,7 @@ class CompanionHub(
     private fun ended(st: JobState?) = st == JobState.FINISHED || st == JobState.ABORTED
 
     private fun recipeOwns(s: Snapshot, session: CookSession, legacyMatch: Boolean = true): Boolean =
-        !s.standaloneManual && (s.recipeJobOwner?.let { it == session.recipeId } ?: legacyMatch)
+        !s.standaloneManual && (s.recipeJobOwner?.let { it == session.runId } ?: legacyMatch)
 
     /** Auteur de la commande [kind] envoyée il y a moins de [ATTRIBUTION_MS], consommée au passage. */
     private fun recent(kind: String, now: Long): Actor? {
@@ -521,7 +526,7 @@ class CompanionHub(
             if (sess != null && recipeOwns(s, sess)) {
                 val a = sessionActivity
                 jobActivity = a
-                jobStep = sess.running.firstOrNull() ?: sess.current
+                jobStep = s.recipeStep.takeIf { it in sess.steps.indices } ?: sess.running.firstOrNull() ?: sess.current
                 if (s.guidedAdjustment) {
                     journal.add(wall, "job_started", tr("Démarrage sur le robot : %s", s.jobLabel),
                         activityId = a?.id ?: 0, stepIndex = jobStep)

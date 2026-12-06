@@ -995,6 +995,8 @@ class MachineController(
             hotBlendConfirmed = j?.spec?.hotBlendConfirmed ?: false,
             standaloneManual = j?.spec?.standaloneManual ?: false,
             recipeJobOwner = j?.spec?.recipeJobOwner.orEmpty(),
+            recipeStep = j?.spec?.recipeStep ?: -1,
+            recipeStepCount = j?.spec?.recipeStepCount ?: 1,
             guidedAdjustment = j?.spec?.guidedAdjustment ?: false,
             jobFerment = j?.spec?.ferment ?: false,
             turboActive = turboStartedAt != null,

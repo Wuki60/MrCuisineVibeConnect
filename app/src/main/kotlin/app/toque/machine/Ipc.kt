@@ -71,6 +71,8 @@ object Ipc {
         b.putBoolean("hot", j.hotBlendConfirmed)
         b.putBoolean("standaloneManual", j.standaloneManual)
         b.putString("recipeJobOwner", j.recipeJobOwner)
+        b.putInt("recipeStep", j.recipeStep)
+        b.putInt("recipeStepCount", j.recipeStepCount)
         b.putBoolean("guidedAdjustment", j.guidedAdjustment)
         b.putBoolean("cooldown", j.cooldown)
         b.putBoolean("ferment", j.ferment)
@@ -131,6 +133,8 @@ object Ipc {
             hotBlendConfirmed = b.getBoolean("hot"),
             standaloneManual = b.getBoolean("standaloneManual"),
             recipeJobOwner = b.getString("recipeJobOwner").orEmpty(),
+            recipeStep = b.getInt("recipeStep", -1),
+            recipeStepCount = b.getInt("recipeStepCount", 1),
             guidedAdjustment = b.getBoolean("guidedAdjustment"),
             cooldown = b.getBoolean("cooldown"),
             ferment = b.getBoolean("ferment"),

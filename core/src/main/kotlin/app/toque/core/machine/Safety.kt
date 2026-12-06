@@ -105,6 +105,8 @@ data class JobSpec(
     val hotBlendConfirmed: Boolean = false,
     val standaloneManual: Boolean = false,
     val recipeJobOwner: String = "",
+    val recipeStep: Int = -1,
+    val recipeStepCount: Int = 1,
     val guidedAdjustment: Boolean = false,
     /**
      * Smart, Malaxer de l'écran Fonctions : comme l'appli d'origine, le pétrissage suivant attend
@@ -554,19 +556,24 @@ object Programs {
     fun forSmart(spec: JobSpec): JobSpec {
         // Programme à étapes de l'appli d'origine : déjà au format du Smart.
         if (spec.phases.isNotEmpty() && spec.phases.all { it.setting.program != null }) return spec
+
+        fun withOriginalJobDetails(converted: JobSpec) = converted.copy(
+            accessory = spec.accessory,
+            hotBlendConfirmed = spec.hotBlendConfirmed,
+            recipeJobOwner = spec.recipeJobOwner,
+            recipeStep = spec.recipeStep,
+            recipeStepCount = spec.recipeStepCount,
+        )
+
         val s = when (spec.kind) {
             // Malaxer déjà au format du Smart ([smartKnead], pâte liquide) : gardé. Tout autre
             // pétrissage (recettes) suit le Malaxer pâte ferme de l'appli d'origine.
             JobKind.KNEAD -> spec.phases.singleOrNull()?.setting
                 ?.takeIf { it.operation == Operation.KNEAD && it.speed == 4 && it.temperatureLevel == 0 && !spec.cyclic }
-                ?: return smartMalaxerFerme(spec.totalMs, spec.label).copy(
-                    accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed, recipeJobOwner = spec.recipeJobOwner,
-                )
+                ?: return withOriginalJobDetails(smartMalaxerFerme(spec.totalMs, spec.label))
             JobKind.STEAM -> Setting(Operation.STEAM, 1, 17, CW)
             // Rissoler / Saisir : rythme de l'appli d'origine (5 s vitesse 1 / 30 s repos, 130 °C).
-            JobKind.TOAST -> return smartSaisir(spec.totalMs, spec.label).copy(
-                accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed, recipeJobOwner = spec.recipeJobOwner,
-            )
+            JobKind.TOAST -> return withOriginalJobDetails(smartSaisir(spec.totalMs, spec.label))
             else -> return spec
         }
         return spec.copy(phases = listOf(Phase(s, spec.totalMs)), cyclic = false)

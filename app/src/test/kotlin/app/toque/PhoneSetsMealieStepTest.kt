@@ -263,7 +263,7 @@ class PhoneSetsMealieStepTest {
 
         activity.back()
         waitFor("guided job running") { activity.snapshot.state == JobState.RUNNING }
-        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep))
+        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep, resume = true))
         assertNotNull(findShown("ÉTAPE 2 SUR 2"))
         assertFalse(buttonOf("Cuisson manuelle").isEnabled)
     }
@@ -335,7 +335,8 @@ class PhoneSetsMealieStepTest {
 
         activity.home()
         idle()
-        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep))
+        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep, resume = true))
+        assertEquals(listOf(1), offMain { phone.state().session?.running })
         offMain { phone.stopRecipe() }
         waitFor("guided adjustment stopped") { activity.snapshot.state == JobState.ABORTED }
     }

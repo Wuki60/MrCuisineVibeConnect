@@ -46,6 +46,7 @@ class ManualScreen(
     class GuidedAdjustment(
         val label: String,
         val owner: String,
+        val step: Int,
         val canStart: () -> Boolean,
         val onStarted: () -> Unit,
         val onSnapshot: () -> Unit,
@@ -201,6 +202,7 @@ class ManualScreen(
             label = adjustment?.label ?: job.label,
             standaloneManual = standaloneManual,
             recipeJobOwner = adjustment?.owner.orEmpty(),
+            recipeStep = adjustment?.step ?: -1,
             guidedAdjustment = adjustment != null,
         )
     }
@@ -322,7 +324,7 @@ class ManualScreen(
     private fun showRing(s: Snapshot) {
         val editing = pendingEdit || SystemClock.uptimeMillis() < ownTargetUntil
         // °C exacts du programme (40 °C sur le Smart), pas le niveau de Toque juste en dessous.
-        val followsTarget = !scopedToJob || followsManualJob(s)
+        val followsTarget = !scopedToJob || followsManualJob(s) || (s.phaseCount > 1 && canControlJob(s))
         val target = if (s.jobActive && followsTarget && s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
         ring.set(if (s.hasSample) s.actualTempC else 0, target, s.speedLevel)
     }

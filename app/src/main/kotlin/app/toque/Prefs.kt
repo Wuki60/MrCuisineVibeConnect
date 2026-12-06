@@ -231,6 +231,11 @@ class Prefs(context: Context) {
     /** Recette guidée en cours (id + étape), pour reprendre après un redémarrage. */
     var guidedRecipe: String by stringPref("guidedRecipe", "")
     var guidedStep: Int by intPref("guidedStep", 0)
+    val guidedRun: String get() = p.getString("guidedRun", "").orEmpty()
+
+    fun saveGuidedProgress(recipeId: String, step: Int, runId: String) {
+        p.edit().putString("guidedRecipe", recipeId).putInt("guidedStep", step).putString("guidedRun", runId).apply()
+    }
     /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
     var guidedTitle: String by stringPref("guidedTitle", "")
 

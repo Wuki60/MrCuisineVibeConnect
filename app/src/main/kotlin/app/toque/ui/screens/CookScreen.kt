@@ -38,6 +38,7 @@ import app.toque.ui.Screen
 import app.toque.ui.TimerPanel
 import app.toque.ui.Timers
 import app.toque.ui.Ui
+import java.util.UUID
 
 /**
  * Cuisine pas à pas. Chaque étape « machine » se lance d'un appui ; à la fin du programme,
@@ -45,7 +46,10 @@ import app.toque.ui.Ui
  * eux partent ensemble, en un seul programme : la machine passe de l'un à l'autre sans arrêter
  * la lame (sauf changement de sens). La progression est mémorisée (reprise après coupure).
  */
-class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : Screen(a) {
+class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, resume: Boolean = false) : Screen(a) {
+    private val jobOwner = a.prefs.guidedRun
+        .takeIf { resume && a.prefs.guidedRecipe == recipe.id && it.isNotEmpty() } ?: UUID.randomUUID().toString()
+
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
         fun stepKey(id: String, i: Int): String = "$id|$i|"
@@ -164,8 +168,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
             if (!a.snapshot.busy && !a.machine.isStartingJob) {
-                a.prefs.guidedRecipe = recipe.id
-                a.prefs.guidedStep = index
+                a.prefs.saveGuidedProgress(recipe.id, index, jobOwner)
                 a.push(ManualScreen(a, standaloneManual = true))
             }
         }
@@ -256,7 +259,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     fun stopRecipe() {
         if (stopped) return
         stopped = true
-        a.machine.stopRecipeJob(recipe.id)
+        a.machine.stopRecipeJob(jobOwner)
         launchedStep = -1
         launchedCount = 1
         endSession(completed = false)
@@ -275,8 +278,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         hotAsked.clear()
         index = i
         weighArmed = false
-        a.prefs.guidedRecipe = recipe.id
-        a.prefs.guidedStep = index
+        a.prefs.saveGuidedProgress(recipe.id, index, jobOwner)
         autoTare()
         render()
     }
@@ -489,10 +491,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 val label = stepJobLabel(stepIndex)
                 val adjustment = ManualScreen.GuidedAdjustment(
                     label = label,
-                    owner = recipe.id,
+                    owner = jobOwner,
+                    step = stepIndex,
                     canStart = { !stopped },
                     onStarted = {
                         if (!stopped) {
+                            a.prefs.saveGuidedProgress(recipe.id, stepIndex, jobOwner)
                             trackLaunchedJob(stepIndex, label, 1, fromAdjustment = true)
                             publish()
                         }
@@ -673,11 +677,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val first = index
         val m = machine(first) ?: return
         val series = series(first)
-        val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
-            ?.copy(recipeJobOwner = recipe.id) ?: return
         val count = series?.phases?.size ?: 1
-        a.prefs.guidedRecipe = recipe.id
-        a.prefs.guidedStep = first
+        val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
+            ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count) ?: return
+        a.prefs.saveGuidedProgress(recipe.id, first, jobOwner)
         noteWeighed(first)
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() },
             canStart = { !stopped }) { v ->
@@ -738,6 +741,13 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     override fun onSnapshot(s: Snapshot) {
+        if (launchedStep < 0 && recipeJobActive(s) && s.recipeStep in recipe.steps.indices) {
+            launchedStep = s.recipeStep
+            launchedLabel = s.jobLabel
+            launchedCount = s.recipeStepCount.coerceIn(1, recipe.steps.size - s.recipeStep)
+            launchedFromAdjustment = s.guidedAdjustment
+            seenPhase = 0
+        }
         showSnapshot(s)
         publish()
     }
@@ -835,7 +845,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
     }
 
-    private fun recipeOwnsJob(s: Snapshot): Boolean = s.jobActive && s.recipeJobOwner == recipe.id
+    private fun recipeOwnsJob(s: Snapshot): Boolean = s.jobActive && s.recipeJobOwner == jobOwner
 
     private fun recipeJobActive(s: Snapshot): Boolean =
         recipeOwnsJob(s) && s.state != JobState.FINISHED && s.state != JobState.ABORTED
@@ -875,7 +885,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (key == sessionKey) return
         sessionKey = key
         try {
-            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked)))
+            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner))
         } catch (t: Throwable) {
             a.app.log.write("compagnon", "session : $t")
         }
@@ -901,7 +911,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         unsubTimers = null
         // A covered screen has no attached view when Home removes it from the stack.
         Handler(Looper.getMainLooper()).post {
-            if (!a.isOnStack(this)) endSession(completed = false, resumable = a.prefs.guidedRecipe == recipe.id)
+            if (!a.isOnStack(this)) endSession(completed = false, resumable = a.prefs.guidedRun == jobOwner)
         }
     }
 
