@@ -248,6 +248,24 @@ class PhoneSetsMealieStepTest {
         assertTrue(duration.layout.height <= duration.height - duration.paddingTop - duration.paddingBottom)
     }
 
+    @Test fun manualShortcutStaysDisabledWhenResumingDuringAGuidedJob() {
+        start()
+        val recipe = soupe.copy(steps = listOf(
+            Step("", StepMachine(seconds = 60, speed = 1)),
+            Step("Laisser reposer."),
+        ))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Lancer")
+        waitFor("guided job running") { activity.snapshot.state == JobState.RUNNING }
+        click("Suivant")
+        activity.back()
+        idle()
+
+        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep))
+        assertNotNull(findShown("ÉTAPE 2 SUR 2"))
+        assertFalse(buttonOf("Cuisson manuelle").isEnabled)
+    }
+
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {
         start()
         val app = app()

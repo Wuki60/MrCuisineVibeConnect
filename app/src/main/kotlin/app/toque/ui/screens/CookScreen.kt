@@ -724,7 +724,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 }
             }
         }
-        Ui.setButtonEnabled(manualCookingBtn, !launchedActive(s))
+        Ui.setButtonEnabled(manualCookingBtn, !s.busy)
         val running = ownsLaunchedJob(s)
         if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
             s.state != JobState.FINISHED && s.state != JobState.ABORTED) {
