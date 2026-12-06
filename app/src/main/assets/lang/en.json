@@ -1105,5 +1105,8 @@
   "Clair": "Light",
   "Sombre uni": "Flat Dark",
   "Noël": "Christmas",
-  "Le robot est occupé ou une recette attend déjà": "The robot is busy or a recipe is already waiting"
+  "Le robot est occupé ou une recette attend déjà": "The robot is busy or a recipe is already waiting",
+  "Durée minimale : %s": "Minimum duration: %s",
+  "De %s à %s": "From %s to %s",
+  "Valider": "Confirm"
 }
