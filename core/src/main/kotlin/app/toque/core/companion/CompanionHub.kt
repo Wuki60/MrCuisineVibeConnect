@@ -722,7 +722,7 @@ class CompanionHub(
         val matchesScopedStop = pendingRecipeJobStop?.runId == s.recipeJobOwner ||
             lastRecipeEnd?.first?.runId == s.recipeJobOwner || (sameJob && ps != null && !ended(ps))
         val scopedStop = ss == JobState.ABORTED && s.stoppedWithRecipe && matchesScopedStop &&
-            (p?.stoppedWithRecipe != true || p.recipeJobOwner != s.recipeJobOwner)
+            (p?.stoppedWithRecipe != true || p.state != JobState.ABORTED || p.recipeJobOwner != s.recipeJobOwner)
         val recipeStop = if (scopedStop) pendingRecipeJobStop?.takeIf { it.runId == s.recipeJobOwner } else null
         if (recipeStop != null) pendingRecipeJobStop = null
         val confirmedRecipeStop = recipeStop?.takeIf { mono - it.source.mono in 0..ATTRIBUTION_MS }
