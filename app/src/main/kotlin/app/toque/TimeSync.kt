@@ -27,10 +27,19 @@ import java.util.concurrent.atomic.AtomicBoolean
  * est d'abord prise d'un serveur en HTTP simple, et un réglage ne compte comme réussi qu'une fois
  * l'horloge plausible, même avec un fuseau choisi à la main.
  */
-class TimeSync(private val context: Context, private val prefs: Prefs, private val log: Logbook) {
+class TimeSync internal constructor(
+    private val context: Context,
+    private val prefs: Prefs,
+    private val log: Logbook,
+    private val fetchZone: (String) -> Pair<String, Long> = { url ->
+        val response = Http.get(url, mapOf("Accept" to "application/json"), timeoutMs = 10_000, maxBytes = 64 * 1024)
+        response.body to response.serverMs
+    },
+) {
     class Result(val ok: Boolean, val zone: String, val message: String)
 
     private var nextZoneLookupAt = 0L
+    private var zoneRetryDelayMs = ZONE_RETRY_MIN_MS
 
     fun run(): Result {
         if (!plausible() && RootShell.available()) fixClock(networkTime())
@@ -51,7 +60,7 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
                     continue
                 }
                 try {
-                    val (body, date) = get(p.url)
+                    val (body, date) = fetchZone(p.url)
                     if (date > 0) serverMs = date
                     val z = ZoneLookup.zoneOf(body)
                     if (z != null && z in available) {
@@ -65,10 +74,12 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
                 }
             }
             if (zone == null) {
-                nextZoneLookupAt = SystemClock.elapsedRealtime() + ZONE_RETRY_MIN_MS
+                nextZoneLookupAt = SystemClock.elapsedRealtime() + zoneRetryDelayMs
+                zoneRetryDelayMs = (zoneRetryDelayMs * 2).coerceAtMost(ZONE_RETRY_MAX_MS)
                 return missingZone()
             }
             nextZoneLookupAt = 0L
+            zoneRetryDelayMs = ZONE_RETRY_MIN_MS
         } else {
             zone = wanted.takeIf { it in available } ?: return Result(false, current(), tr("Fuseau horaire inconnu : %s", wanted))
         }
@@ -122,11 +133,6 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
         return 0
     }
 
-    private fun get(url: String): Pair<String, Long> {
-        val r = Http.get(url, mapOf("Accept" to "application/json"), timeoutMs = 10_000, maxBytes = 64 * 1024)
-        return r.body to r.serverMs
-    }
-
     private fun prop(): String = RootShell.run("getprop persist.sys.timezone").out.trim()
 
     companion object {
@@ -134,6 +140,7 @@ class TimeSync(private val context: Context, private val prefs: Prefs, private v
         /** Même limite que pour le fuseau (ZoneLookup) : une seule « date plausible » dans Toque. */
         private const val MIN_PLAUSIBLE_MS = ZoneLookup.PLAUSIBLE_SINCE_MS
         private const val ZONE_RETRY_MIN_MS = 60_000L
+        private const val ZONE_RETRY_MAX_MS = 300_000L
         private val available: Set<String> by lazy { TimeZone.getAvailableIDs().toHashSet() }
 
         /** Une seule ligne de journal neutre par processus pendant l'attente de NTP. */
