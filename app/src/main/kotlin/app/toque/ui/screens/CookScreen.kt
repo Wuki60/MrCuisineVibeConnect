@@ -534,6 +534,8 @@ class CookScreen(
                     owner = jobOwner,
                     step = stepIndex,
                     stepVersion = stepVersion,
+                    stepPrefix = guidedSteps.prefixAt(stepIndex),
+                    matchesJob = ::matchesRecipeJob,
                     canStart = { !stopped },
                     onStarted = {
                         if (!stopped) {
@@ -719,7 +721,8 @@ class CookScreen(
         val series = series(first)
         val count = series?.phases?.size ?: 1
         val job = (series ?: m.toJob(stepJobLabel(first), hotBlendConfirmed = hotBlendOk))
-            ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count, recipeStepVersion = stepVersion)
+            ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count, recipeStepVersion = stepVersion,
+                recipeStepPrefix = guidedSteps.prefixAt(first + count - 1))
             ?: return
         rememberGuidedStep(first)
         noteWeighed(first)
@@ -782,8 +785,7 @@ class CookScreen(
     }
 
     override fun onSnapshot(s: Snapshot) {
-        if (launchedStep < 0 && recipeJobActive(s) && s.recipeStepVersion == stepVersion &&
-            s.recipeStep in recipe.steps.indices) {
+        if (launchedStep < 0 && recipeJobActive(s) && matchesRecipeJob(s)) {
             launchedStep = s.recipeStep
             launchedLabel = s.jobLabel
             launchedCount = s.recipeStepCount.coerceIn(1, recipe.steps.size - s.recipeStep)
@@ -893,6 +895,9 @@ class CookScreen(
         val s = a.snapshot
         if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
     }
+
+    private fun matchesRecipeJob(s: Snapshot): Boolean =
+        guidedSteps.matchesJob(s.recipeStepVersion, s.recipeStepPrefix, s.recipeStep, s.recipeStepCount)
 
     private fun recipeOwnsJob(s: Snapshot): Boolean = s.jobActive && s.recipeJobOwner == jobOwner
 

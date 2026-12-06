@@ -16,6 +16,7 @@ import app.toque.core.protocol.Mcc
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
+import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.OwnStepSettings
 import app.toque.core.recipes.Portions
 import app.toque.core.recipes.Recipe
@@ -449,9 +450,12 @@ class CompanionHub(
             val steps = s.steps.mapIndexed { i, next ->
                 previous.steps.getOrNull(i)?.takeIf { i < s.current }?.let { refreshEffectiveStep(it, next) } ?: next
             }
-            s.copy(steps = steps, done = previous.done.filterTo(HashSet()) { it < s.current })
+            val done = previous.done.filterTo(HashSet()) { it <= s.current }
+            val current = if (s.current in done) (s.current + 1).coerceAtMost(steps.lastIndex) else s.current
+            s.copy(steps = steps, done = done, current = current)
         } else s
         suspendedStartedAt = suspendedActivity?.startedAt ?: 0L
+        snap?.let(::reconcileSuspendedJob)
         bumpLocked()
     }
 
@@ -643,7 +647,9 @@ class CompanionHub(
         !s.standaloneManual && (s.recipeJobOwner?.let { it == session.runId } ?: legacyMatch)
 
     private fun sameRecipeSteps(s: Snapshot, session: CookSession): Boolean =
-        s.recipeStepVersion.isEmpty() || session.stepVersion.isEmpty() || s.recipeStepVersion == session.stepVersion
+        s.recipeStepVersion.isEmpty() || session.stepVersion.isEmpty() || s.recipeStepVersion == session.stepVersion ||
+            RecipeCodec.GuidedSteps(session.stepVersion, session.stepKeys)
+                .matchesJob(s.recipeStepVersion, s.recipeStepPrefix, s.recipeStep, s.recipeStepCount)
 
     private fun assignRecipeJob(s: Snapshot, session: CookSession, activity: Journal.Activity) {
         val sameSteps = sameRecipeSteps(s, session)
@@ -818,26 +824,10 @@ class CompanionHub(
                 journal.add(wall, "job_$outcome", text, Alerts.JOB_END, stopper ?: Actor.ROBOT, activityId, stoppedStep, s.elapsedMs)
                 if (a != null && !inSession) journal.end(a, wall, outcome, stopper ?: Actor.ROBOT)
             }
-            val waiting = suspended
-            if (waiting != null && jobActivity != null && jobActivity === suspendedActivity) {
-                val completed = if (ss == JobState.FINISHED && jobCompletesStep && jobStep in waiting.steps.indices) {
-                    jobStep until (jobStep + s.recipeStepCount).coerceIn(jobStep + 1, waiting.steps.size)
-                } else IntRange.EMPTY
-                val done = waiting.done + completed
-                val current = if (waiting.current in completed) (completed.last + 1).coerceAtMost(waiting.steps.lastIndex)
-                    else waiting.current
-                val next = waiting.steps.getOrNull(current)
-                val waitingFor = when {
-                    current == waiting.steps.lastIndex && current in done -> WaitingFor.FINISH
-                    next?.step?.weigh != null && next.weighedG == null -> WaitingFor.WEIGH
-                    next?.step?.machine != null && current !in done -> WaitingFor.LAUNCH
-                    else -> WaitingFor.HAND
-                }
-                suspended = waiting.copy(current = current, done = done, running = emptyList(), waitingFor = waitingFor)
-            }
             jobActivity = null
             jobStep = -1
         }
+        reconcileSuspendedJob(s)
         // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
         val inSession = jobActivity?.kind == "recipe"
         val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
@@ -847,6 +837,27 @@ class CompanionHub(
         if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,
             activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
 
+    }
+
+    private fun reconcileSuspendedJob(s: Snapshot) {
+        val waiting = suspended ?: return
+        if (!s.jobActive || !ended(s.state) || !recipeOwns(s, waiting, legacyMatch = false)) return
+        val completed = if (s.state == JobState.FINISHED && !s.guidedAdjustment &&
+            s.recipeStep in waiting.steps.indices && sameRecipeSteps(s, waiting)) {
+            s.recipeStep until (s.recipeStep + s.recipeStepCount).coerceIn(s.recipeStep + 1, waiting.steps.size)
+        } else IntRange.EMPTY
+        if (waiting.running.isEmpty() && completed.all { it in waiting.done }) return
+        val done = waiting.done + completed
+        val current = if (waiting.current in completed) (completed.last + 1).coerceAtMost(waiting.steps.lastIndex)
+            else waiting.current
+        val next = waiting.steps.getOrNull(current)
+        val waitingFor = when {
+            current == waiting.steps.lastIndex && current in done -> WaitingFor.FINISH
+            next?.step?.weigh != null && next.weighedG == null -> WaitingFor.WEIGH
+            next?.step?.machine != null && current !in done -> WaitingFor.LAUNCH
+            else -> WaitingFor.HAND
+        }
+        suspended = waiting.copy(current = current, done = done, running = emptyList(), waitingFor = waitingFor)
     }
 
     private fun pauseLabel(s: Snapshot): String = when {

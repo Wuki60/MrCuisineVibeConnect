@@ -1001,6 +1001,7 @@ class MachineController(
             recipeStep = j?.spec?.recipeStep ?: -1,
             recipeStepCount = j?.spec?.recipeStepCount ?: 1,
             recipeStepVersion = j?.spec?.recipeStepVersion.orEmpty(),
+            recipeStepPrefix = j?.spec?.recipeStepPrefix.orEmpty(),
             guidedAdjustment = j?.spec?.guidedAdjustment ?: false,
             stoppedWithRecipe = j?.stoppedWithRecipe ?: false,
             jobFerment = j?.spec?.ferment ?: false,

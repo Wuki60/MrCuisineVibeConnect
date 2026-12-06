@@ -257,6 +257,11 @@ object RecipeCodec {
         fun prefixAt(step: Int): String =
             if (step in keys.indices) OwnStepSettings.fingerprint(Json.write(keys.take(step + 1))) else ""
 
+        fun matchesJob(jobVersion: String, jobPrefix: String, first: Int, count: Int): Boolean {
+            if (first < 0 || count < 1 || first > keys.size - count) return false
+            return jobVersion == version || (jobPrefix.isNotEmpty() && jobPrefix == prefixAt(first + count - 1))
+        }
+
         fun resumeAt(savedVersion: String, savedPrefix: String, step: Int): Int? {
             if (keys.isEmpty()) return null
             if (savedVersion.isEmpty() || savedVersion == version) return step.coerceIn(keys.indices)

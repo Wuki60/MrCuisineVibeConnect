@@ -48,6 +48,8 @@ class ManualScreen(
         val owner: String,
         val step: Int,
         val stepVersion: String,
+        val stepPrefix: String,
+        val matchesJob: (Snapshot) -> Boolean,
         val canStart: () -> Boolean,
         val onStarted: () -> Unit,
         val onSnapshot: () -> Unit,
@@ -205,6 +207,7 @@ class ManualScreen(
             recipeJobOwner = adjustment?.owner.orEmpty(),
             recipeStep = adjustment?.step ?: -1,
             recipeStepVersion = adjustment?.stepVersion.orEmpty(),
+            recipeStepPrefix = adjustment?.stepPrefix.orEmpty(),
             guidedAdjustment = adjustment != null,
         )
     }
@@ -214,7 +217,7 @@ class ManualScreen(
     private fun followsManualJob(s: Snapshot): Boolean =
         onPick == null && s.kind == JobKind.MANUAL && when {
             adjustment != null -> s.recipeJobOwner == adjustment.owner && s.recipeStep == adjustment.step &&
-                s.recipeStepVersion == adjustment.stepVersion
+                adjustment.matchesJob(s)
             standaloneManual -> s.standaloneManual
             else -> true
         }
@@ -222,7 +225,7 @@ class ManualScreen(
     private fun canControlJob(s: Snapshot): Boolean =
         followsManualJob(s) || (adjustment != null && s.kind == JobKind.MANUAL &&
             s.recipeStepCount > 1 && s.recipeJobOwner == adjustment.owner &&
-            s.recipeStepVersion == adjustment.stepVersion && adjustment.step in s.recipeStep until s.recipeStep + s.recipeStepCount)
+            adjustment.matchesJob(s) && adjustment.step in s.recipeStep until s.recipeStep + s.recipeStepCount)
 
     private fun start() {
         onPick?.let { pick ->
