@@ -120,7 +120,7 @@ class CompanionHub(
     private var lastRecipeEnd: Pair<CookSession, Long>? = null
     private var suspendedActivity: Journal.Activity? = null
     private sealed interface MachineObservation {
-        data class Sample(val snapshot: Snapshot) : MachineObservation
+        data class Sample(val snapshot: Snapshot, val wall: Long, val mono: Long) : MachineObservation
         data object LidOpened : MachineObservation
     }
     private class RestoringRecipeJournal(val runId: String) {
@@ -274,7 +274,7 @@ class CompanionHub(
         if (restoring != null && (restoring.observations.isNotEmpty() || s.recipeJobOwner == restoring.runId)) {
             if (restoring.observations.isEmpty()) restoring.before = prev
             if (!sameStructure(prev, s) || !sameTelemetry(prev, s) || restoring.observations.isEmpty()) {
-                restoring.observations += MachineObservation.Sample(s)
+                restoring.observations += MachineObservation.Sample(s, clock.wallMs(), clock.monoMs())
             }
         } else {
             observe(prev, s)
@@ -306,7 +306,7 @@ class CompanionHub(
         for (observation in restoring.observations) {
             when (observation) {
                 is MachineObservation.Sample -> {
-                    observe(prev, observation.snapshot)
+                    observe(prev, observation.snapshot, observation.wall, observation.mono)
                     prev = observation.snapshot
                 }
                 MachineObservation.LidOpened -> lidTaint = true
@@ -570,13 +570,13 @@ class CompanionHub(
 
     /** Auteur de la commande [kind] envoyée il y a moins de [ATTRIBUTION_MS], consommée au passage. */
     private fun recent(kind: String, now: Long): Actor? {
-        val p = pending.remove(kind) ?: return null
+        val p = pending[kind] ?: return null
+        if (now < p.mono) return null
+        pending.remove(kind)
         return if (now - p.mono <= ATTRIBUTION_MS) p.actor else null
     }
 
-    private fun observe(p: Snapshot?, s: Snapshot) {
-        val wall = clock.wallMs()
-        val mono = clock.monoMs()
+    private fun observe(p: Snapshot?, s: Snapshot, wall: Long = clock.wallMs(), mono: Long = clock.monoMs()) {
         val previousState = if (p != null && p.jobActive) p.state else null
         val sameJob = p != null && s.jobActive && p.jobLabel == s.jobLabel &&
             p.jobKind == s.jobKind && p.recipeJobOwner == s.recipeJobOwner
@@ -586,7 +586,7 @@ class CompanionHub(
             (p?.stoppedWithRecipe != true || p.recipeJobOwner != s.recipeJobOwner)
         val recipeStop = if (scopedStop) pendingRecipeJobStop?.takeIf { it.runId == s.recipeJobOwner } else null
         if (recipeStop != null) pendingRecipeJobStop = null
-        val confirmedRecipeStop = recipeStop?.takeIf { mono - it.source.mono <= ATTRIBUTION_MS }
+        val confirmedRecipeStop = recipeStop?.takeIf { mono - it.source.mono in 0..ATTRIBUTION_MS }
 
         if (s.hasFault && (p == null || p.faultCode != s.faultCode))
             journal.add(wall, "fault", s.faultMessage, Alerts.FAULT, activityId = jobActivity?.id ?: 0)
