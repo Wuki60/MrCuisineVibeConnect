@@ -119,6 +119,11 @@ class CompanionHub(
     private var sessionActivity: Journal.Activity? = null
     private var lastRecipeEnd: Pair<CookSession, Long>? = null
     private var suspendedActivity: Journal.Activity? = null
+    private class RestoringRecipeJournal(val runId: String) {
+        var before: Snapshot? = null
+        val samples = ArrayList<Snapshot>()
+    }
+    private var restoringRecipeJournal: RestoringRecipeJournal? = null
     private var sessionStartedAt = 0L
     /** Recette guidée quittée sans être finie ni arrêtée : « Reprendre » sur l'accueil du robot (`suspendedSession`). */
     private var suspended: CookSession? = null
@@ -261,7 +266,15 @@ class CompanionHub(
         val prev = snap
         snap = s
         val seq = journal.lastSeq
-        observe(prev, s)
+        val restoring = restoringRecipeJournal
+        if (restoring != null && (restoring.samples.isNotEmpty() || s.recipeJobOwner == restoring.runId)) {
+            if (restoring.samples.isEmpty()) restoring.before = prev
+            if (!sameStructure(prev, s) || !sameTelemetry(prev, s) || restoring.samples.isEmpty()) {
+                restoring.samples += s
+            }
+        } else {
+            observe(prev, s)
+        }
         val now = clock.monoMs()
         var bump = false
         // Changement d'état ou nouvelle ligne du journal : réveille aussi les attentes « quiet ».
@@ -275,6 +288,23 @@ class CompanionHub(
         }
         if (structuralChange) bumpLocked()
         else if (bump) bumpLocked(structural = false)
+    }
+
+    /** Live machine state stays available while a saved recipe is being read from the catalogue. */
+    fun prepareSuspendedRecipeRestore(runId: String) = synchronized(lock) {
+        if (runId.isNotEmpty()) restoringRecipeJournal = RestoringRecipeJournal(runId)
+    }
+
+    fun finishSuspendedRecipeRestore() = synchronized(lock) {
+        val restoring = restoringRecipeJournal ?: return@synchronized
+        restoringRecipeJournal = null
+        val seq = journal.lastSeq
+        var prev = restoring.before
+        for (s in restoring.samples) {
+            observe(prev, s)
+            prev = s
+        }
+        if (journal.lastSeq != seq) bumpLocked()
     }
 
     /** Évènements de la machine : ne rien manquer d'une ouverture du couvercle pendant une pause. */
@@ -704,7 +734,8 @@ class CompanionHub(
     private fun sameStructure(a: Snapshot?, b: Snapshot): Boolean = a != null &&
         a.link == b.link && a.faultCode == b.faultCode && a.lidOpen == b.lidOpen && a.bowlDetected == b.bowlDetected &&
         a.bowlRemoved == b.bowlRemoved && a.jobActive == b.jobActive && a.jobKind == b.jobKind &&
-        a.jobLabel == b.jobLabel && a.jobState == b.jobState && a.pauseReason == b.pauseReason &&
+        a.jobLabel == b.jobLabel && a.recipeJobOwner == b.recipeJobOwner &&
+        a.stoppedWithRecipe == b.stoppedWithRecipe && a.jobState == b.jobState && a.pauseReason == b.pauseReason &&
         a.endReason == b.endReason && a.phaseIndex == b.phaseIndex && a.totalMs == b.totalMs &&
         a.jobSpeed == b.jobSpeed && a.jobTempLevel == b.jobTempLevel && a.jobReverse == b.jobReverse &&
         a.accessory == b.accessory && a.hotBlendConfirmed == b.hotBlendConfirmed && a.turboActive == b.turboActive &&

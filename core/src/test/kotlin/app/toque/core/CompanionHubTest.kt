@@ -429,6 +429,30 @@ class CompanionHubTest {
         assertTrue(page.entries.any { it.kind == "recipe_finished" })
     }
 
+    @Test fun restoringARecipeDoesNotHideTheRunningJobFromThePhone() {
+        val b = Bench().ready()
+        val f = HubFixture(FakeHost(b.c))
+        val token = f.pair()
+        val recipe = CompanionData.veloute
+        val guided = CookSession.of(recipe, 2, runId = "saved-run")
+        f.hub.prepareSuspendedRecipeRestore(guided.runId)
+        f.hub.updateMachine(b.snap)
+        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)
+            .copy(recipeJobOwner = guided.runId, recipeStep = 2)
+        assertTrue(b.c.startJob(job).ok)
+        b.step(600)
+        f.hub.updateMachine(b.snap)
+        assertTrue(state(f, token).can.stop.allowed)
+
+        f.hub.suspendSession(guided)
+        f.hub.finishSuspendedRecipeRestore()
+
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        val started = page.entries.single { it.kind == "step_started" }
+        assertEquals(2, started.stepIndex)
+        assertEquals(recipe.id, page.activities.single { it.id == started.activityId }.recipeId)
+    }
+
     @Test fun resumingDuringALiveStepKeepsItsJournalActivity() {
         val b = Bench().ready()
         val f = HubFixture(FakeHost(b.c))
