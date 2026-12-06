@@ -73,11 +73,13 @@ class CookScreen(
         ?: UUID.randomUUID().toString()
     private val changedWeights = resumePosition.changedWeights
     private val firstStep = if (resume) resumedStep ?: 0 else startStep.coerceIn(0, recipe.steps.lastIndex.coerceAtLeast(0))
+    private var tareOnEntry = resume && (resumedProgress?.let { it.current == firstStep && it.tareOnEntry }
+        ?: (bookmark.step == firstStep && bookmark.tareOnEntry))
 
     private fun rememberGuidedStep(step: Int) {
         val targets = (weighed.keys + done).mapNotNull { i -> recipe.steps.getOrNull(i)?.weigh?.grams?.let { i to it } }.toMap()
         val verified = (done + weighed.keys).associateWith(guidedSteps::prefixAt)
-        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed, targets, verified)
+        a.prefs.saveGuidedProgress(recipe.id, step, jobOwner, stepVersion, guidedSteps.prefixAt(step), done, weighed, targets, verified, tareOnEntry)
     }
 
     internal data class ResumePosition(val step: Int?, val changedWeights: Set<Int>)
@@ -167,7 +169,7 @@ class CookScreen(
         guidedSteps.preservesProgress(it, bookmark.stepVersion, bookmark.verifiedPrefixes[it], firstStep)
     }
     private val done = HashSet((resumedProgress?.done ?: if (resumedStep != null) {
-        (bookmark.done ?: (0 until firstStep).toSet()).filter { it in savedIndices }
+        bookmark.done.orEmpty().filter { it in savedIndices }
     } else emptySet()) - changedWeights)
     private var launchedStep = -1
     private var launchedLabel = ""
@@ -343,6 +345,7 @@ class CookScreen(
         if (i > index) noteWeighed(index)
         hotAsked.clear()
         index = i
+        tareOnEntry = false
         weighArmed = false
         rememberGuidedStep(index)
         autoTare()
@@ -354,11 +357,12 @@ class CookScreen(
      * le contenu déjà dans le bol. Jamais pendant un programme, ni bol retiré quand le capteur est exigé
      * (pas à l'ouverture de l'écran : une pesée reprise après coup garderait son poids).
      */
-    private fun autoTare() {
+    private fun autoTare(): Boolean {
         val s = a.snapshot
-        if (recipe.steps.getOrNull(index)?.weigh == null || !a.prefs.autoTareSteps) return
-        if (!s.ready || s.busy || (a.prefs.requireBowl && !s.bowlDetected)) return
+        if (recipe.steps.getOrNull(index)?.weigh == null || !a.prefs.autoTareSteps) return false
+        if (!s.ready || s.busy || (a.prefs.requireBowl && !s.bowlDetected)) return false
         a.machine.tare(auto = true)
+        return true
     }
 
     private fun render() {
@@ -823,6 +827,10 @@ class CookScreen(
     }
 
     override fun onSnapshot(s: Snapshot) {
+        if (tareOnEntry && (!a.prefs.autoTareSteps || autoTare())) {
+            tareOnEntry = false
+            if (a.prefs.guidedRun == jobOwner) rememberGuidedStep(index)
+        }
         recordFinishedJob(s)
         if (launchedStep < 0 && recipeJobActive(s) && matchesRecipeJob(s)) {
             launchedStep = s.recipeStep
@@ -932,7 +940,7 @@ class CookScreen(
 
     private fun noteWeighed(i: Int) {
         val s = a.snapshot
-        if (recipe.steps.getOrNull(i)?.weigh != null && s.weightValid) weighed[i] = s.weightG
+        if (recipe.steps.getOrNull(i)?.weigh != null && s.weightValid && !tareOnEntry) weighed[i] = s.weightG
     }
 
     private fun matchesRecipeJob(s: Snapshot): Boolean =
@@ -979,7 +987,7 @@ class CookScreen(
         sessionKey = key
         if (a.prefs.guidedRun == jobOwner) rememberGuidedStep(index)
         try {
-            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner, stepVersion = stepVersion, stepKeys = guidedSteps.keys))
+            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked), runId = jobOwner, stepVersion = stepVersion, stepKeys = guidedSteps.keys, tareOnEntry = tareOnEntry))
         } catch (t: Throwable) {
             a.app.log.write("compagnon", "session : $t")
         }

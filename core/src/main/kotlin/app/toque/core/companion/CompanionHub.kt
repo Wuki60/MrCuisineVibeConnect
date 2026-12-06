@@ -854,15 +854,22 @@ class CompanionHub(
 
     private fun reconcileSuspendedJob(s: Snapshot) {
         val waiting = suspended ?: return
-        if (!s.jobActive || !ended(s.state) || !recipeOwns(s, waiting, legacyMatch = false)) return
-        val completed = if (s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault) && !s.guidedAdjustment &&
-            s.recipeStep in waiting.steps.indices && sameRecipeSteps(s, waiting)) {
+        if (!s.jobActive || !recipeOwns(s, waiting, legacyMatch = false)) return
+        val range = if (s.recipeStep in waiting.steps.indices && sameRecipeSteps(s, waiting)) {
             s.recipeStep until (s.recipeStep + s.recipeStepCount).coerceIn(s.recipeStep + 1, waiting.steps.size)
         } else IntRange.EMPTY
-        if (waiting.running.isEmpty() && completed.all { it in waiting.done }) return
+        if (!ended(s.state)) {
+            val running = range.toList()
+            if (running.isNotEmpty()) suspended = waiting.copy(running = running,
+                waitingFor = if (s.state == JobState.PAUSED) WaitingFor.RESUME else WaitingFor.NOTHING)
+            return
+        }
+        val completed = if (s.state == JobState.FINISHED && (s.completedNormally ?: !s.hasFault) && !s.guidedAdjustment)
+            range else IntRange.EMPTY
         val done = waiting.done + completed
         val current = if (waiting.current in completed) (completed.last + 1).coerceAtMost(waiting.steps.lastIndex)
             else waiting.current
+        if (waiting.running.isEmpty() && current == waiting.current && done == waiting.done) return
         val next = waiting.steps.getOrNull(current)
         val waitingFor = when {
             current == waiting.steps.lastIndex && current in done -> WaitingFor.FINISH
@@ -870,7 +877,9 @@ class CompanionHub(
             next?.step?.machine != null && current !in done -> WaitingFor.LAUNCH
             else -> WaitingFor.HAND
         }
-        suspended = waiting.copy(current = current, done = done, running = emptyList(), waitingFor = waitingFor)
+        val tare = (waiting.tareOnEntry && current == waiting.current) ||
+            (current != waiting.current && next?.step?.weigh != null && next.weighedG == null)
+        suspended = waiting.copy(current = current, done = done, running = emptyList(), waitingFor = waitingFor, tareOnEntry = tare)
     }
 
     private fun pauseLabel(s: Snapshot): String = when {
