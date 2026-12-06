@@ -1145,9 +1145,10 @@ Programmes screen. Raising the temperature during the job (bowl below the new ta
 lowering it below the bowl's temperature does not. The sensor reads 0 below 37 °C, so 0 never counts.
 Rule: `TemperatureWatch` (core). Robots before this change never send the line.
 
-Each pause, step end and job end appears once. A completed guided step gives `step_finished`, and
-a completed standalone job gives `job_finished`. A stop gives `job_stopped`. Completing the
-recipe gives `recipe_finished`.
+Each pause, step end and job end appears once. A completed guided step gives `step_finished`.
+An adjustment started from a recipe has `job_started` and `job_finished` on the recipe activity,
+leaving the step available to continue manually. Standalone jobs also give `job_finished`.
+A stop gives `job_stopped`. Completing the recipe gives `recipe_finished`.
 
 ## 6. Command policy (fixed, the phone only displays it)
 

@@ -746,7 +746,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
             launchedLabel = s.jobLabel
             launchedCount = s.recipeStepCount.coerceIn(1, recipe.steps.size - s.recipeStep)
             launchedFromAdjustment = s.guidedAdjustment
-            seenPhase = 0
+            seenPhase = s.phaseIndex
+            if (launchedCount > 1) {
+                val current = launchedStep + s.phaseIndex.coerceIn(0, launchedCount - 1)
+                done += launchedStep until current
+                reviewed += current
+            }
         }
         showSnapshot(s)
         publish()

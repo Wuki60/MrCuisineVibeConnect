@@ -238,6 +238,7 @@ class MachineController(
         var pausedAt = 0L
         var endReason = ""
         var everStarted = false
+        var stoppedWithRecipe = false
         /** Minuterie envoyée pendant la phase courante (octets 25-27 du Smart), hors [PhaseTimer.Total]. */
         var timerS = 0
         /** Numéro du dernier échantillon reçu au début de la phase courante. */
@@ -552,7 +553,9 @@ class MachineController(
     /** Stops a job from this recipe, including a start that has yet to reach the UI. */
     fun stopRecipeJob(owner: String): Verdict {
         val current = job ?: return Verdict.OK
-        return if (!current.ended && owner.isNotEmpty() && current.spec.recipeJobOwner == owner) stop() else Verdict.OK
+        if (current.ended || owner.isEmpty() || current.spec.recipeJobOwner != owner) return Verdict.OK
+        current.stoppedWithRecipe = current.active
+        return stop()
     }
 
     /** Efface un programme terminé de l'affichage. */
@@ -998,6 +1001,7 @@ class MachineController(
             recipeStep = j?.spec?.recipeStep ?: -1,
             recipeStepCount = j?.spec?.recipeStepCount ?: 1,
             guidedAdjustment = j?.spec?.guidedAdjustment ?: false,
+            stoppedWithRecipe = j?.stoppedWithRecipe ?: false,
             jobFerment = j?.spec?.ferment ?: false,
             turboActive = turboStartedAt != null,
             turboRemainingMs = turboStartedAt?.let { (Limits.MAX_MS_TURBO_PRESS - (now - it)).coerceIn(0, Limits.MAX_MS_TURBO_PRESS) } ?: 0,

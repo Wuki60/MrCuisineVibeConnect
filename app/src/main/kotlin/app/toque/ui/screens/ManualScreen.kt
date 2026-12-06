@@ -217,7 +217,8 @@ class ManualScreen(
         }
 
     private fun canControlJob(s: Snapshot): Boolean =
-        followsManualJob(s) || (adjustment != null && s.recipeJobOwner == adjustment.owner)
+        followsManualJob(s) || (adjustment != null && s.kind == JobKind.MANUAL &&
+            s.phaseCount > 1 && s.recipeJobOwner == adjustment.owner)
 
     private fun start() {
         onPick?.let { pick ->

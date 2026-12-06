@@ -77,7 +77,9 @@ class CompanionFavoriteStopTest {
             calls += "stopRecipe"
             if (!cookOpen) return CommandResult.refuse("no_recipe", "Aucune recette en cours sur le robot")
             cookOpen = false
-            controller?.let { if (ownsCurrentJob && it.snapshot().jobActive) it.stop() }
+            controller?.let {
+                if (ownsCurrentJob) it.stopRecipeJob(CompanionData.veloute.id)
+            }
             hub.endSession(false)
             return CommandResult.OK
         }
@@ -222,6 +224,27 @@ class CompanionFavoriteStopTest {
         // Une seconde demande : plus de recette, refusée sans rien appeler.
         assertEquals(409, f.req("POST", "/api/session/stop", t).status)
         assertEquals(1, host.calls.size)
+    }
+
+    @Test fun recipeStopIsAttributedEvenBeforeTheFirstActiveSnapshot() {
+        val b = Bench().ready()
+        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
+        val token = f.pair()
+        val r = CompanionData.veloute
+        f.hub.updateSession(CookSession.of(r, 2))
+        f.hub.updateMachine(b.snap)
+        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 60_000).copy(recipeJobOwner = r.id, recipeStep = 2)
+        assertTrue(b.c.startJob(job).ok)
+
+        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
+        f.hub.updateMachine(b.snap)
+        b.step(400)
+        f.hub.updateMachine(b.snap)
+
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        val stop = page.entries.single { it.kind == "job_stopped" }
+        assertEquals(Origin.PHONE, stop.origin.kind)
+        assertEquals(page.entries.single { it.kind == "recipe_abandoned" }.activityId, stop.activityId)
     }
 
     @Test fun aPhoneStoppingTheRecipeDoesNotOwnTheManualJobStop() {

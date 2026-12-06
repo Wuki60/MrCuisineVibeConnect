@@ -61,6 +61,7 @@ data class Snapshot(
     val recipeStep: Int = -1,
     val recipeStepCount: Int = 1,
     val guidedAdjustment: Boolean = false,
+    val stoppedWithRecipe: Boolean = false,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
     val turboActive: Boolean = false,
@@ -111,6 +112,7 @@ data class Snapshot(
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed, "jobFerment" to jobFerment,
         "standaloneManual" to standaloneManual, "guidedAdjustment" to guidedAdjustment,
         "recipeStep" to recipeStep, "recipeStepCount" to recipeStepCount,
+        "stoppedWithRecipe" to stoppedWithRecipe,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
         "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
@@ -143,6 +145,7 @@ data class Snapshot(
                 recipeStep = (m["recipeStep"] as? Number)?.toInt() ?: -1,
                 recipeStepCount = (m["recipeStepCount"] as? Number)?.toInt() ?: 1,
                 guidedAdjustment = b("guidedAdjustment"),
+                stoppedWithRecipe = b("stoppedWithRecipe"),
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),

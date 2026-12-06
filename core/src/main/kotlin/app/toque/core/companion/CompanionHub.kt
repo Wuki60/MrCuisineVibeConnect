@@ -111,7 +111,9 @@ class CompanionHub(
 
     /** Dernière commande de chaque sorte venue d'un téléphone, pour attribuer la transition qui suit. */
     private class Pending(val actor: Actor, val mono: Long)
+    private class PendingRecipeJobStop(val runId: String, val activityId: Long, val source: Pending)
     private val pending = HashMap<String, Pending>()
+    private var pendingRecipeJobStop: PendingRecipeJobStop? = null
 
     private var session: CookSession? = null
     private var sessionActivity: Journal.Activity? = null
@@ -311,6 +313,7 @@ class CompanionHub(
             sessionActivity = a
             val live = snap
             if (live != null && live.jobActive && !ended(live.state) && recipeOwns(live, s, legacyMatch = false)) {
+                jobActivity?.takeIf { it.kind != "recipe" }?.let { journal.end(it, now, "abandoned") }
                 jobActivity = a
                 jobStep = live.recipeStep.takeIf { it in s.steps.indices } ?: s.current
             }
@@ -511,6 +514,11 @@ class CompanionHub(
         val mono = clock.monoMs()
         val ps = if (p != null && p.jobActive) p.state else null
         val ss = if (s.jobActive) s.state else null
+        val scopedStop = ss == JobState.ABORTED && s.stoppedWithRecipe &&
+            (p?.stoppedWithRecipe != true || p.recipeJobOwner != s.recipeJobOwner)
+        val recipeStop = if (scopedStop) pendingRecipeJobStop?.takeIf { it.runId == s.recipeJobOwner } else null
+        if (recipeStop != null) pendingRecipeJobStop = null
+        val confirmedRecipeStop = recipeStop?.takeIf { mono - it.source.mono <= ATTRIBUTION_MS }
 
         if (s.hasFault && (p == null || p.faultCode != s.faultCode))
             journal.add(wall, "fault", s.faultMessage, Alerts.FAULT, activityId = jobActivity?.id ?: 0)
@@ -548,7 +556,7 @@ class CompanionHub(
             resetPause()
         }
 
-        val activityId = jobActivity?.id ?: 0
+        val activityId = confirmedRecipeStop?.activityId ?: jobActivity?.id ?: 0
         if (ss == JobState.PAUSED && ps != JobState.PAUSED) {
             // Vue dès son début seulement si le programme était déjà suivi juste avant.
             pauseKnown = ps != null
@@ -570,7 +578,7 @@ class CompanionHub(
             lidTaint = false
         }
 
-        if (ss != null && ended(ss) && !ended(ps) && ps != null) {
+        if (ss != null && ended(ss) && (scopedStop || (ps != null && !ended(ps)))) {
             val a = jobActivity
             val inSession = session != null && a != null && a === sessionActivity
             if (ss == JobState.FINISHED) {
@@ -581,7 +589,7 @@ class CompanionHub(
                     if (a != null && !inSession) journal.end(a, wall, "finished")
                 }
             } else {
-                val stopper = recent("stop", mono)
+                val stopper = confirmedRecipeStop?.source?.actor ?: recent("stop", mono)
                 val outcome: String
                 val text: String
                 when {
@@ -602,7 +610,8 @@ class CompanionHub(
                         text = tr("Arrêté sur le robot après %s", SafetyPolicy.formatDuration(s.elapsedMs))
                     }
                 }
-                journal.add(wall, "job_$outcome", text, Alerts.JOB_END, stopper ?: Actor.ROBOT, activityId, jobStep, s.elapsedMs)
+                val stoppedStep = if (scopedStop) s.recipeStep.takeIf { it >= 0 } ?: jobStep else jobStep
+                journal.add(wall, "job_$outcome", text, Alerts.JOB_END, stopper ?: Actor.ROBOT, activityId, stoppedStep, s.elapsedMs)
                 if (a != null && !inSession) journal.end(a, wall, outcome, stopper ?: Actor.ROBOT)
             }
             resetPause()
@@ -767,23 +776,28 @@ class CompanionHub(
      * et la session se clôt sur la ligne « Recette arrêtée depuis… ». Revérifié sur le fil de l'appli.
      */
     internal fun stopRecipe(phone: Phone): CommandResult {
-        val (permission, stopsJob) = synchronized(lock) {
+        val (permission, scoped, legacyStop) = synchronized(lock) {
             val p = stopRecipeLocked()
             val s = snap
             val current = session
-            val stopsJob = p.allowed && s != null && current != null && s.jobActive && !ended(s.state) &&
-                recipeOwns(s, current, legacyMatch = jobActivity != null && jobActivity === sessionActivity)
+            val target = current?.takeIf { p.allowed }?.let {
+                PendingRecipeJobStop(it.runId, sessionActivity?.id ?: 0, Pending(Actor.of(phone), clock.monoMs()))
+            }
+            val legacyStop = p.allowed && s?.recipeJobOwner == null && s?.jobActive == true &&
+                !ended(s.state) && jobActivity != null && jobActivity === sessionActivity
             if (p.allowed) {
                 mark("stop_recipe", phone)
-                if (stopsJob) mark("stop", phone)
+                if (legacyStop) mark("stop", phone)
+                pendingRecipeJobStop = target
             }
-            p to stopsJob
+            Triple(p, target, legacyStop)
         }
         if (!permission.allowed) return refused(permission)
         val r = host.stopRecipe()
         if (!r.ok) synchronized(lock) {
             pending.remove("stop_recipe")
-            if (stopsJob) pending.remove("stop")
+            if (legacyStop) pending.remove("stop")
+            if (pendingRecipeJobStop === scoped) pendingRecipeJobStop = null
         }
         return r
     }
