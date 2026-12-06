@@ -140,6 +140,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private lateinit var nextBtn: LinearLayout
     private lateinit var nextLabel: TextView
     private lateinit var ingredientsBtn: View
+    private lateinit var manualCookingBtn: View
 
     override fun build(): View {
         val root = Ui.vertical(c)
@@ -150,13 +151,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val body = Ui.horizontal(c, Gravity.TOP)
         val left = Ui.vertical(c)
         counter = Ui.text(c, "", 17f, Ui.TEXT2, Ui.MEDIUM).apply { letterSpacing = 0.06f }
-        // « Ingrédients » à côté du numéro d'étape, sur les étapes machine (le panneau d'une étape à la main a le sien).
+        // A step action beside the counter keeps the duration and ingredient panel clear.
         val counterRow = Ui.horizontal(c)
         counterRow.addView(counter, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         ingredientsBtn = Ui.button(c, tr("Ingrédients"), Ui.Style.GHOST, Icon.Kind.BOOK, height = 56, textSize = 17f) {
             IngredientsCard.show(a, recipe)
         }
         counterRow.addView(ingredientsBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
+        manualCookingBtn = Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
+            a.push(ManualScreen(a))
+        }
+        counterRow.addView(manualCookingBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         counterRow.minimumHeight = Ui.u(56)
         left.addView(counterRow)
         text = Ui.text(c, "", 31f, Ui.TEXT, Ui.LIGHT).apply { setLineSpacing(0f, 1.18f) }
@@ -286,7 +291,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         }
         if (n == 0) {
             counter.text = ""
-            ingredientsBtn.visibility = View.INVISIBLE
+            ingredientsBtn.visibility = View.GONE
+            manualCookingBtn.visibility = View.GONE
             text.text = tr("Cette recette ne contient pas d'étapes.")
             weighBox.visibility = View.GONE
             panel.removeAllViews()
@@ -301,7 +307,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             weighLabel.text = (if (w.originalGrams > 0) tr("Pesez %d g (recette : %d g)", w.grams, w.originalGrams) else tr("Pesez %d g", w.grams)) +
                 if (w.label.isNotBlank()) " · ${w.label}" else ""
         }
-        ingredientsBtn.visibility = if (step.machine != null && IngredientsCard.has(recipe)) View.VISIBLE else View.INVISIBLE
+        ingredientsBtn.visibility = if (step.machine != null && IngredientsCard.has(recipe)) View.VISIBLE else View.GONE
+        manualCookingBtn.visibility = if (step.machine == null && w == null) View.VISIBLE else View.GONE
         Ui.setButtonEnabled(prevBtn, index > 0)
         nextLabel.text = if (index == n - 1) tr("Terminer") else tr("Suivant")
         buildPanel()
@@ -582,11 +589,6 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             offerState = ""
             panel.addView(box, Ui.lp(t = 10))
             refreshOffer()
-        }
-        if (step.weigh == null) {
-            panel.addView(Ui.button(c, tr("Cuisson manuelle"), Ui.Style.SECONDARY, Icon.Kind.POT, height = 56, textSize = 17f) {
-                a.push(ManualScreen(a))
-            }, Ui.lp(t = 8))
         }
         if (IngredientsCard.has(recipe)) {
             panel.addView(Ui.button(c, tr("Tous les ingrédients"), Ui.Style.GHOST, Icon.Kind.BOOK, height = 56, textSize = 17f) {

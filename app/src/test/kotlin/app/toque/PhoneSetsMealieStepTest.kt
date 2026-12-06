@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Rect
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
@@ -11,6 +12,9 @@ import android.widget.TextView
 import app.toque.core.companion.client.CompanionClient
 import app.toque.core.companion.client.CompanionException
 import app.toque.core.i18n.I18n
+import app.toque.core.machine.JobState
+import app.toque.core.recipes.Ingredient
+import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.OwnStepSettings
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeSource
@@ -202,19 +206,35 @@ class PhoneSetsMealieStepTest {
 
     @Test fun manualCookingOpensFromAnUnconfiguredStepAndBackReturnsToIt() {
         start()
-        val recipe = app().recipes.getAdjusted(soupe.id)!!
+        val original = app().recipes.getAdjusted(soupe.id)!!
+        val handStep = "Laisser reposer 5 min."
+        val recipe = original.copy(
+            ingredients = listOf(IngredientGroup(items = listOf(Ingredient(qty = "200", unit = "g", name = "Farine")))),
+            steps = listOf(Step(handStep)) + original.steps.drop(1),
+        )
         activity.push(CookScreen(activity, recipe, 0))
         assertNotNull(findShown("ÉTAPE 1 SUR 4"))
 
         click("Cuisson manuelle")
         assertTrue(activity.current is ManualScreen)
         assertFalse(activity.snapshot.jobActive)
+        click("Démarrer")
+        waitFor("manual cooking running") { activity.snapshot.state == JobState.RUNNING }
 
         activity.back()
         idle()
         assertTrue(activity.current is CookScreen)
         assertNotNull(findShown("ÉTAPE 1 SUR 4"))
-        assertNotNull(findShown("Mettre les légumes dans le bol."))
+        assertNotNull(findShown(handStep))
+
+        decor.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+        decor.layout(0, 0, 1024, 600)
+        val duration = requireNotNull(findShown("Durée lue dans l'étape"))
+        val visible = Rect()
+        assertTrue("The step duration should be visible with the machine bar open", duration.getGlobalVisibleRect(visible))
+        assertEquals(duration.height, visible.height())
+        assertTrue(duration.layout.height <= duration.height - duration.paddingTop - duration.paddingBottom)
     }
 
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {
