@@ -37,6 +37,8 @@ class MachineClient(private val context: Context) {
     private val eventListeners = ArrayList<(MachineEvent) -> Unit>()
     private val pending = HashMap<Int, (Verdict) -> Unit>()
     private var nextId = 1
+    internal var startRequests = 0L
+        private set
     private var pendingStarts = 0
     private var acceptedStart: JobSpec? = null
     val isStartingJob: Boolean get() = pendingStarts > 0 || acceptedStart != null
@@ -124,6 +126,7 @@ class MachineClient(private val context: Context) {
     }
 
     fun start(spec: JobSpec, cb: (Verdict) -> Unit) {
+        startRequests++
         pendingStarts++
         sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec)) { verdict ->
             pendingStarts--

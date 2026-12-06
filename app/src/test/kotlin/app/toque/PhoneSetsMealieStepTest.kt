@@ -330,6 +330,29 @@ class PhoneSetsMealieStepTest {
         assertNotNull(findShown("Servir."))
     }
 
+    @Test fun aNewCookInvalidatesADeferredGuideAdvance() {
+        start()
+        app().prefs.chainSteps = false
+        val machine = StepMachine(seconds = 2, speed = 1)
+        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("Servir.")))
+        activity.push(CookScreen(activity, recipe, 0))
+        click("Lancer")
+        waitFor("guided program finished") { activity.snapshot.state == JobState.FINISHED }
+
+        click("Ajuster à la main")
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
+        click("Démarrer")
+        waitFor("another program running") { activity.snapshot.state == JobState.RUNNING }
+        val manualLabel = activity.snapshot.jobLabel
+        waitFor("other program finished") { activity.snapshot.state == JobState.FINISHED }
+        activity.back()
+        idle()
+
+        assertNotNull(findShown("ÉTAPE 1 SUR 2"))
+        assertEquals(JobState.FINISHED, activity.snapshot.state)
+        assertEquals(manualLabel, activity.snapshot.jobLabel)
+    }
+
     @Test fun aPhoneStoppingTheRecipeLeavesManualCookingOnScreen() {
         start()
         val phone = pairPhone()

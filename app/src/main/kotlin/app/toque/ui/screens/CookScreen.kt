@@ -935,22 +935,28 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             if (index != finished) go(finished)
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = a.prefs.chainSteps && continues(finished + 1)
-            Handler(Looper.getMainLooper()).postDelayed({ advanceFromFinishedJob(finished, chain) }, if (chain) 400L else 1_500L)
+            val startRequests = a.machine.startRequests
+            Handler(Looper.getMainLooper()).postDelayed({
+                advanceFromFinishedJob(finished, chain, startRequests)
+            }, if (chain) 400L else 1_500L)
         }
     }
 
-    private fun advanceFromFinishedJob(finished: Int, chain: Boolean) {
-        if (index != finished || stopped || a.snapshot.busy || a.machine.isStartingJob || !a.isOnStack(this)) return
+    private fun advanceFromFinishedJob(finished: Int, chain: Boolean, startRequests: Long) {
+        if (index != finished || stopped || a.machine.startRequests != startRequests ||
+            a.snapshot.busy || a.machine.isStartingJob || !a.isOnStack(this)) return
         if (a.current !== this) {
-            advanceWhenVisible = { advanceFromFinishedJob(finished, chain) }
+            advanceWhenVisible = { advanceFromFinishedJob(finished, chain, startRequests) }
             return
         }
-        a.machine.clearFinished()
+        val finishedJobStillShown = a.snapshot.state == JobState.FINISHED
+        if (finishedJobStillShown) a.machine.clearFinished()
         if (finished < recipe.steps.lastIndex) {
+            val autoStart = chain && a.prefs.chainSteps && finishedJobStillShown
             // The first step in the chain already showed the settings.
-            if (chain) reviewed += finished + 1
+            if (autoStart) reviewed += finished + 1
             go(finished + 1)
-            if (chain) launch()
+            if (autoStart) launch()
         }
     }
 
