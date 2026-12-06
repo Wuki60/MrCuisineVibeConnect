@@ -1121,7 +1121,7 @@ stays untappable).
 | `recipe_finished` | `job_end` | recipe done ("Bon appétit") |
 | `recipe_abandoned` | | recipe left before the end; « Recette arrêtée depuis Téléphone 1 » with the phone as `origin` when a phone stopped it (`POST /api/session/stop`) |
 | `appearance` | | colour and/or theme changed from a phone (`POST /api/robot/appearance`); origin = the phone |
-| `job_started` | | standalone manual cooking or program started, including manual cooking from a hand step. Origin is the phone for a start from `POST /api/machine/start` |
+| `job_started` | | standalone cooking or program, including manual cooking from a hand step, or a manual adjustment on its recipe activity. Origin is the phone for a start from `POST /api/machine/start` |
 | `job_finished` | `job_end` | it finished |
 | `job_stopped` | `job_end` | stopped (on the robot or from a phone: `origin`); `elapsedMs` |
 | `job_cancelled` | `job_end` | cancelled after a pause longer than 10 min |

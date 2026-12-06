@@ -50,6 +50,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
     private val jobOwner = a.prefs.guidedRun
         .takeIf { resume && a.prefs.guidedRecipe == recipe.id && it.isNotEmpty() } ?: UUID.randomUUID().toString()
 
+    init {
+        if (resume && a.prefs.guidedRecipe == recipe.id && a.prefs.guidedRun.isEmpty()) {
+            a.prefs.saveGuidedProgress(recipe.id, startStep, jobOwner)
+        }
+    }
+
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
         fun stepKey(id: String, i: Int): String = "$id|$i|"
@@ -488,6 +494,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
             panel.addView(Ui.button(c, tr("Ajuster à la main"), Ui.Style.GHOST, height = 46, textSize = 16f) {
                 // Réglage adopté : la cuisson manuelle part de lui (sinon celui de la recette, comme avant).
                 val stepIndex = index
+                a.prefs.saveGuidedProgress(recipe.id, stepIndex, jobOwner)
                 val label = stepJobLabel(stepIndex)
                 val adjustment = ManualScreen.GuidedAdjustment(
                     label = label,
@@ -496,7 +503,6 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
                     canStart = { !stopped },
                     onStarted = {
                         if (!stopped) {
-                            a.prefs.saveGuidedProgress(recipe.id, stepIndex, jobOwner)
                             trackLaunchedJob(stepIndex, label, 1, fromAdjustment = true)
                             publish()
                         }
@@ -751,6 +757,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
                 val current = launchedStep + s.phaseIndex.coerceIn(0, launchedCount - 1)
                 done += launchedStep until current
                 reviewed += current
+                if (index != current && index in launchedStep until launchedStep + launchedCount) go(current)
             }
         }
         showSnapshot(s)
@@ -916,7 +923,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int, re
         unsubTimers = null
         // A covered screen has no attached view when Home removes it from the stack.
         Handler(Looper.getMainLooper()).post {
-            if (!a.isOnStack(this)) endSession(completed = false, resumable = a.prefs.guidedRun == jobOwner)
+            if (!a.isOnStack(this)) {
+                val resumable = a.prefs.guidedRecipe == recipe.id && a.prefs.guidedRun == jobOwner
+                endSession(completed = false, resumable = resumable)
+            }
         }
     }
 

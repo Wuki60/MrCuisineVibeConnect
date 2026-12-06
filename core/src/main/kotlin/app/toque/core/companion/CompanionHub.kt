@@ -117,6 +117,7 @@ class CompanionHub(
 
     private var session: CookSession? = null
     private var sessionActivity: Journal.Activity? = null
+    private var lastRecipeEnd: Pair<String, Long>? = null
     private var sessionStartedAt = 0L
     /** Recette guidée quittée sans être finie ni arrêtée : « Reprendre » sur l'accueil du robot (`suspendedSession`). */
     private var suspended: CookSession? = null
@@ -312,8 +313,9 @@ class CompanionHub(
             val a = journal.start(now, "recipe", s.title, s.recipeId, s.steps.size, s.steps.count { it.step.machine == null })
             sessionActivity = a
             val live = snap
-            if (live != null && live.jobActive && !ended(live.state) && recipeOwns(live, s, legacyMatch = false)) {
-                jobActivity?.takeIf { it.kind != "recipe" }?.let { journal.end(it, now, "abandoned") }
+            if (live != null && live.jobActive && !ended(live.state) && recipeOwns(live, s, legacyMatch = false) &&
+                jobActivity?.kind != "recipe") {
+                jobActivity?.let { journal.end(it, now, "abandoned") }
                 jobActivity = a
                 jobStep = live.recipeStep.takeIf { it in s.steps.indices } ?: s.current
             }
@@ -368,6 +370,7 @@ class CompanionHub(
         // Arrêtée par un téléphone (POST /api/session/stop) juste avant : à lui.
         val by = if (completed) null else recent("stop_recipe", clock.monoMs())
         if (a != null) {
+            session?.let { lastRecipeEnd = it.runId to a.id }
             journal.end(a, now, if (completed) "finished" else "abandoned", by)
             when {
                 completed -> journal.add(now, "recipe_finished", tr("Recette terminée"), Alerts.JOB_END, activityId = a.id)
@@ -556,7 +559,8 @@ class CompanionHub(
             resetPause()
         }
 
-        val activityId = confirmedRecipeStop?.activityId ?: jobActivity?.id ?: 0
+        val stoppedRecipeActivity = lastRecipeEnd?.takeIf { scopedStop && it.first == s.recipeJobOwner }?.second
+        val activityId = confirmedRecipeStop?.activityId ?: jobActivity?.id ?: stoppedRecipeActivity ?: 0
         if (ss == JobState.PAUSED && ps != JobState.PAUSED) {
             // Vue dès son début seulement si le programme était déjà suivi juste avant.
             pauseKnown = ps != null
@@ -580,7 +584,7 @@ class CompanionHub(
 
         if (ss != null && ended(ss) && (scopedStop || (ps != null && !ended(ps)))) {
             val a = jobActivity
-            val inSession = session != null && a != null && a === sessionActivity
+            val inSession = session?.let { recipeOwns(s, it, legacyMatch = a != null && a === sessionActivity) } == true
             if (ss == JobState.FINISHED) {
                 if (inSession && !s.guidedAdjustment) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
                     activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
