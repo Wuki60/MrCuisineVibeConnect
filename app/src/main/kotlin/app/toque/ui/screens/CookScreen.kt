@@ -754,8 +754,8 @@ class CookScreen(
             ?.copy(recipeJobOwner = jobOwner, recipeStep = first, recipeStepCount = count, recipeStepVersion = stepVersion,
                 recipeStepPrefix = guidedSteps.prefixAt(first + count - 1))
             ?: return
-        rememberGuidedStep(first)
         noteWeighed(first)
+        rememberGuidedStep(first)
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() },
             canStart = { !stopped }) { v ->
             if (v.ok && !stopped) {

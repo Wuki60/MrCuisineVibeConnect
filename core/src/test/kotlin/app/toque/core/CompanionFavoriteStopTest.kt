@@ -226,6 +226,52 @@ class CompanionFavoriteStopTest {
         assertEquals(1, host.calls.size)
     }
 
+    @Test fun runningRecipeStopIsJournaledOnlyAfterTheMotorStops() {
+        val b = Bench().ready()
+        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
+        val token = f.pair()
+        val recipe = CompanionData.veloute
+        f.hub.updateSession(CookSession.of(recipe, 2))
+        val job = Programs.manual(8, 0, Direction.CLOCKWISE, 60_000).copy(recipeJobOwner = recipe.id, recipeStep = 2)
+        assertTrue(b.c.startJob(job).ok)
+        b.step(3_000)
+        f.hub.updateMachine(b.snap)
+        assertTrue(b.snap.motorOn)
+
+        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
+        b.step()
+        f.hub.updateMachine(b.snap)
+        assertEquals(JobState.STOPPING, b.snap.state)
+        val stopping = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        assertFalse(stopping.entries.any { it.kind == "job_stopped" })
+
+        f.clock.advance(4_000)
+        b.step(2_000)
+        f.hub.updateMachine(b.snap)
+        assertFalse(b.snap.motorOn)
+        val stopped = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        assertEquals(Origin.PHONE, stopped.entries.single { it.kind == "job_stopped" }.origin.kind)
+    }
+
+    @Test fun failedRecipeStopIsJournaledAsAFault() {
+        val b = Bench().ready()
+        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
+        val token = f.pair()
+        val recipe = CompanionData.veloute
+        f.hub.updateSession(CookSession.of(recipe, 2))
+        val job = Programs.manual(8, 0, Direction.CLOCKWISE, 60_000).copy(recipeJobOwner = recipe.id, recipeStep = 2)
+        assertTrue(b.c.startJob(job).ok)
+        b.step(3_000)
+        f.hub.updateMachine(b.snap)
+
+        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
+        b.c.onWriteFailed("simulated write failure")
+        f.hub.updateMachine(b.snap)
+        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
+        assertFalse(page.entries.any { it.kind == "job_stopped" })
+        assertEquals(Origin.ROBOT, page.entries.single { it.kind == "job_fault" }.origin.kind)
+    }
+
     @Test fun recipeStopDuringTheMotorBarrierKeepsThePhoneAsItsAuthor() {
         val b = Bench().ready()
         val f = Fixture(Host(controller = b.c).apply { cookOpen = true })

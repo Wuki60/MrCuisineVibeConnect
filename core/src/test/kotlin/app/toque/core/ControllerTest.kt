@@ -253,9 +253,10 @@ class ControllerTest {
         assertEquals(JobState.STARTING.name, b.snap.jobState)
 
         b.c.stopRecipeJob("recipe-2")
-        assertEquals(JobState.ABORTED.name, b.snap.jobState)
         b.step(400)
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
         assertEquals(Operation.STOP.wire, b.lastOp())
+        assertFalse(b.events.any { it.type == EventType.JOB_STARTED })
     }
 
     @Test fun recipeStopKeepsWaitingForTheMotorWhenTheTimerHasEnded() {

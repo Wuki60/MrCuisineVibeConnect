@@ -127,7 +127,7 @@ class CompanionHub(
 
     /** Dernière commande de chaque sorte venue d'un téléphone, pour attribuer la transition qui suit. */
     private class Pending(val actor: Actor, val mono: Long)
-    private class PendingRecipeJobStop(val runId: String, val activityId: Long, val source: Pending)
+    private class PendingRecipeJobStop(val runId: String, val activityId: Long, val actor: Actor)
     private val pending = HashMap<String, Pending>()
     private var pendingRecipeJobStop: PendingRecipeJobStop? = null
 
@@ -453,7 +453,8 @@ class CompanionHub(
             val waitingFor = if (current in changedWeights && steps.getOrNull(current)?.step?.weigh != null) WaitingFor.WEIGH
                 else previous.waitingFor
             previous.copy(title = s.title, servings = s.servings, steps = steps, current = current,
-                done = previous.done - changedWeights, waitingFor = waitingFor)
+                done = previous.done - changedWeights, waitingFor = waitingFor,
+                tareOnEntry = previous.tareOnEntry && current == previous.current && current !in changedWeights)
         } else if (previous != null && previous.runId == s.runId) {
             val steps = s.steps.mapIndexed { i, next ->
                 previous.steps.getOrNull(i)?.takeIf { i < s.current }?.let { refreshEffectiveStep(it, next) } ?: next
@@ -464,7 +465,7 @@ class CompanionHub(
             }
             val done = (s.done + previous.done.filter { it <= s.current }) - changedWeights
             val current = if (s.current in done) (s.current + 1).coerceAtMost(steps.lastIndex) else s.current
-            s.copy(steps = steps, done = done, current = current)
+            s.copy(steps = steps, done = done, current = current, tareOnEntry = s.tareOnEntry && current == s.current)
         } else s
         suspendedStartedAt = suspendedActivity?.startedAt ?: 0L
         snap?.let(::reconcileSuspendedJob)
@@ -723,9 +724,11 @@ class CompanionHub(
             lastRecipeEnd?.first?.runId == s.recipeJobOwner || (sameJob && ps != null && !ended(ps))
         val scopedStop = ss == JobState.ABORTED && s.stoppedWithRecipe && matchesScopedStop &&
             (p?.stoppedWithRecipe != true || p.state != JobState.ABORTED || p.recipeJobOwner != s.recipeJobOwner)
-        val recipeStop = if (scopedStop) pendingRecipeJobStop?.takeIf { it.runId == s.recipeJobOwner } else null
-        if (recipeStop != null) pendingRecipeJobStop = null
-        val confirmedRecipeStop = recipeStop?.takeIf { mono - it.source.mono in 0..ATTRIBUTION_MS }
+        val recipeStop = pendingRecipeJobStop?.takeIf { it.runId == s.recipeJobOwner }
+        val failedRecipeStop = ss == JobState.ABORTED && s.hasFault && !s.stoppedWithRecipe &&
+            (recipeStop != null || (ps == JobState.STOPPING && p?.stoppedWithRecipe == true))
+        if (recipeStop != null && (scopedStop || failedRecipeStop)) pendingRecipeJobStop = null
+        val confirmedRecipeStop = recipeStop.takeIf { scopedStop }
 
         if (s.hasFault && (p == null || p.faultCode != s.faultCode))
             journal.add(wall, "fault", s.faultMessage, Alerts.FAULT, activityId = jobActivity?.id ?: 0)
@@ -737,7 +740,8 @@ class CompanionHub(
             jobStep = -1
         }
         val previousRecipe = lastRecipeEnd?.takeIf { recipeOwns(s, it.first, legacyMatch = false) }
-        val isNew = ss != null && !ended(ss) && (ps == null || ended(ps))
+        val isNew = ss != null && !ended(ss) && (ps == null || ended(ps)) &&
+            !(ss == JobState.STOPPING && s.stoppedWithRecipe)
         if (isNew) {
             observedJobGeneration++
             val openRecipe = session?.takeIf { recipeOwns(s, it) }
@@ -781,8 +785,8 @@ class CompanionHub(
             }
         }
 
-        val stoppedRecipeActivity = previousRecipe?.second?.takeIf { scopedStop }
-        val activityId = jobActivity?.id ?: confirmedRecipeStop?.activityId ?: stoppedRecipeActivity ?: 0
+        val stoppedRecipeActivity = previousRecipe?.second?.takeIf { scopedStop || failedRecipeStop }
+        val activityId = jobActivity?.id ?: recipeStop?.activityId ?: stoppedRecipeActivity ?: 0
         if (ss == JobState.PAUSED && ps != JobState.PAUSED) {
             val detail = if (s.bowlRemoved) "BOWL" else s.pauseReason
             journal.add(wall, "paused", pauseLabel(s), Alerts.PAUSE, pauseActor, activityId, jobStep, s.elapsedMs, detail)
@@ -790,12 +794,12 @@ class CompanionHub(
             if (s.bowlRemoved && !bowlWasRemoved) {
                 journal.add(wall, "paused", tr("Bol retiré"), Alerts.PAUSE, Actor.ROBOT, activityId, jobStep, s.elapsedMs, "BOWL")
             }
-        } else if (ps == JobState.PAUSED && ss != null && !ended(ss)) {
+        } else if (ps == JobState.PAUSED && (ss == JobState.STARTING || ss == JobState.RUNNING)) {
             journal.add(wall, "resumed", tr("Reprise"), actor = recent("resume", mono) ?: Actor.ROBOT,
                 activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
         }
 
-        if (ss != null && ended(ss) && (scopedStop || (ps != null && !ended(ps)))) {
+        if (ss != null && ended(ss) && (scopedStop || failedRecipeStop || (ps != null && !ended(ps)))) {
             val a = jobActivity
             val inSession = a?.kind == "recipe"
             if (ss == JobState.FINISHED && (s.completedNormally ?: !s.hasFault)) {
@@ -806,7 +810,7 @@ class CompanionHub(
                     if (a != null && !inSession) journal.end(a, wall, "finished")
                 }
             } else {
-                val stopper = confirmedRecipeStop?.source?.actor ?: recent("stop", mono)
+                val stopper = if (failedRecipeStop) null else confirmedRecipeStop?.actor ?: recent("stop", mono)
                 val outcome: String
                 val text: String
                 when {
@@ -1019,7 +1023,7 @@ class CompanionHub(
             val s = snap
             val current = session
             val target = current?.takeIf { p.allowed }?.let {
-                PendingRecipeJobStop(it.runId, sessionActivity?.id ?: 0, Pending(Actor.of(phone), clock.monoMs()))
+                PendingRecipeJobStop(it.runId, sessionActivity?.id ?: 0, Actor.of(phone))
             }
             val legacyStop = p.allowed && s?.recipeJobOwner == null && s?.jobActive == true &&
                 !ended(s.state) && jobActivity != null && jobActivity === sessionActivity

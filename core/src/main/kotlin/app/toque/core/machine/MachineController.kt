@@ -250,7 +250,8 @@ class MachineController(
         var lastMovingDir: Direction? = null
 
         val phase: Phase get() = spec.phases[phaseIndex]
-        val active: Boolean get() = state == JobState.STARTING || state == JobState.RUNNING || state == JobState.PAUSED
+        val active: Boolean get() = state == JobState.STARTING || state == JobState.RUNNING ||
+            state == JobState.PAUSED || (state == JobState.STOPPING && stoppedWithRecipe)
         val ended: Boolean get() = state == JobState.FINISHED || state == JobState.ABORTED
     }
 
@@ -545,6 +546,7 @@ class MachineController(
             j.endReason = tr("Arrêté")
             emit(EventType.JOB_ABORTED, tr("Arrêté"))
         } else if (j.state == JobState.STOPPING) {
+            if (j.stoppedWithRecipe) return Verdict.OK
             j.state = JobState.FINISHED
         }
         noteEnd(j)
@@ -556,7 +558,11 @@ class MachineController(
         val current = job ?: return Verdict.OK
         if (current.ended || owner.isEmpty() || current.spec.recipeJobOwner != owner) return Verdict.OK
         current.stoppedWithRecipe = true
-        return if (current.active) stop() else Verdict.OK
+        if (current.state != JobState.STOPPING) {
+            current.state = JobState.STOPPING
+            current.barrier = Barrier(seq, clock.nowMs())
+        }
+        return Verdict.OK
     }
 
     /** Efface un programme terminé de l'affichage. */
@@ -779,9 +785,11 @@ class MachineController(
                         emit(EventType.JOB_FINISHED, j.spec.label)
                     }
                 } else if (now - b.sinceMs > config.stopTimeoutMs) {
-                    j.state = JobState.FINISHED
-                    j.endReason = tr("Terminé")
-                    noteEnd(j)
+                    if (!j.stoppedWithRecipe) {
+                        j.state = JobState.FINISHED
+                        j.endReason = tr("Terminé")
+                        noteEnd(j)
+                    }
                     raiseFault(FaultCode.STOP_TIMEOUT, tr("Le moteur ne s'est pas arrêté à la fin du programme"))
                 }
             }
@@ -907,6 +915,7 @@ class MachineController(
         turboStartedAt = null
         val j = job
         if (j != null && !j.ended) {
+            j.stoppedWithRecipe = false
             j.state = JobState.ABORTED
             noteEnd(j)
             j.endReason = message
