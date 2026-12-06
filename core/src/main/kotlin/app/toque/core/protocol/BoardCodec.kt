@@ -20,9 +20,6 @@ interface BoardCodec {
     @Throws(MccProtocolException::class)
     fun decodeRx(raw: ByteArray): Telemetry
 
-    /** Connect has no command echo. Smart can identify the response to the tare frame. */
-    fun acknowledgesTare(command: ByteArray, response: ByteArray): Boolean = true
-
     /**
      * Trame de commande. [durationS] = durée totale du programme en cours (0 au repos) : le
      * Smart la reçoit à titre d'information, le Connect l'ignore. Lève IllegalArgumentException

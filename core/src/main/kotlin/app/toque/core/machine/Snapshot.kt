@@ -1,6 +1,5 @@
 package app.toque.core.machine
 
-import app.toque.core.robot.RobotProfiles
 import app.toque.core.robot.Capabilities
 
 /**
@@ -56,6 +55,7 @@ data class Snapshot(
     val jobReverse: Boolean = false,
     val accessory: String = Accessory.BLADE.name,
     val hotBlendConfirmed: Boolean = false,
+    val standaloneManual: Boolean = false,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
     val turboActive: Boolean = false,
@@ -68,23 +68,8 @@ data class Snapshot(
     val txFrames: Long = 0,
     val rxFrames: Long = 0,
     val invalidFrames: Long = 0,
-    val standaloneManual: Boolean = false,
-    /** An empty owner denotes an independent job. Legacy hosts may omit ownership. */
-    val recipeJobOwner: String? = null,
-    val recipeStep: Int = -1,
-    val recipeStepCount: Int = 1,
-    val recipeStepVersion: String = "",
-    val recipeStepPrefix: String = "",
-    val recipeWeighGrams: Int? = null,
-    val guidedAdjustment: Boolean = false,
-    val stoppedWithRecipe: Boolean = false,
-    val completedNormally: Boolean? = null,
-    /** Request ID of the latest tare followed by at least one base sample. */
-    val sampledTareRequestId: String = "",
 ) {
     val ready: Boolean get() = link == LinkState.READY && faultCode.isEmpty()
-    val weightValid: Boolean get() = hasSample && link == LinkState.READY && scaleState == "normal" &&
-        !motorOn && !turboActive && RobotProfiles.active.capabilities.scale
     val hasFault: Boolean get() = faultCode.isNotEmpty()
     val state: JobState? get() = if (jobState.isEmpty()) null else JobState.valueOf(jobState)
     val kind: JobKind? get() = if (jobKind.isEmpty()) null else JobKind.valueOf(jobKind)
@@ -119,17 +104,11 @@ data class Snapshot(
         "waitingStop" to waitingStop, "jobSpeed" to jobSpeed, "jobTempLevel" to jobTempLevel,
         "jobTempC" to jobTempC, "jobProgram" to jobProgram,
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed, "jobFerment" to jobFerment,
-        "standaloneManual" to standaloneManual, "guidedAdjustment" to guidedAdjustment,
-        "recipeStep" to recipeStep, "recipeStepCount" to recipeStepCount, "recipeStepVersion" to recipeStepVersion, "recipeStepPrefix" to recipeStepPrefix,
-        "stoppedWithRecipe" to stoppedWithRecipe,
+        "standaloneManual" to standaloneManual,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
-        "rxFrames" to rxFrames, "invalidFrames" to invalidFrames, "sampledTareRequestId" to sampledTareRequestId,
-    ).apply {
-        recipeJobOwner?.let { put("recipeJobOwner", it) }
-        recipeWeighGrams?.let { put("recipeWeighGrams", it) }
-        completedNormally?.let { put("completedNormally", it) }
-    }
+        "rxFrames" to rxFrames, "invalidFrames" to invalidFrames,
+    )
 
     companion object {
         fun fromMap(m: Map<String, Any?>): Snapshot {
@@ -154,15 +133,7 @@ data class Snapshot(
                 jobTempC = i("jobTempC"), jobProgram = s("jobProgram"),
                 jobReverse = b("jobReverse"), accessory = s("accessory").ifEmpty { Accessory.BLADE.name },
                 hotBlendConfirmed = b("hotBlendConfirmed"), jobFerment = b("jobFerment"), turboActive = b("turboActive"),
-                standaloneManual = b("standaloneManual"), recipeJobOwner = m["recipeJobOwner"] as? String,
-                recipeStep = (m["recipeStep"] as? Number)?.toInt() ?: -1,
-                recipeStepCount = (m["recipeStepCount"] as? Number)?.toInt() ?: 1,
-                recipeStepVersion = s("recipeStepVersion"), recipeStepPrefix = s("recipeStepPrefix"),
-                recipeWeighGrams = (m["recipeWeighGrams"] as? Number)?.toInt(),
-                guidedAdjustment = b("guidedAdjustment"),
-                stoppedWithRecipe = b("stoppedWithRecipe"),
-                completedNormally = m["completedNormally"] as? Boolean,
-                sampledTareRequestId = s("sampledTareRequestId"),
+                standaloneManual = b("standaloneManual"),
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),
                 txHex = s("txHex"), txFrames = l("txFrames"), rxFrames = l("rxFrames"), invalidFrames = l("invalidFrames"),

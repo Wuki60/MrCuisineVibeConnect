@@ -829,15 +829,14 @@ revision already has `job` `null`. `504 timeout` / `no_answer` as for the other 
 
 Empty body. Does what « Arrêter la recette » of the robot's guided-cooking screen does once its dialog is confirmed
 (the phone shows the same confirmation first): the program this recipe started stops, the session ends as not
-completed, the recipe is no longer offered on the robot's home screen (« Reprendre ») and the guided screen closes. Allowed to
+completed, the recipe is no longer offered on the robot's home screen (« Reprendre ») and the screen closes. Allowed to
 any paired phone while a guided recipe is open (`state.can.stopRecipe`), like the stop of a program; otherwise `409
 no_recipe` « Aucune recette en cours sur le robot ». Checked when the request arrives and again on the robot's main
 thread (the screen that holds the session; none: `no_recipe`). A second request is that refusal and does nothing.
-Reply `{"ok":true,"revision":…}`: the state of that revision already has `session` `null`. The journal records
-`job_stopped` « Arrêté depuis Téléphone 1 après … » when this request stops an active recipe job. It also records
-`recipe_abandoned` « Recette arrêtée depuis Téléphone 1 » with the phone as `origin` (the activity's `endOrigin`).
-An independent manual job continues, and its cooking screen stays open when it covers the recipe. `504 timeout` / `no_answer` as for the other
-commands. A robot from before this route has no `can.stopRecipe`: the phone shows no button; an older phone ignores the flag.
+Reply `{"ok":true,"revision":…}`: the state of that revision already has `session` `null`. Journal: `job_stopped`
+« Arrêté depuis Téléphone 1 après … » for the program, then `recipe_abandoned` « Recette arrêtée depuis Téléphone 1 »
+with the phone as `origin` (the activity's `endOrigin`). `504 timeout` / `no_answer` as for the other commands. A robot
+from before this route has no `can.stopRecipe`: the phone shows no button; an older phone ignores the flag.
 
 ### POST /api/robot/appearance
 
@@ -952,7 +951,7 @@ differ, so compute countdowns from the moment the response arrived, not from `se
 | `job` | the current or last job, `null` when none is shown on the robot; an ended job (`FINISHED`, `ABORTED`) stays until OK is pressed on the robot or sent by a phone (`POST /api/machine/clear`) |
 | `can` | what this phone may do now (section 6): `pause`, `resume`, `stop`, `adjust`, `tare`, `sendRecipe`, `removeWaiting`, `start`, `clear`, `favorite`, `stopRecipe`, `editRecipes`, `setAppearance`, `renamePhone`, `ownSettings` |
 | `session` | the guided recipe on the robot, `null` when none |
-| `suspendedSession` | the guided recipe left on the robot without being finished or stopped, the one its home screen offers to resume (« Reprendre »), same shape as `session`; also after a restart of Toque (verified step completions and weighing results are restored; older bookmarks retain the saved position. A run with no live machine job has `startedAt` 0 and an empty `running` list). Gone when it is resumed (it becomes `session` again), dropped on the robot, or another recipe is started. Written only when there is one and no `session` (Toque 0.12.0 or later) |
+| `suspendedSession` | the guided recipe left on the robot without being finished or stopped, the one its home screen offers to resume (« Reprendre »), same shape as `session`; also after a restart of Toque (then `startedAt` is 0, the steps before `current` are in `done`, `running` is empty). Gone when it is resumed (it becomes `session` again), dropped on the robot, or another recipe is started. Written only when there is one and no `session` (Toque 0.12.0 or later) |
 | `waiting` | the recipe waiting on the robot's home screen, `null` when none |
 | `last` | the last finished activity (journal), `null` when none ("Dernière activité") |
 | `journalSeq` | `seq` of the last journal line (0: empty); fetch `/api/journal?after=` when it moves |
@@ -1119,9 +1118,9 @@ stays untappable).
 | `step_started` | | a recipe step's program started; `stepIndex` |
 | `step_finished` | `step_end` | it finished |
 | `recipe_finished` | `job_end` | recipe done ("Bon appétit") |
-| `recipe_abandoned` | | recipe dropped or replaced before completion; a recipe waiting to resume keeps its activity open; « Recette arrêtée depuis Téléphone 1 » with the phone as `origin` when a phone stopped it (`POST /api/session/stop`) |
+| `recipe_abandoned` | | recipe left before the end; « Recette arrêtée depuis Téléphone 1 » with the phone as `origin` when a phone stopped it (`POST /api/session/stop`) |
 | `appearance` | | colour and/or theme changed from a phone (`POST /api/robot/appearance`); origin = the phone |
-| `job_started` | | standalone cooking or program, including manual cooking from a hand step, or a manual adjustment on its recipe activity. Origin is the phone for a start from `POST /api/machine/start` |
+| `job_started` | | standalone manual cooking or program started, including manual cooking from a hand step. Origin is the phone for a start from `POST /api/machine/start` |
 | `job_finished` | `job_end` | it finished |
 | `job_stopped` | `job_end` | stopped (on the robot or from a phone: `origin`); `elapsedMs` |
 | `job_cancelled` | `job_end` | cancelled after a pause longer than 10 min |
@@ -1145,16 +1144,9 @@ Programmes screen. Raising the temperature during the job (bowl below the new ta
 lowering it below the bowl's temperature does not. The sensor reads 0 below 37 °C, so 0 never counts.
 Rule: `TemperatureWatch` (core). Robots before this change never send the line.
 
-The robot's shared core carries its guided run, step range and manual-cooking ownership in
-`CookSession`, `JobSpec` and `Snapshot`. The machine controller exposes a recipe-scoped stop.
-The hub can defer journal attribution while restoring a recipe, while keeping machine controls
-live. These fields are internal to the robot and its machine IPC. Companion HTTP responses
-keep the same fields and routes.
-
-Each pause, step end and job end appears once. A completed guided step gives `step_finished`.
-An adjustment started from a recipe has `job_started` and `job_finished` on the recipe activity,
-leaving the step available to continue manually. Standalone jobs also give `job_finished`.
-A stop gives `job_stopped`. Completing the recipe gives `recipe_finished`.
+Each pause, step end and job end appears once. A completed guided step gives `step_finished`, and
+a completed standalone job gives `job_finished`. A stop gives `job_stopped`. Completing the
+recipe gives `recipe_finished`.
 
 ## 6. Command policy (fixed, the phone only displays it)
 

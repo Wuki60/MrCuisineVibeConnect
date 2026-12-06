@@ -184,10 +184,6 @@ class MachineController(
     private fun coldConfirmed(now: Long): Boolean =
         coldConfirmedEpoch == coldEpoch && now - coldConfirmedAtMs in 0..Limits.COLD_CONFIRM_MS
     private var tarePending = false
-    private var pendingTareRequestId = ""
-    private class TareReceipt(val requestId: String, val command: ByteArray, var sentAtNanos: Long)
-    private var waitingForTareReply: TareReceipt? = null
-    private var sampledTareRequestId = ""
     var standby = false
         private set
 
@@ -242,8 +238,6 @@ class MachineController(
         var pausedAt = 0L
         var endReason = ""
         var everStarted = false
-        var stoppedWithRecipe = false
-        var completedNormally = false
         /** Minuterie envoyée pendant la phase courante (octets 25-27 du Smart), hors [PhaseTimer.Total]. */
         var timerS = 0
         /** Numéro du dernier échantillon reçu au début de la phase courante. */
@@ -254,8 +248,7 @@ class MachineController(
         var lastMovingDir: Direction? = null
 
         val phase: Phase get() = spec.phases[phaseIndex]
-        val active: Boolean get() = state == JobState.STARTING || state == JobState.RUNNING ||
-            state == JobState.PAUSED || (state == JobState.STOPPING && stoppedWithRecipe)
+        val active: Boolean get() = state == JobState.STARTING || state == JobState.RUNNING || state == JobState.PAUSED
         val ended: Boolean get() = state == JobState.FINISHED || state == JobState.ABORTED
     }
 
@@ -268,16 +261,16 @@ class MachineController(
 
     // ------------------------------------------------------------------ réception
 
-    fun onBytes(data: ByteArray, length: Int = data.size, receivedAtNanos: Long = System.nanoTime()) {
+    fun onBytes(data: ByteArray, length: Int = data.size) {
         frameBuffer.clear()
         parser.feed(data, length, frameBuffer)
-        for (frame in frameBuffer) onFrame(frame, receivedAtNanos)
+        for (frame in frameBuffer) onFrame(frame)
     }
 
     val invalidFrames: Long get() = parser.invalidFrames
     val discardedBytes: Long get() = parser.discardedBytes
 
-    private fun onFrame(raw: ByteArray, receivedAtNanos: Long) {
+    private fun onFrame(raw: ByteArray) {
         val t = try {
             codec.decodeRx(raw)
         } catch (e: MccProtocolException) {
@@ -290,12 +283,6 @@ class MachineController(
         rxFrames++
         latest = t
         latestAtMs = now
-        val sentTare = waitingForTareReply
-        if (sentTare != null && receivedAtNanos >= sentTare.sentAtNanos && !t.errorDetected &&
-            codec.acknowledgesTare(sentTare.command, raw)) {
-            sampledTareRequestId = sentTare.requestId
-            waitingForTareReply = null
-        }
         bowl.onSample(t, now)
 
         when (link) {
@@ -348,8 +335,6 @@ class MachineController(
     fun onTransportUp(name: String, codec: BoardCodec = ConnectCodec) {
         transportName = name
         transportUp = true
-        waitingForTareReply = null
-        sampledTareRequestId = ""
         if (codec !== this.codec) {
             this.codec = codec
             parser = codec.newRxParser()
@@ -367,12 +352,7 @@ class MachineController(
             raiseFault(FaultCode.TRANSPORT_FAILED, tr("Liaison interrompue : %s", reason))
     }
 
-    internal fun onFrameWritten(frame: ByteArray, sentAtNanos: Long) {
-        waitingForTareReply?.takeIf { it.command === frame }?.sentAtNanos = sentAtNanos
-    }
-
     fun onWriteFailed(reason: String) {
-        waitingForTareReply = null
         raiseFault(FaultCode.WRITE_FAILED, tr("Impossible d'envoyer les commandes : %s", reason))
     }
 
@@ -400,11 +380,7 @@ class MachineController(
         // Smart : la tare part seulement entre deux trames STOP (jamais en premier arrêt après un
         // réglage actif) ; demandée pendant un programme, elle est abandonnée.
         val tare = tarePending && (!codec.tareOnlyAtRest || (wire.isRest && lastWire.isRest))
-        val tareRequestId = pendingTareRequestId.takeIf { tare }.orEmpty()
-        if (tare || !wire.isRest || !codec.tareOnlyAtRest) {
-            tarePending = false
-            pendingTareRequestId = ""
-        }
+        if (tare || !wire.isRest || !codec.tareOnlyAtRest) tarePending = false
         if (tare) {
             // Le zéro de la base va passer au poids actuel : la référence socle vide suit.
             bowl.onTareSent(latest?.weight)
@@ -414,15 +390,7 @@ class MachineController(
             else if (j.phase.timer == PhaseTimer.Total) ((j.spec.totalMs + 999) / 1000).toInt() else j.timerS
         val frame = try {
             codec.encodeTx(wire.operation, wire.speed, wire.temperatureLevel, wire.direction, tare, durationS, wire.program, wire.smartLevel, wire.programCelsius)
-                .also { encoded ->
-                    lastWire = wire
-                    if (wire.heated) invalidateCold()
-                    if (tare) {
-                        sampledTareRequestId = ""
-                        waitingForTareReply = if (tareRequestId.isNotEmpty())
-                            TareReceipt(tareRequestId, encoded, System.nanoTime()) else null
-                    }
-                }
+                .also { lastWire = wire; if (wire.heated) invalidateCold() }
         } catch (e: IllegalArgumentException) {
             // Réglage refusé par le codec (ne devrait pas arriver : vérifié au démarrage) : on arrête.
             raiseFault(FaultCode.WRITE_FAILED, tr("Réglage refusé par le protocole : %s", e.message ?: ""))
@@ -575,22 +543,9 @@ class MachineController(
             j.endReason = tr("Arrêté")
             emit(EventType.JOB_ABORTED, tr("Arrêté"))
         } else if (j.state == JobState.STOPPING) {
-            if (j.stoppedWithRecipe) return Verdict.OK
             j.state = JobState.FINISHED
         }
         noteEnd(j)
-        return Verdict.OK
-    }
-
-    /** Stops a job from this recipe, including a start that has yet to reach the UI. */
-    fun stopRecipeJob(owner: String): Verdict {
-        val current = job ?: return Verdict.OK
-        if (current.ended || owner.isEmpty() || current.spec.recipeJobOwner != owner) return Verdict.OK
-        current.stoppedWithRecipe = true
-        if (current.state != JobState.STOPPING) {
-            current.state = JobState.STOPPING
-            current.barrier = Barrier(seq, clock.nowMs())
-        }
         return Verdict.OK
     }
 
@@ -691,9 +646,9 @@ class MachineController(
      * Tare demandée par la personne. [learn] : si elle survient peu après le retour du bol, la masse
      * posée devient le bol vide de référence (désactivé pour les tares automatiques des recettes).
      */
-    fun tare(learn: Boolean = true, requestId: String = "") {
+    fun tare(learn: Boolean = true) {
         if (learn) bowl.onManualTare(latest, clock.nowMs(), busy)
-        requestTare(requestId)
+        requestTare()
     }
 
     /** Oublie le bol vide appris (réglages). */
@@ -701,9 +656,8 @@ class MachineController(
         bowl.forgetEmptyBowl()
     }
 
-    private fun requestTare(requestId: String = "") {
+    private fun requestTare() {
         tarePending = true
-        if (requestId.isNotEmpty()) pendingTareRequestId = requestId
         bowl.onTareRequested()
     }
 
@@ -801,26 +755,15 @@ class MachineController(
             }
             JobState.STOPPING -> {
                 val b = j.barrier ?: Barrier(seq, now).also { j.barrier = it }
-                val recipeOutputsOff = !j.stoppedWithRecipe || (lastWire.isRest && latest?.heaterOn == false)
-                if (recipeOutputsOff && barrierMet(b, now)) {
-                    if (j.stoppedWithRecipe) {
-                        j.state = JobState.ABORTED
-                        j.endReason = tr("Arrêté")
-                        noteEnd(j)
-                        emit(EventType.JOB_ABORTED, j.endReason)
-                    } else {
-                        j.state = JobState.FINISHED
-                        j.completedNormally = true
-                        j.endReason = tr("Terminé")
-                        noteEnd(j)
-                        emit(EventType.JOB_FINISHED, j.spec.label)
-                    }
+                if (barrierMet(b, now)) {
+                    j.state = JobState.FINISHED
+                    j.endReason = tr("Terminé")
+                    noteEnd(j)
+                    emit(EventType.JOB_FINISHED, j.spec.label)
                 } else if (now - b.sinceMs > config.stopTimeoutMs) {
-                    if (!j.stoppedWithRecipe) {
-                        j.state = JobState.FINISHED
-                        j.endReason = tr("Terminé")
-                        noteEnd(j)
-                    }
+                    j.state = JobState.FINISHED
+                    j.endReason = tr("Terminé")
+                    noteEnd(j)
                     raiseFault(FaultCode.STOP_TIMEOUT, tr("Le moteur ne s'est pas arrêté à la fin du programme"))
                 }
             }
@@ -946,7 +889,6 @@ class MachineController(
         turboStartedAt = null
         val j = job
         if (j != null && !j.ended) {
-            j.stoppedWithRecipe = false
             j.state = JobState.ABORTED
             noteEnd(j)
             j.endReason = message
@@ -1046,15 +988,6 @@ class MachineController(
             accessory = j?.spec?.accessory?.name ?: Accessory.BLADE.name,
             hotBlendConfirmed = j?.spec?.hotBlendConfirmed ?: false,
             standaloneManual = j?.spec?.standaloneManual ?: false,
-            recipeJobOwner = j?.spec?.recipeJobOwner.orEmpty(),
-            recipeStep = j?.spec?.recipeStep ?: -1,
-            recipeStepCount = j?.spec?.recipeStepCount ?: 1,
-            recipeStepVersion = j?.spec?.recipeStepVersion.orEmpty(),
-            recipeStepPrefix = j?.spec?.recipeStepPrefix.orEmpty(),
-            recipeWeighGrams = j?.spec?.recipeWeighGrams,
-            guidedAdjustment = j?.spec?.guidedAdjustment ?: false,
-            stoppedWithRecipe = j?.stoppedWithRecipe ?: false,
-            completedNormally = j?.completedNormally,
             jobFerment = j?.spec?.ferment ?: false,
             turboActive = turboStartedAt != null,
             turboRemainingMs = turboStartedAt?.let { (Limits.MAX_MS_TURBO_PRESS - (now - it)).coerceIn(0, Limits.MAX_MS_TURBO_PRESS) } ?: 0,
@@ -1065,7 +998,6 @@ class MachineController(
             txFrames = txFrames,
             rxFrames = rxFrames,
             invalidFrames = parser.invalidFrames,
-            sampledTareRequestId = sampledTareRequestId,
         )
     }
 }

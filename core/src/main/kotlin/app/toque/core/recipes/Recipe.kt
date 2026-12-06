@@ -253,39 +253,6 @@ object RecipeCodec {
         },
     )
 
-    data class GuidedSteps(val version: String, val keys: List<String>) {
-        private val prefixes by lazy {
-            var prefix = ""
-            keys.map { key -> OwnStepSettings.fingerprint("$prefix|$key").also { prefix = it } }
-        }
-
-        fun prefixAt(step: Int): String = prefixes.getOrNull(step).orEmpty()
-
-        fun preservesProgress(index: Int, savedVersion: String, verifiedPrefix: String?, resumeStep: Int): Boolean =
-            index in keys.indices && (savedVersion.isEmpty() || savedVersion == version ||
-                index <= resumeStep || (!verifiedPrefix.isNullOrEmpty() && verifiedPrefix == prefixAt(index)))
-
-        fun matchesJob(jobVersion: String, jobPrefix: String, first: Int, count: Int): Boolean {
-            if (first < 0 || count < 1 || first > keys.size - count) return false
-            return jobVersion == version || (jobPrefix.isNotEmpty() && jobPrefix == prefixAt(first + count - 1))
-        }
-
-        fun resumeAt(savedVersion: String, savedPrefix: String, step: Int): Int? {
-            if (keys.isEmpty()) return null
-            if (savedVersion.isEmpty() || savedVersion == version) return step.coerceIn(keys.indices)
-            return step.takeIf { savedPrefix.isNotEmpty() && savedPrefix == prefixAt(it) }
-        }
-    }
-
-    /** Source step identity before scaling quantities, including owner-entered machine settings. */
-    fun guidedSteps(recipe: Recipe, adjustments: RecipeAdjustments = RecipeAdjustments()): GuidedSteps {
-        val machineSettings = RecipeAdjustments(steps = adjustments.steps)
-        val steps = recipe.corrected(machineSettings).steps.map { it.copy(needsReview = false, reviewAlone = false) }
-        val fields = toMap(recipe.copy(steps = steps))["steps"].list()
-        val keys = fields.map { OwnStepSettings.fingerprint(Json.write(it)) }
-        return GuidedSteps(OwnStepSettings.fingerprint(Json.write(keys)), keys)
-    }
-
     fun fromMap(m: Map<String, Any?>, fallbackSource: RecipeSource = RecipeSource.IMPORTED): Recipe? {
         val title = m.str("title")?.trim().orEmpty()
         if (title.isEmpty()) return null

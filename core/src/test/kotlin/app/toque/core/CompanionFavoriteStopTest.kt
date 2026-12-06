@@ -77,9 +77,7 @@ class CompanionFavoriteStopTest {
             calls += "stopRecipe"
             if (!cookOpen) return CommandResult.refuse("no_recipe", "Aucune recette en cours sur le robot")
             cookOpen = false
-            controller?.let {
-                if (ownsCurrentJob) it.stopRecipeJob(CompanionData.veloute.id)
-            }
+            controller?.let { if (ownsCurrentJob && it.snapshot().jobActive) it.stop() }
             hub.endSession(false)
             return CommandResult.OK
         }
@@ -192,8 +190,7 @@ class CompanionFavoriteStopTest {
         val r = CompanionData.veloute
         host.cookOpen = true
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), waitingFor = WaitingFor.LAUNCH))
-        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 120_000, label = r.title).copy(recipeJobOwner = r.id)
-        assertTrue(b.c.startJob(job).ok)
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 120_000, label = r.title)).ok)
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), listOf(2), WaitingFor.NOTHING))
         sync(1_000)
         assertTrue(f.state(t).can.stopRecipe.allowed)
@@ -226,101 +223,6 @@ class CompanionFavoriteStopTest {
         assertEquals(1, host.calls.size)
     }
 
-    @Test fun runningRecipeStopIsJournaledOnlyAfterTheMotorStops() {
-        val b = Bench().ready()
-        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
-        val token = f.pair()
-        val recipe = CompanionData.veloute
-        f.hub.updateSession(CookSession.of(recipe, 2))
-        val job = Programs.manual(8, 0, Direction.CLOCKWISE, 60_000).copy(recipeJobOwner = recipe.id, recipeStep = 2)
-        assertTrue(b.c.startJob(job).ok)
-        b.step(3_000)
-        f.hub.updateMachine(b.snap)
-        assertTrue(b.snap.motorOn)
-
-        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
-        b.step()
-        f.hub.updateMachine(b.snap)
-        assertEquals(JobState.STOPPING, b.snap.state)
-        val stopping = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        assertFalse(stopping.entries.any { it.kind == "job_stopped" })
-
-        f.clock.advance(4_000)
-        b.step(5_000)
-        f.hub.updateMachine(b.snap)
-        assertEquals(JobState.ABORTED, b.snap.state)
-        assertFalse(b.snap.motorOn)
-        val stopped = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        assertEquals(Origin.PHONE, stopped.entries.single { it.kind == "job_stopped" }.origin.kind)
-    }
-
-    @Test fun failedRecipeStopIsJournaledAsAFault() {
-        val b = Bench().ready()
-        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
-        val token = f.pair()
-        val recipe = CompanionData.veloute
-        f.hub.updateSession(CookSession.of(recipe, 2))
-        val job = Programs.manual(8, 0, Direction.CLOCKWISE, 60_000).copy(recipeJobOwner = recipe.id, recipeStep = 2)
-        assertTrue(b.c.startJob(job).ok)
-        b.step(3_000)
-        f.hub.updateMachine(b.snap)
-
-        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
-        b.c.onWriteFailed("simulated write failure")
-        f.hub.updateMachine(b.snap)
-        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        assertFalse(page.entries.any { it.kind == "job_stopped" })
-        assertEquals(Origin.ROBOT, page.entries.single { it.kind == "job_fault" }.origin.kind)
-    }
-
-    @Test fun recipeStopDuringTheMotorBarrierKeepsThePhoneAsItsAuthor() {
-        val b = Bench().ready()
-        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
-        val token = f.pair()
-        val r = CompanionData.veloute
-        f.hub.updateSession(CookSession.of(r, 2))
-        f.hub.updateMachine(b.snap)
-        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 3_000).copy(recipeJobOwner = r.id, recipeStep = 2)
-        assertTrue(b.c.startJob(job).ok)
-        repeat(40) {
-            if (b.snap.state != JobState.STOPPING) {
-                b.step()
-                f.hub.updateMachine(b.snap)
-            }
-        }
-        assertEquals(JobState.STOPPING, b.snap.state)
-
-        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
-        f.hub.updateMachine(b.snap)
-        b.step(400)
-        f.hub.updateMachine(b.snap)
-
-        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        assertEquals(Origin.PHONE, page.entries.single { it.kind == "job_stopped" }.origin.kind)
-        assertFalse(page.entries.any { it.kind == "step_finished" })
-    }
-
-    @Test fun recipeStopIsAttributedEvenBeforeTheFirstActiveSnapshot() {
-        val b = Bench().ready()
-        val f = Fixture(Host(controller = b.c).apply { cookOpen = true })
-        val token = f.pair()
-        val r = CompanionData.veloute
-        f.hub.updateSession(CookSession.of(r, 2))
-        f.hub.updateMachine(b.snap)
-        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 60_000).copy(recipeJobOwner = r.id, recipeStep = 2)
-        assertTrue(b.c.startJob(job).ok)
-
-        assertEquals(200, f.req("POST", "/api/session/stop", token).status)
-        f.hub.updateMachine(b.snap)
-        b.step(400)
-        f.hub.updateMachine(b.snap)
-
-        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        val stop = page.entries.single { it.kind == "job_stopped" }
-        assertEquals(Origin.PHONE, stop.origin.kind)
-        assertEquals(page.entries.single { it.kind == "recipe_abandoned" }.activityId, stop.activityId)
-    }
-
     @Test fun aPhoneStoppingTheRecipeDoesNotOwnTheManualJobStop() {
         val b = Bench().ready()
         val host = Host(controller = b.c).apply {
@@ -331,7 +233,7 @@ class CompanionFavoriteStopTest {
         val token = f.pair()
         f.hub.updateMachine(b.snap)
         f.hub.updateSession(CookSession.of(CompanionData.veloute, 0, waitingFor = WaitingFor.HAND))
-        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)).ok)
+        assertTrue(b.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 60_000).copy(standaloneManual = true)).ok)
         b.step(1_000)
         f.hub.updateMachine(b.snap)
 

@@ -40,8 +40,8 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
     )
 
     class Activity(
-        val id: Long, val kind: String, val title: String, val recipeId: String, var stepCount: Int,
-        var handSteps: Int, val startedAt: Long, var summary: String, var totalMs: Long,
+        val id: Long, val kind: String, val title: String, val recipeId: String, val stepCount: Int,
+        val handSteps: Int, val startedAt: Long, var summary: String, var totalMs: Long,
     ) {
         var endedAt = 0L
         internal var completionOrder = 0L
@@ -89,9 +89,6 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
     }
 
     fun activity(id: Long): Activity? = activities.lastOrNull { it.id == id }
-
-    fun referencedSteps(activity: Activity): Set<Int> = lines.asSequence()
-        .filter { it.activityId == activity.id && it.stepIndex >= 0 }.map { it.stepIndex }.toSet()
 
     /** Dernière activité terminée. */
     fun lastEnded(): Activity? = activities.maxByOrNull { it.completionOrder }?.takeIf { it.completionOrder > 0 }

@@ -26,7 +26,6 @@ import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.UserRecipes
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.Weigh
-import app.toque.core.recipes.RecipeCodec
 import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.corrected
 import app.toque.core.recipes.unlistedWeighings
@@ -696,7 +695,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
         // La recette reçue du téléphone est lancée : elle quitte l'accueil.
         val hub = a.app.companion?.hub
         if (hub != null && isReceived()) hub.clearWaiting(WaitingEnd.LAUNCHED)
-        a.push(CookScreen(a, shown, 0, guidedSteps = RecipeCodec.guidedSteps(recipe, adjustments)))
+        a.push(CookScreen(a, shown, 0))
     }
 
     // ------------------------------------------------------------------ recette reçue du téléphone

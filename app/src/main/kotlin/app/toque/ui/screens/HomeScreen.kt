@@ -4,17 +4,12 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import app.toque.core.machine.JobState
-import app.toque.Prefs
 import app.toque.companion.RobotCompanion
 import app.toque.core.companion.WaitingEnd
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.CommunityRecipes
-import app.toque.core.recipes.Recipe
-import app.toque.core.recipes.RecipeCodec
-import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.Portions
 import app.toque.core.recipes.UserRecipes
 import app.toque.ui.Icon
@@ -53,8 +48,6 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private val knob by lazy { KnobFocus(view, HomeKnob()) }
     /** Titre de la recette guidée cherché dans la base (catalogue pas encore chargé) : une fois par recette. */
     private var titleLookup = ""
-    private var resumeIndex: Int? = null
-    private var resolvedBookmark: Pair<Prefs.GuidedProgress, Int?>? = null
     private var unsub: (() -> Unit)? = null
     private var unsubCompanion: (() -> Unit)? = null
     /** Ce qui s'adapte dans une tuile quand la barre du bas lui prend de la hauteur. */
@@ -129,23 +122,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         resumeCard.addView(cancel, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)).apply { leftMargin = Ui.u(8) })
         resumeCard.isClickable = true
         resumeCard.setOnClickListener {
-            val r = a.app.recipes.get(a.prefs.guidedRecipe)
-            if (r != null) {
-                val adjustments = a.app.recipes.adjustmentsOf(r.id)
-                val adjusted = r.adjusted(adjustments)
-                val steps = RecipeCodec.guidedSteps(r, adjustments)
-                val saved = a.prefs.guidedProgress()
-                val resolved = resolvedResumeStep(saved, steps, adjusted)
-                if (resolved == null && resumeIndex != null) {
-                    resolvedBookmark = saved to resolved
-                    refresh()
-                    return@setOnClickListener
-                }
-                a.push(CookScreen(a, adjusted, saved.step, resume = true, guidedSteps = steps))
-            } else {
-                clearGuidedProgress()
-                refresh()
-            }
+            val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
+            if (r != null) a.push(CookScreen(a, r, a.prefs.guidedStep)) else { a.prefs.guidedRecipe = ""; refresh() }
         }
         knobTargets += search to 36f
         knobTargets += recent to 28f
@@ -297,15 +275,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
     }
 
-    private var resumeJobState: JobState? = null
-
-    override fun onSnapshot(s: Snapshot) {
-        setCompact(MachineBar.shownFor(s))
-        if (s.state != resumeJobState) {
-            resumeJobState = s.state
-            if (a.prefs.guidedRecipe.isNotEmpty() && (s.state == JobState.FINISHED || s.state == JobState.ABORTED)) refresh()
-        }
-    }
+    override fun onSnapshot(s: Snapshot) = setCompact(MachineBar.shownFor(s))
 
     private fun refreshClock() {
         // Après une coupure de courant, la tablette se croit en 2010 : rien de faux tant que l'heure n'est pas réglée.
@@ -361,11 +331,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         settingsSub.visibility = if (update != null) View.VISIBLE else View.GONE
         val title = guidedTitle()
         resumeCard.visibility = if (title != null) View.VISIBLE else View.GONE
-        if (title != null) {
-            val step = resumeIndex
-            resumeText.text = if (step == null) tr("Cuisiner") + " · " + title
-                else tr("Reprendre « %s » — étape %d", title, step + 1)
-        }
+        if (title != null) resumeText.text = tr("Reprendre « %s » — étape %d", title, a.prefs.guidedStep + 1)
         refreshReceived()
     }
 
@@ -374,28 +340,12 @@ class HomeScreen(a: MainActivity) : Screen(a) {
      * encore chargé : le titre gardé dans les préférences, sinon lu dans la base à part (une ligne),
      * pour que la carte « Reprendre » soit là tout de suite.
      */
-    private fun resolvedResumeStep(saved: Prefs.GuidedProgress, steps: RecipeCodec.GuidedSteps, recipe: Recipe): Int? {
-        val suspended = a.app.companion?.hub?.suspendedRun(saved.runId)?.takeIf { it.stepVersion == steps.version }
-        return CookScreen.resolveResumePosition(saved, steps, recipe, suspended).step
-    }
-
     private fun guidedTitle(): String? {
-        val saved = a.prefs.guidedProgress()
-        val guided = saved.recipeId
+        val guided = a.prefs.guidedRecipe
         if (guided.isEmpty()) return null
-        val cached = resolvedBookmark?.takeIf { it.first == saved }
-        resumeIndex = if (cached != null) cached.second else saved.step
         val repo = a.app.recipes
         if (repo.loaded) {
-            val title = repo.index.entry(guided)?.title ?: run {
-                if (runCatching { repo.get(guided) == null }.getOrDefault(false)) clearGuidedProgress()
-                return null
-            }
-            runCatching {
-                val source = repo.get(guided) ?: return@runCatching
-                val adjustments = repo.adjustmentsOf(guided)
-                resumeIndex = resolvedResumeStep(saved, RecipeCodec.guidedSteps(source, adjustments), source.adjusted(adjustments))
-            }
+            val title = repo.index.entry(guided)?.title ?: return null
             if (a.prefs.guidedTitle != "$guided\t$title") a.prefs.guidedTitle = "$guided\t$title"
             return title
         }
@@ -444,14 +394,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     override fun onShow() {
         refreshClock()
         refresh()
-        val removeCatalogueListener = a.app.recipes.onChange { refresh() }
-        val removeAdjustmentListener = a.app.recipes.onAdjusted { id ->
-            if (id == a.prefs.guidedRecipe && a.current === this) refresh()
-        }
-        unsub = {
-            removeCatalogueListener()
-            removeAdjustmentListener()
-        }
+        unsub = a.app.recipes.onChange { refresh() }
         unsubCompanion = a.app.companion?.onChange { ch -> if (ch == RobotCompanion.Change.WAITING) refreshReceived() }
         a.updates.onChange = { refresh() }
         view.removeCallbacks(tick)
@@ -468,11 +411,6 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         view.removeCallbacks(tick)
     }
 
-    private fun clearGuidedProgress() {
-        a.prefs.clearGuidedProgress()
-        a.app.companion?.hub?.clearSuspended()
-    }
-
     /** Retire la recette en cours de l'accueil (sans toucher à un programme qui tourne). */
     private fun abandonGuided() {
         if (a.snapshot.busy) {
@@ -481,7 +419,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
         a.confirm(tr("Abandonner la recette"), tr("Elle ne sera plus proposée sur l'accueil. Vous pourrez la recommencer depuis les recettes."),
             tr("Abandonner"), icon = Icon.Kind.CLOSE) {
-            clearGuidedProgress()
+            a.prefs.guidedRecipe = ""
+            a.prefs.guidedStep = 0
+            a.app.companion?.hub?.clearSuspended()
             refresh()
         }
     }

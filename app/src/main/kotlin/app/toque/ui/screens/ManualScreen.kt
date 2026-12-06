@@ -40,20 +40,8 @@ class ManualScreen(
     a: MainActivity,
     preset: app.toque.core.recipes.StepMachine? = null,
     internal val standaloneManual: Boolean = false,
-    private val adjustment: GuidedAdjustment? = null,
     private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
 ) : Screen(a) {
-    class GuidedAdjustment(
-        val label: String,
-        val owner: String,
-        val step: Int,
-        val stepVersion: String,
-        val stepPrefix: String,
-        val matchesJob: (Snapshot) -> Boolean,
-        val canStart: () -> Boolean,
-        val onStarted: () -> Unit,
-    )
-
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
 
     /** Températures du robot choisi (le Smart a 40 °C en plus) ; chauffe sans mélange seulement s'il la sait faire. */
@@ -199,32 +187,10 @@ class ManualScreen(
         refresh()
     }
 
-    private fun spec(hot: Boolean = false) = set.spec(hot).let { job ->
-        job.copy(
-            label = adjustment?.label ?: job.label,
-            standaloneManual = standaloneManual,
-            recipeJobOwner = adjustment?.owner.orEmpty(),
-            recipeStep = adjustment?.step ?: -1,
-            recipeStepVersion = adjustment?.stepVersion.orEmpty(),
-            recipeStepPrefix = adjustment?.stepPrefix.orEmpty(),
-            guidedAdjustment = adjustment != null,
-        )
-    }
-
-    private val scopedToJob = standaloneManual || adjustment != null
+    private fun spec(hot: Boolean = false) = set.spec(hot).copy(standaloneManual = standaloneManual)
 
     private fun followsManualJob(s: Snapshot): Boolean =
-        onPick == null && s.kind == JobKind.MANUAL && when {
-            adjustment != null -> s.recipeJobOwner == adjustment.owner && s.recipeStep == adjustment.step &&
-                adjustment.matchesJob(s)
-            standaloneManual -> s.standaloneManual
-            else -> true
-        }
-
-    private fun canControlJob(s: Snapshot): Boolean =
-        followsManualJob(s) || (adjustment != null && s.kind == JobKind.MANUAL &&
-            s.recipeStepCount > 1 && s.recipeJobOwner == adjustment.owner &&
-            adjustment.matchesJob(s) && adjustment.step in s.recipeStep until s.recipeStep + s.recipeStepCount)
+        s.kind == JobKind.MANUAL && (!standaloneManual || s.standaloneManual)
 
     private fun start() {
         onPick?.let { pick ->
@@ -233,16 +199,14 @@ class ManualScreen(
             return
         }
         val s = a.snapshot
-        if (s.state == JobState.PAUSED && canControlJob(s)) {
+        if (standaloneManual && s.busy && !followsManualJob(s)) return
+        if (s.state == JobState.PAUSED && followsManualJob(s)) {
             a.machine.resume(s.hotBlendConfirmed) { a.refusal(it) }
             return
         }
-        if (scopedToJob && s.busy) return
         configuredSeconds = seconds
         startedHere = true
-        a.startJob(spec(), canStart = { adjustment?.canStart?.invoke() != false }) { v ->
-            if (v.ok) adjustment?.onStarted?.invoke() else startedHere = false
-        }
+        a.startJob(spec()) { v -> if (!v.ok) startedHere = false }
     }
 
     private fun sendAdjust() {
@@ -331,8 +295,8 @@ class ManualScreen(
     private fun showRing(s: Snapshot) {
         val editing = pendingEdit || SystemClock.uptimeMillis() < ownTargetUntil
         // °C exacts du programme (40 °C sur le Smart), pas le niveau de Toque juste en dessous.
-        val followsTarget = !scopedToJob || followsManualJob(s) || (s.phaseCount > 1 && canControlJob(s))
-        val target = if (s.jobActive && followsTarget && s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
+        val target = if (s.jobActive && (!standaloneManual || s.standaloneManual) &&
+            s.jobTempLevel > 0 && !editing) s.jobTempC else tempC
         ring.set(if (s.hasSample) s.actualTempC else 0, target, s.speedLevel)
     }
 
@@ -394,7 +358,7 @@ class ManualScreen(
     override fun onKnobPress(): Boolean {
         if (onPick != null) { start(); return true }
         val s = a.snapshot
-        if (scopedToJob && s.busy && !canControlJob(s)) return true
+        if (standaloneManual && s.busy && !followsManualJob(s)) return true
         when {
             s.state == JobState.RUNNING -> a.machine.pause { a.refusal(it) }
             else -> start()

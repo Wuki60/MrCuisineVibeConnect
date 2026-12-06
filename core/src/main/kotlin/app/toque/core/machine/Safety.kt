@@ -103,6 +103,7 @@ data class JobSpec(
     val cyclic: Boolean,
     val accessory: Accessory = Accessory.BLADE,
     val hotBlendConfirmed: Boolean = false,
+    val standaloneManual: Boolean = false,
     /**
      * Smart, Malaxer de l'écran Fonctions : comme l'appli d'origine, le pétrissage suivant attend
      * 30 min ([Limits.KNEAD_COOLDOWN_MS]). Pas posé pour les étapes « Pétrir » des recettes.
@@ -113,14 +114,6 @@ data class JobSpec(
      * qui peut durer [Limits.MAX_MS_FERMENT]. Gardé par [SafetyPolicy.checkJob], réglages en cours compris.
      */
     val ferment: Boolean = false,
-    val standaloneManual: Boolean = false,
-    val recipeJobOwner: String = "",
-    val recipeStep: Int = -1,
-    val recipeStepCount: Int = 1,
-    val recipeStepVersion: String = "",
-    val recipeStepPrefix: String = "",
-    val recipeWeighGrams: Int? = null,
-    val guidedAdjustment: Boolean = false,
 ) {
     /** Programme à étapes de l'appli d'origine du Smart : chaque phase est une trame capturée. */
     val capturedSteps: Boolean get() = phases.size > 1 && phases.all { it.setting.program != null }
@@ -559,27 +552,15 @@ object Programs {
     fun forSmart(spec: JobSpec): JobSpec {
         // Programme à étapes de l'appli d'origine : déjà au format du Smart.
         if (spec.phases.isNotEmpty() && spec.phases.all { it.setting.program != null }) return spec
-
-        fun withOriginalJobDetails(converted: JobSpec) = converted.copy(
-            accessory = spec.accessory,
-            hotBlendConfirmed = spec.hotBlendConfirmed,
-            recipeJobOwner = spec.recipeJobOwner,
-            recipeStep = spec.recipeStep,
-            recipeStepCount = spec.recipeStepCount,
-            recipeStepVersion = spec.recipeStepVersion,
-            recipeStepPrefix = spec.recipeStepPrefix,
-            recipeWeighGrams = spec.recipeWeighGrams,
-        )
-
         val s = when (spec.kind) {
             // Malaxer déjà au format du Smart ([smartKnead], pâte liquide) : gardé. Tout autre
             // pétrissage (recettes) suit le Malaxer pâte ferme de l'appli d'origine.
             JobKind.KNEAD -> spec.phases.singleOrNull()?.setting
                 ?.takeIf { it.operation == Operation.KNEAD && it.speed == 4 && it.temperatureLevel == 0 && !spec.cyclic }
-                ?: return withOriginalJobDetails(smartMalaxerFerme(spec.totalMs, spec.label))
+                ?: return smartMalaxerFerme(spec.totalMs, spec.label).copy(accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed)
             JobKind.STEAM -> Setting(Operation.STEAM, 1, 17, CW)
             // Rissoler / Saisir : rythme de l'appli d'origine (5 s vitesse 1 / 30 s repos, 130 °C).
-            JobKind.TOAST -> return withOriginalJobDetails(smartSaisir(spec.totalMs, spec.label))
+            JobKind.TOAST -> return smartSaisir(spec.totalMs, spec.label).copy(accessory = spec.accessory, hotBlendConfirmed = spec.hotBlendConfirmed)
             else -> return spec
         }
         return spec.copy(phases = listOf(Phase(s, spec.totalMs)), cyclic = false)

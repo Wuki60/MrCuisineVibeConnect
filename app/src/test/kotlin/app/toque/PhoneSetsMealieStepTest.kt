@@ -240,18 +240,19 @@ class PhoneSetsMealieStepTest {
         assertNotNull(findShown("ÉTAPE 3 SUR 4"))
         assertNotNull(findShown(handStep))
 
+        click("Précédent")
+        assertFalse(buttonOf("Ajuster à la main").isEnabled)
+        assertTrue(activity.snapshot.standaloneManual)
+        click("Suivant")
+
         decor.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
         decor.layout(0, 0, 1024, 600)
-        val caption = requireNotNull(findShown("Durée lue dans l'étape"))
-        val readout = (caption.parent as ViewGroup).getChildAt(0) as TextView
-        assertEquals("05:00", readout.text.toString())
-        for (part in listOf(caption, readout)) {
-            val visible = Rect()
-            assertTrue("The step duration must fit while the machine bar is open",
-                part.getGlobalVisibleRect(visible) && part.height == visible.height() && part.width == visible.width())
-            assertTrue(part.layout.height <= part.height - part.paddingTop - part.paddingBottom)
-        }
+        val duration = requireNotNull(findShown("Durée lue dans l'étape"))
+        val visible = Rect()
+        assertTrue("The step duration must fit while the machine bar is open",
+            duration.getGlobalVisibleRect(visible) && duration.height == visible.height())
+        assertTrue(duration.layout.height <= duration.height - duration.paddingTop - duration.paddingBottom)
     }
 
     @Test fun manualShortcutStaysDisabledWhenResumingDuringAGuidedJob() {
@@ -260,7 +261,6 @@ class PhoneSetsMealieStepTest {
             Step("", StepMachine(seconds = 60, speed = 1)),
             Step("Laisser reposer."),
         ))
-        app().recipes.upsertAll(listOf(recipe))
         activity.push(CookScreen(activity, recipe, 0))
         buttonOf("Lancer").performClick()
         buttonOf("Suivant").performClick()
@@ -268,7 +268,7 @@ class PhoneSetsMealieStepTest {
 
         activity.back()
         waitFor("guided job running") { activity.snapshot.state == JobState.RUNNING }
-        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep, resume = true))
+        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep))
         assertNotNull(findShown("ÉTAPE 2 SUR 2"))
         assertFalse(buttonOf("Cuisson manuelle").isEnabled)
     }
@@ -311,79 +311,6 @@ class PhoneSetsMealieStepTest {
 
         activity.back()
         assertEquals(1, activity.depth)
-    }
-
-    @Test fun aGuidedAdjustmentLeavesAnIndependentJobAloneAndItsOwnJobStopsWithTheRecipe() {
-        start()
-        val phone = pairPhone()
-        val recipe = soupe.copy(steps = listOf(
-            Step("Laisser reposer."),
-            Step("", StepMachine(seconds = 60, speed = 3)),
-        ))
-        app().recipes.upsertAll(listOf(recipe))
-        activity.push(CookScreen(activity, recipe, 0))
-        click("Cuisson manuelle")
-        click("Démarrer")
-        waitFor("independent job running") { activity.snapshot.state == JobState.RUNNING }
-        activity.back()
-        click("Suivant")
-        click("Ajuster à la main")
-        (activity.current as ManualScreen).onKnobPress()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(400))
-        assertEquals(JobState.RUNNING, activity.snapshot.state)
-
-        activity.machine.stop()
-        waitFor("independent job stopped") { activity.snapshot.state == JobState.ABORTED }
-        click("OK")
-        click("Démarrer")
-        waitFor("guided adjustment running") { activity.snapshot.state == JobState.RUNNING }
-        assertEquals(listOf(1), offMain { phone.state().session?.running })
-
-        activity.home()
-        idle()
-        activity.push(CookScreen(activity, recipe, app().prefs.guidedStep, resume = true))
-        assertEquals(listOf(1), offMain { phone.state().session?.running })
-        offMain { phone.stopRecipe() }
-        waitFor("guided adjustment stopped") { activity.snapshot.state == JobState.ABORTED }
-    }
-
-    @Test fun aGuidedAdjustmentKeepsRotaryPauseAndResumeForAChain() {
-        start()
-        app().prefs.chainSteps = true
-        val machine = StepMachine(seconds = 60, speed = 3)
-        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("", machine)))
-        activity.push(CookScreen(activity, recipe, 0))
-        click("Lancer")
-        waitFor("guided chain running") { activity.snapshot.state == JobState.RUNNING }
-        assertEquals(2, activity.snapshot.phaseCount)
-
-        click("Ajuster à la main")
-        val adjust = activity.current as ManualScreen
-        adjust.onKnobPress()
-        waitFor("guided chain paused") { activity.snapshot.state == JobState.PAUSED }
-        adjust.onKnobPress()
-        waitFor("guided chain resumed") { activity.snapshot.state == JobState.RUNNING }
-    }
-
-    @Test fun aGuidedChainAdvancesWhileItsAdjustmentsAreOpen() {
-        start()
-        app().prefs.chainSteps = true
-        val machine = StepMachine(seconds = 4, speed = 3)
-        val hand = "Laisser refroidir."
-        val recipe = soupe.copy(steps = listOf(Step("", machine), Step("", machine), Step(hand)))
-        activity.push(CookScreen(activity, recipe, 0))
-        click("Lancer")
-        waitFor("guided chain running") { activity.snapshot.state == JobState.RUNNING }
-        click("Ajuster à la main")
-
-        waitFor("second phase in the guide bookmark") { app().prefs.guidedProgress().step == 1 }
-        waitFor("guided chain finished") { activity.snapshot.state == JobState.FINISHED }
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_600))
-        assertTrue(activity.current is ManualScreen)
-        activity.back()
-        idle()
-        assertNotNull(findShown("ÉTAPE 3 SUR 3"))
-        assertNotNull(findShown(hand))
     }
 
     @Test fun aSettingFromThePhoneIsMarkedOnTheRecipePageAndCheckedBeforeItRuns() {

@@ -174,22 +174,6 @@ class SmartControllerTest {
         assertEquals(0, b.last().function)
     }
 
-    @Test fun stoppingARecipeStopsItsConvertedSmartProgram() {
-        val recipeId = "recipe-1"
-        val jobs = listOf(Programs.knead(90_000), Programs.toast(60_000))
-        for (job in jobs) {
-            val b = SmartBench().ready()
-            val verdict = b.c.startJob(job.copy(recipeJobOwner = recipeId, hotBlendConfirmed = true))
-            assertTrue(verdict.message, verdict.ok)
-            b.step(1_000)
-            assertEquals(JobState.RUNNING.name, b.snap.jobState)
-            b.c.stopRecipeJob(recipeId)
-            b.step(4_000)
-            assertEquals(JobState.ABORTED.name, b.snap.jobState)
-            assertEquals(0, b.last().function)
-        }
-    }
-
     @Test fun heat37OneMinuteUsesSmartLevelOne() {
         val b = SmartBench().ready()
         assertTrue(b.c.startJob(Programs.manual(1, Mcc.levelForCelsius(37), Direction.CLOCKWISE, 60_000)).ok)

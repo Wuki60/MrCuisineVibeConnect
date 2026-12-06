@@ -42,9 +42,6 @@ import app.toque.core.machine.JobState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.Programs
 import app.toque.core.protocol.Direction
-import app.toque.core.recipes.Step
-import app.toque.core.recipes.StepMachine
-import app.toque.core.recipes.Weigh
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -410,118 +407,6 @@ class CompanionHubTest {
         assertEquals("recipe", state(f, t).last?.kind)
     }
 
-    @Test fun finishingAnAdjustmentLeavesTheRecipeActivityOpen() {
-        val b = Bench().ready()
-        val f = HubFixture(FakeHost(b.c))
-        val token = f.pair()
-        val recipe = CompanionData.veloute
-        f.hub.updateSession(CookSession.of(recipe, 2, running = listOf(2)))
-        f.hub.updateMachine(b.snap)
-        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)
-            .copy(recipeJobOwner = recipe.id, guidedAdjustment = true)
-        assertTrue(b.c.startJob(spec).ok)
-        b.step(600)
-        f.hub.updateMachine(b.snap)
-        b.step(3_500)
-        f.hub.updateMachine(b.snap)
-        f.hub.endSession(completed = true)
-
-        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        assertTrue(page.entries.any { it.kind == "job_finished" })
-        assertFalse(page.entries.any { it.kind == "step_finished" })
-        assertTrue(page.entries.any { it.kind == "recipe_finished" })
-    }
-
-    @Test fun restoringARecipeDoesNotHideTheRunningJobFromThePhone() {
-        val b = Bench().ready()
-        val f = HubFixture(FakeHost(b.c))
-        val token = f.pair()
-        val recipe = CompanionData.veloute
-        val guided = CookSession.of(recipe, 2, runId = "saved-run")
-        f.hub.prepareSuspendedRecipeRestore(guided.runId)
-        f.hub.updateMachine(b.snap)
-        val job = Programs.manual(1, 0, Direction.CLOCKWISE, 60_000)
-            .copy(recipeJobOwner = guided.runId, recipeStep = 2)
-        assertTrue(b.c.startJob(job).ok)
-        b.step(600)
-        f.hub.updateMachine(b.snap)
-        assertTrue(state(f, token).can.stop.allowed)
-
-        f.hub.suspendSession(guided)
-        f.hub.finishSuspendedRecipeRestore()
-
-        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        val started = page.entries.single { it.kind == "step_started" }
-        assertEquals(2, started.stepIndex)
-        assertEquals(recipe.id, page.activities.single { it.id == started.activityId }.recipeId)
-    }
-
-    @Test fun aFinishedJobCannotCompleteAWeighingStepWithANewTarget() {
-        val f = HubFixture()
-        val weighAndCook = Step("", StepMachine(seconds = 5, speed = 1), Weigh("Onion", 200))
-        val recipe = CompanionData.veloute.copy(steps = listOf(weighAndCook, Step("Serve")))
-        val runId = "saved-run"
-        f.hub.suspendSession(CookSession.of(recipe, 0, weighed = mapOf(0 to 200), runId = runId))
-        f.hub.updateMachine(Snaps.running().copy(jobState = "FINISHED", recipeJobOwner = runId,
-            recipeStep = 0, recipeWeighGrams = 200, completedNormally = true))
-        assertEquals(1, f.hub.suspendedRun(runId)?.current)
-
-        val larger = recipe.copy(steps = listOf(weighAndCook.copy(weigh = Weigh("Onion", 300)), Step("Serve")))
-        f.hub.suspendSession(CookSession.of(larger, 1, runId = runId))
-
-        val restored = requireNotNull(f.hub.suspendedRun(runId))
-        assertEquals(0, restored.current)
-        assertEquals(WaitingFor.WEIGH, restored.waitingFor)
-        assertFalse(0 in restored.done)
-        assertNull(restored.steps[0].weighedG)
-    }
-
-    @Test fun restoredPauseKeepsAnInterveningLidOpenEvent() {
-        val f = HubFixture()
-        val token = f.pair()
-        val runId = "saved-run"
-        f.hub.prepareSuspendedRecipeRestore(runId)
-        f.hub.updateMachine(Snaps.running().copy(recipeJobOwner = runId))
-        f.hub.updateMachine(Snaps.paused("USER").copy(recipeJobOwner = runId))
-        assertTrue(state(f, token).can.resume.allowed)
-        f.hub.onMachineEvent(MachineEvent(EventType.LID_OPENED, "Couvercle ouvert"))
-        assertFalse(state(f, token).can.resume.allowed)
-
-        f.hub.suspendSession(CookSession.of(CompanionData.veloute, 2, runId = runId))
-        f.hub.finishSuspendedRecipeRestore()
-
-        assertEquals("lid_opened_during_pause", state(f, token).can.resume.code)
-    }
-
-    @Test fun resumingDuringALiveStepKeepsItsJournalActivity() {
-        val b = Bench().ready()
-        val f = HubFixture(FakeHost(b.c))
-        val token = f.pair()
-        val recipe = CompanionData.veloute
-        val guided = CookSession.of(recipe, 2, running = listOf(2))
-        f.hub.updateSession(guided)
-        f.hub.updateMachine(b.snap)
-        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 3_000)
-            .copy(recipeJobOwner = guided.runId, recipeStep = 2)
-        assertTrue(b.c.startJob(spec).ok)
-        b.step(600)
-        f.hub.updateMachine(b.snap)
-
-        f.hub.endSession(completed = false, resumable = true)
-        f.hub.updateSession(guided)
-        b.step(4_000)
-        f.hub.updateMachine(b.snap)
-        f.hub.endSession(completed = true)
-
-        val page = JournalPage.fromMap(f.json(f.req("GET", "/api/journal", token)))
-        val started = page.entries.single { it.kind == "step_started" }
-        val finished = page.entries.single { it.kind == "step_finished" }
-        assertEquals(1, page.entries.count { it.kind == "recipe_started" })
-        assertFalse(page.entries.any { it.kind == "recipe_abandoned" })
-        assertEquals(started.activityId, finished.activityId)
-        assertEquals("finished", page.activities.single { it.id == started.activityId }.outcome)
-    }
-
     @Test fun journalTracksJobsSessionsAndAlertsWithSequenceNumbers() {
         val b = Bench().ready()
         val f = HubFixture(FakeHost(b.c))
@@ -539,7 +424,7 @@ class CompanionHubTest {
         f.hub.updateSession(CookSession.of(r, 1, setOf(0), waitingFor = WaitingFor.WEIGH))
         f.hub.updateSession(CookSession.of(r, 1, setOf(0), waitingFor = WaitingFor.WEIGH))
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), waitingFor = WaitingFor.LAUNCH, weighed = mapOf(1 to 21)))
-        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000).copy(recipeJobOwner = r.id)
+        val spec = Programs.manual(1, 0, Direction.CLOCKWISE, 2_000)
         assertTrue(b.c.startJob(spec).ok)
         f.hub.updateSession(CookSession.of(r, 2, setOf(0, 1), listOf(2), WaitingFor.NOTHING, mapOf(1 to 21)))
         sync()

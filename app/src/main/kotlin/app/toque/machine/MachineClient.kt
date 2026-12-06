@@ -37,11 +37,9 @@ class MachineClient(private val context: Context) {
     private val eventListeners = ArrayList<(MachineEvent) -> Unit>()
     private val pending = HashMap<Int, (Verdict) -> Unit>()
     private var nextId = 1
-    private val pendingStarts = ArrayList<JobSpec>()
+    private var pendingStarts = 0
     private var acceptedStart: JobSpec? = null
-    val isStartingJob: Boolean get() = pendingStarts.isNotEmpty() || acceptedStart != null
-    fun isStartingRecipeJob(owner: String): Boolean =
-        pendingStarts.any { it.recipeJobOwner == owner } || acceptedStart?.recipeJobOwner == owner
+    val isStartingJob: Boolean get() = pendingStarts > 0 || acceptedStart != null
     private var service: Messenger? = null
     private var bound = false
     private val main = Handler(Looper.getMainLooper())
@@ -50,7 +48,9 @@ class MachineClient(private val context: Context) {
         when (msg.what) {
             Ipc.SNAPSHOT -> {
                 snapshot = Ipc.bundleToSnapshot(msg.data)
-                if (snapshot.jobActive && snapshot.jobLabel == acceptedStart?.label) acceptedStart = null
+                val starting = acceptedStart
+                if (starting != null && snapshot.jobActive && snapshot.jobLabel == starting.label &&
+                    snapshot.standaloneManual == starting.standaloneManual) acceptedStart = null
                 heard = true
                 for (l in ArrayList(snapshotListeners)) l(snapshot)
             }
@@ -124,10 +124,11 @@ class MachineClient(private val context: Context) {
     }
 
     fun start(spec: JobSpec, cb: (Verdict) -> Unit) {
-        pendingStarts += spec
+        pendingStarts++
         sendRaw(Ipc.START_JOB, Ipc.jobToBundle(spec)) { verdict ->
-            pendingStarts.remove(spec)
-            if (verdict.ok && (!snapshot.busy || snapshot.jobLabel != spec.label)) {
+            pendingStarts--
+            if (verdict.ok && (!snapshot.busy || snapshot.jobLabel != spec.label ||
+                    snapshot.standaloneManual != spec.standaloneManual)) {
                 // A successful reply can arrive before the first snapshot of the new job.
                 acceptedStart = spec
                 main.postDelayed({ if (acceptedStart === spec) acceptedStart = null }, 5_000)
@@ -139,14 +140,9 @@ class MachineClient(private val context: Context) {
     fun resume(hot: Boolean = false, cb: (Verdict) -> Unit) =
         sendRaw(Ipc.RESUME, Bundle().apply { putBoolean("hot", hot) }, cb)
     fun stop(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.STOP, null, cb)
-    fun stopRecipeJob(owner: String) =
-        sendRaw(Ipc.STOP, Bundle().apply { putString("recipeJobOwner", owner) }, null)
     fun clearFinished(cb: ((Verdict) -> Unit)? = null) = sendRaw(Ipc.CLEAR, null, cb)
     /** [auto] : tare faite par Toque (recette), qui n'apprend jamais le poids du bol vide. */
-    fun tare(auto: Boolean = false, requestId: String = "") = sendRaw(Ipc.TARE, Bundle().apply {
-        putBoolean("auto", auto)
-        putString("requestId", requestId)
-    }, null)
+    fun tare(auto: Boolean = false) = sendRaw(Ipc.TARE, if (auto) Bundle().apply { putBoolean("auto", true) } else null, null)
     fun forgetEmptyBowl() = sendRaw(Ipc.FORGET_BOWL, null, null)
     fun acknowledge(cb: (Verdict) -> Unit) = sendRaw(Ipc.ACK_FAULT, null, cb)
     fun turboDown(accessory: Accessory, cb: (Verdict) -> Unit) =

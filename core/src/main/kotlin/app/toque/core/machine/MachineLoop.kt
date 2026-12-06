@@ -192,9 +192,7 @@ class MachineLoop(
         val t = transport
         if (t != null) {
             try {
-                val sentAtNanos = System.nanoTime()
                 t.write(frame)
-                controller.onFrameWritten(frame, sentAtNanos)
             } catch (e: IOException) {
                 controller.onWriteFailed(e.message ?: tr("erreur d'écriture"))
                 closeTransport(t, tr("écriture impossible"))
@@ -253,10 +251,9 @@ class MachineLoop(
                 val n = t.read(buffer)
                 if (n < 0) break
                 if (n == 0) continue
-                val receivedAtNanos = System.nanoTime()
                 val copy = buffer.copyOf(n)
                 exec.execute {
-                    if (transport === t) controller.onBytes(copy, n, receivedAtNanos)
+                    if (transport === t) controller.onBytes(copy, n)
                 }
             }
         } catch (e: IOException) {

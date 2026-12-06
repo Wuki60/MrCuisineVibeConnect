@@ -245,34 +245,6 @@ class ControllerTest {
         assertTrue(b.c.acknowledgeFault().ok)
     }
 
-    @Test fun recipeStopCanCancelAnAcceptedStartOnlyForItsOwnSession() {
-        val b = Bench().ready()
-        val manual = Programs.manual(3, 0, Direction.CLOCKWISE, 60_000)
-        assertTrue(b.c.startJob(manual.copy(recipeJobOwner = "recipe-2")).ok)
-        b.c.stopRecipeJob("recipe-1")
-        assertEquals(JobState.STARTING.name, b.snap.jobState)
-
-        b.c.stopRecipeJob("recipe-2")
-        b.step(400)
-        assertEquals(JobState.ABORTED.name, b.snap.jobState)
-        assertEquals(Operation.STOP.wire, b.lastOp())
-        assertFalse(b.events.any { it.type == EventType.JOB_STARTED })
-    }
-
-    @Test fun recipeStopKeepsWaitingForTheMotorWhenTheTimerHasEnded() {
-        val b = Bench().ready()
-        val recipeId = "recipe-1"
-        assertTrue(b.c.startJob(Programs.manual(3, 0, Direction.CLOCKWISE, 3_000).copy(recipeJobOwner = recipeId)).ok)
-        repeat(40) { if (b.snap.state != JobState.STOPPING) b.step() }
-        assertEquals(JobState.STOPPING, b.snap.state)
-
-        b.c.stopRecipeJob(recipeId)
-        assertEquals(JobState.STOPPING, b.snap.state)
-        b.step(1_000)
-        assertEquals(JobState.ABORTED, b.snap.state)
-        assertFalse(b.events.any { it.type == EventType.JOB_FINISHED })
-    }
-
     @Test fun stopThenStartAlwaysEmitsStopAndWaitsForStoppedMotor() {
         val b = Bench().ready()
         b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))
@@ -288,24 +260,6 @@ class ControllerTest {
         assertTrue(after.take(firstStart).all { it[1] == Operation.STOP.wire })
         // la base simulée met plusieurs centaines de ms à s'arrêter depuis la vitesse 8
         assertTrue("redémarrage trop tôt : $firstStart trames", firstStart >= 5)
-    }
-
-    @Test fun aSecondTareIsConfirmedOnlyByItsOwnSample() {
-        val b = Bench().ready()
-        b.c.tare(learn = false, requestId = "flour")
-        b.step()
-        assertEquals("flour", b.snap.sampledTareRequestId)
-        val earlierSample = b.board.feed(b.c.tick()).single()
-        val earlierReadAt = System.nanoTime()
-
-        b.c.tare(learn = false, requestId = "sugar")
-        assertEquals("flour", b.snap.sampledTareRequestId)
-        val frame = b.c.tick()
-        b.c.onFrameWritten(frame, System.nanoTime())
-        b.c.onBytes(earlierSample, receivedAtNanos = earlierReadAt)
-        assertEquals("", b.snap.sampledTareRequestId)
-        for (sample in b.board.feed(frame)) b.c.onBytes(sample)
-        assertEquals("sugar", b.snap.sampledTareRequestId)
     }
 
     @Test fun boardWithoutRpmWaitsBeforeRestarting() {

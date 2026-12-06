@@ -367,11 +367,7 @@ class MainActivity : Activity() {
         unsubscribe = app.machine.onSnapshot { s ->
             topBar.update(s)
             machineBar.update(s)
-            val screen = stack.lastOrNull()
-            screen?.onSnapshot(s)
-            if (screen !is CookScreen && !s.recipeJobOwner.isNullOrEmpty()) {
-                stack.filterIsInstance<CookScreen>().lastOrNull { it.followsRecipeJob(s) }?.onCoveredMachineSnapshot(s)
-            }
+            stack.lastOrNull()?.onSnapshot(s)
             standby.onSnapshot(s)
             splash.onSnapshot(s, app.machine.heard)
             knobRing(s)
@@ -736,13 +732,8 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ évènements machine
 
     private fun onMachineEvent(e: MachineEvent) {
-        val screen = current
-        val covered = if (e.type == EventType.JOB_FINISHED && screen !is CookScreen) {
-            stack.filterIsInstance<CookScreen>().lastOrNull { it.followsRecipeJob(snapshot) }
-        } else null
-        val ownSound = screen?.ownsFinishSound(e) == true || covered?.ownsFinishSound(e) == true
-        screen?.onEvent(e)
-        covered?.onEvent(e)
+        val ownSound = current?.ownsFinishSound(e) == true
+        current?.onEvent(e)
         if (e.type != EventType.LINK_CHANGED && e.type != EventType.PHASE_CHANGED) standby.poke()
         when (e.type) {
             EventType.JOB_FINISHED -> if (!ownSound) chime(2)
@@ -908,16 +899,8 @@ class MainActivity : Activity() {
      * Démarre un programme ; si le contenu est chaud, demande d'abord la confirmation
      * de mixage (comme l'appli d'origine, mais avant tout mouvement).
      */
-    fun startJob(
-        spec: JobSpec,
-        onHotConfirmed: () -> Unit = {},
-        onHotAsked: () -> Unit = {},
-        canStart: () -> Boolean = { true },
-        done: (Verdict) -> Unit = {},
-    ) {
-        if (!canStart()) return
+    fun startJob(spec: JobSpec, onHotConfirmed: () -> Unit = {}, onHotAsked: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
         machine.start(spec) { v ->
-            if (!canStart()) return@start
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
                 onHotAsked()
                 confirm(
@@ -931,7 +914,6 @@ class MainActivity : Activity() {
                         if (prefs.hotRamp) " " + tr("La vitesse montera progressivement.") else "",
                     tr("Mixer quand même"), icon = Icon.Kind.THERMO,
                 ) {
-                    if (!canStart()) return@confirm
                     onHotConfirmed()
                     machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> refusal(v2); done(v2) }
                 }

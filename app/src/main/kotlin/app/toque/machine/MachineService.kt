@@ -283,10 +283,7 @@ class MachineService : Service() {
                 val hot = data.getBoolean("hot")
                 l.post { c -> reply(to, id, c.resume(hot)) }
             }
-            Ipc.STOP -> {
-                val owner = data.getString("recipeJobOwner")
-                l.post { c -> reply(to, id, if (owner == null) c.stop() else c.stopRecipeJob(owner)) }
-            }
+            Ipc.STOP -> l.post { c -> reply(to, id, c.stop()) }
             Ipc.CLEAR -> l.post { c -> c.clearFinished(); reply(to, id, Verdict.OK) }
             Ipc.ADJUST -> {
                 val speed = if (data.containsKey("speed")) data.getInt("speed") else null
@@ -306,8 +303,7 @@ class MachineService : Service() {
             Ipc.CONFIRM_COLD -> l.post { c -> reply(to, id, c.confirmCold()) }
             Ipc.TARE -> {
                 val learn = !data.getBoolean("auto")
-                val requestId = data.getString("requestId").orEmpty()
-                l.post { c -> c.tare(learn, requestId) }
+                l.post { c -> c.tare(learn) }
             }
             Ipc.FORGET_BOWL -> l.post { c -> c.forgetEmptyBowl() }
             Ipc.ACK_FAULT -> l.post { c -> reply(to, id, c.acknowledgeFault()) }

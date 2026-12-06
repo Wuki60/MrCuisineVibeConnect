@@ -231,48 +231,6 @@ class Prefs(context: Context) {
     /** Recette guidée en cours (id + étape), pour reprendre après un redémarrage. */
     var guidedRecipe: String by stringPref("guidedRecipe", "")
     var guidedStep: Int by intPref("guidedStep", 0)
-    val guidedRun: String get() = p.getString("guidedRun", "").orEmpty()
-
-    data class GuidedProgress(
-        val recipeId: String, val step: Int, val runId: String, val stepVersion: String, val stepPrefix: String,
-        val done: Set<Int>?, val weighed: Map<Int, Int>, val weighTargets: Map<Int, Int>, val verifiedPrefixes: Map<Int, String>,
-        val tareOnEntry: Boolean,
-    )
-
-    fun guidedProgress(): GuidedProgress =
-        GuidedProgress(guidedRecipe, guidedStep, guidedRun, p.getString("guidedStepVersion", "").orEmpty(),
-            p.getString("guidedStepPrefix", "").orEmpty(),
-            p.getStringSet("guidedDone", null)?.mapNotNull { it.toIntOrNull() }?.toSet(),
-            guidedWeights("guidedWeighed"), guidedWeights("guidedWeighTargets"),
-            p.getStringSet("guidedVerifiedPrefixes", emptySet()).orEmpty().mapNotNull { pair ->
-                pair.substringBefore(':').toIntOrNull()?.let { it to pair.substringAfter(':') }
-            }.toMap(), p.getBoolean("guidedTareOnEntry", false))
-
-    private fun guidedWeights(key: String): Map<Int, Int> =
-        p.getStringSet(key, emptySet()).orEmpty().mapNotNull { pair ->
-            val step = pair.substringBefore(':').toIntOrNull()
-            val grams = pair.substringAfter(':').toIntOrNull()
-            if (step == null || grams == null) null else step to grams
-        }.toMap()
-
-    fun clearGuidedProgress() {
-        p.edit().remove("guidedRecipe").remove("guidedStep").remove("guidedRun").remove("guidedStepVersion").remove("guidedStepPrefix")
-            .remove("guidedDone").remove("guidedWeighed").remove("guidedWeighTargets").remove("guidedVerifiedPrefixes").remove("guidedTareOnEntry").apply()
-    }
-
-    fun saveGuidedProgress(
-        recipeId: String, step: Int, runId: String, stepVersion: String, stepPrefix: String,
-        done: Set<Int>, weighed: Map<Int, Int>, weighTargets: Map<Int, Int>, verifiedPrefixes: Map<Int, String>,
-        tareOnEntry: Boolean,
-    ) {
-        p.edit().putString("guidedRecipe", recipeId).putInt("guidedStep", step)
-            .putString("guidedRun", runId).putString("guidedStepVersion", stepVersion).putString("guidedStepPrefix", stepPrefix)
-            .putStringSet("guidedDone", done.map { it.toString() }.toSet())
-            .putStringSet("guidedWeighed", weighed.map { (i, grams) -> "$i:$grams" }.toSet())
-            .putStringSet("guidedWeighTargets", weighTargets.map { (i, grams) -> "$i:$grams" }.toSet())
-            .putStringSet("guidedVerifiedPrefixes", verifiedPrefixes.map { (i, prefix) -> "$i:$prefix" }.toSet())
-            .putBoolean("guidedTareOnEntry", tareOnEntry).apply()
-    }
     /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
     var guidedTitle: String by stringPref("guidedTitle", "")
 
