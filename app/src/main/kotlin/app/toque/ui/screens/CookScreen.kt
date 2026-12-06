@@ -576,11 +576,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                     panel.addView(Ui.text(c, tr("Quantités pour %s", Portions.label(recipe.servings, recipe.servingUnit)), 16f, Ui.TEXT2), Ui.lp(t = 4))
                 }
             } else {
-                // Une durée seulement : en grand, comme sur la maquette.
-                val box = Ui.vertical(c, Gravity.CENTER)
-                box.addView(Icon(c, Icon.Kind.TIMER, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)))
-                box.addView(Ui.text(c, Ui.clock(seconds * 1000L), 44f, Ui.TEXT, Ui.LIGHT), Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
-                box.addView(Ui.text(c, tr("Durée lue dans l'étape"), 16f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
+                val box = Ui.horizontal(c, Gravity.CENTER)
+                box.addView(Icon(c, Icon.Kind.TIMER, Ui.ACCENT_INK), Ui.lp(Ui.u(36), Ui.u(36), r = 12))
+                val duration = Ui.vertical(c)
+                duration.addView(Ui.text(c, Ui.clock(seconds * 1000L), 34f, Ui.TEXT, Ui.LIGHT), Ui.lp(Ui.WRAP, Ui.WRAP))
+                duration.addView(Ui.text(c, tr("Durée lue dans l'étape"), 16f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP))
+                box.addView(duration, Ui.lp(Ui.WRAP, Ui.WRAP))
                 panel.addView(box, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
             }
         }
@@ -723,6 +724,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 }
             }
         }
+        Ui.setButtonEnabled(manualCookingBtn, !launchedActive(s))
         val running = ownsLaunchedJob(s)
         if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
             s.state != JobState.FINISHED && s.state != JobState.ABORTED) {

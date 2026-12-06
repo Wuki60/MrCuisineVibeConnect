@@ -221,6 +221,7 @@ class PhoneSetsMealieStepTest {
         }
         click("Suivant")
         assertNotNull(findShown("ÉTAPE 3 SUR 4"))
+        assertFalse(buttonOf("Cuisson manuelle").isEnabled)
         waitFor("guided job finished") { activity.snapshot.state == JobState.FINISHED }
         click("OK")
         waitFor("guided job dismissed") { !activity.snapshot.jobActive }
@@ -242,8 +243,8 @@ class PhoneSetsMealieStepTest {
         decor.layout(0, 0, 1024, 600)
         val duration = requireNotNull(findShown("Durée lue dans l'étape"))
         val visible = Rect()
-        assertTrue("The step duration should be visible with the machine bar open", duration.getGlobalVisibleRect(visible))
-        assertEquals(duration.height, visible.height())
+        assertTrue("The step duration must fit while the machine bar is open",
+            duration.getGlobalVisibleRect(visible) && duration.height == visible.height())
         assertTrue(duration.layout.height <= duration.height - duration.paddingTop - duration.paddingBottom)
     }
 
