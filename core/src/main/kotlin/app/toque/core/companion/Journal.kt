@@ -30,8 +30,8 @@ object Alerts {
 }
 
 /**
- * Journal d'activité, borné : [maxEntries] lignes et [maxActivities] activités, les plus anciennes
- * sortent d'abord. Pas sûr entre fils : [CompanionHub] l'appelle sous son verrou.
+ * Bounded journal with up to [maxEntries] entries and [maxActivities] activities. Old completed
+ * activities are evicted before open ones. [CompanionHub] accesses it under its lock.
  */
 class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
     private class Line(
@@ -71,7 +71,10 @@ class Journal(val maxEntries: Int = 300, val maxActivities: Int = 60) {
               summary: String = "", totalMs: Long = 0): Activity {
         val a = Activity(nextActivity++, kind, title, recipeId, stepCount, handSteps, at, summary, totalMs)
         activities += a
-        while (activities.size > maxActivities) activities.removeAt(0)
+        while (activities.size > maxActivities) {
+            val oldestCompleted = activities.indexOfFirst { it.completionOrder > 0 }
+            activities.removeAt(oldestCompleted.coerceAtLeast(0))
+        }
         return a
     }
 

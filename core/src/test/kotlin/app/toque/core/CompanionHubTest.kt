@@ -476,6 +476,21 @@ class CompanionHubTest {
         assertEquals(Alerts.WAITING, next.entries[0].alert)
     }
 
+    @Test fun journalRetainsAnOpenRecipeAcrossCompletedManualRuns() {
+        val journal = Journal(maxActivities = 2)
+        val recipe = journal.start(1, "recipe", "Soup")
+        repeat(4) { index ->
+            val start = 2L * index + 2
+            val manual = journal.start(start, "manual", "Manual")
+            journal.end(manual, start + 1, "finished")
+        }
+
+        assertNotNull(journal.activity(recipe.id))
+        journal.end(recipe, 12, "finished")
+        assertEquals(recipe.id, journal.lastEnded()?.id)
+        assertEquals(2, journal.page(0, 100, "").activities.size)
+    }
+
     @Test fun journalIsBounded() {
         val j = Journal(maxEntries = 5, maxActivities = 2)
         repeat(12) { j.add(it.toLong(), "k", "t$it") }
