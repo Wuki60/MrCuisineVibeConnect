@@ -273,10 +273,10 @@ object AdbWifiJob {
         return true
     }
 
-    /** Au démarrage du robot (BootReceiver) : coupe ADB par Wi-Fi si besoin, puis [done], sur le fil de travail. */
+    /** Au démarrage du robot (BootReceiver) : conserve ADB par Wi-Fi dans le fork, puis [done]. */
     fun resetOnBoot(log: Logbook?, done: () -> Unit) {
         worker.execute {
-            try { AdbWifi.disableOnBoot(log) } catch (_: Exception) {} finally { done() }
+            done()
         }
     }
 

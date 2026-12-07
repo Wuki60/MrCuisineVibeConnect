@@ -1105,5 +1105,7 @@
   "Clair": "Jasny",
   "Sombre uni": "Płaski ciemny",
   "Noël": "Boże Narodzenie",
-  "Le robot est occupé ou une recette attend déjà": "Robot jest zajęty albo przepis już czeka"
+  "Le robot est occupé ou une recette attend déjà": "Robot jest zajęty albo przepis już czeka",
+  "Émulation des programmes du Smart": "Emulacja programów Smart",
+  "Ajoute les programmes automatiques du Smart, adaptés aux paliers de température du Connect.": "Dodaje programy automatyczne Smart, dostosowane do progów temperatury Connect."
 }
