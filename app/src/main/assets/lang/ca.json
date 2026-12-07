@@ -1108,5 +1108,11 @@
   "Le robot est occupé ou une recette attend déjà": "El robot està ocupat o ja hi ha una recepta en espera",
   "Durée minimale : %s": "Durada mínima: %s",
   "De %s à %s": "De %s a %s",
-  "Valider": "Confirmar"
+  "Valider": "Confirmar",
+  "Température %d °C maximum": "%d °C com a màxim",
+  "Ramenée à %d °C, le cran du robot juste en dessous": "Ajustada a %d °C, el nivell del robot just per sota",
+  "Sous %d °C, pas de chauffe": "Per sota de %d °C, sense escalfar",
+  "Vitesse %d minimum": "Velocitat %d com a mínim",
+  "De %d à %d °C, 0 : sans chauffe": "De %d a %d °C, 0: sense escalfar",
+  "De %d à %d avec ce réglage": "De %d a %d amb aquest ajust"
 }

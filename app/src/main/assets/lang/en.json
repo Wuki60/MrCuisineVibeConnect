@@ -1108,5 +1108,11 @@
   "Le robot est occupé ou une recette attend déjà": "The robot is busy or a recipe is already waiting",
   "Durée minimale : %s": "Minimum duration: %s",
   "De %s à %s": "From %s to %s",
-  "Valider": "Confirm"
+  "Valider": "Confirm",
+  "Température %d °C maximum": "%d °C maximum",
+  "Ramenée à %d °C, le cran du robot juste en dessous": "Set to %d °C, the robot's step just below",
+  "Sous %d °C, pas de chauffe": "Below %d °C, no heating",
+  "Vitesse %d minimum": "Speed %d minimum",
+  "De %d à %d °C, 0 : sans chauffe": "From %d to %d °C, 0: no heating",
+  "De %d à %d avec ce réglage": "From %d to %d with this setting"
 }

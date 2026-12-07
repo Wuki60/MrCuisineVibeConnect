@@ -1108,5 +1108,11 @@
   "Le robot est occupé ou une recette attend déjà": "Робот зайнятий або рецепт уже чекає",
   "Durée minimale : %s": "Мінімальна тривалість: %s",
   "De %s à %s": "Від %s до %s",
-  "Valider": "Підтвердити"
+  "Valider": "Підтвердити",
+  "Température %d °C maximum": "Не більше %d °C",
+  "Ramenée à %d °C, le cran du robot juste en dessous": "Встановлено %d °C, найближчий нижчий рівень робота",
+  "Sous %d °C, pas de chauffe": "Нижче %d °C без нагрівання",
+  "Vitesse %d minimum": "Швидкість щонайменше %d",
+  "De %d à %d °C, 0 : sans chauffe": "Від %d до %d °C, 0: без нагрівання",
+  "De %d à %d avec ce réglage": "Від %d до %d з цим налаштуванням"
 }
