@@ -87,6 +87,13 @@ appairé ne le voit pas, même sur le même Wi-Fi. L'écran d'appairage et *Rég
 les téléphones appairés : renommez-les, retirez ceux qui ne servent plus, ou mettez-en un en **lecture
 seule** (il suit le robot sans rien commander : écran mural, domotique).
 
+**iOS** : [Toque Companion pour iPhone](https://github.com/niklasbeinghaus/ToqueCompanion-iOS) par
+@niklasbeinghaus est un client iPhone natif écrit à partir du protocole décrit dans ce document : il suit
+la cuisson, met en pause, reprend et arrête, parcourt et envoie des recettes, tient une liste de courses,
+et ajoute un compte à rebours sur l'écran verrouillé, des notifications d'étape et des commandes Siri.
+Sources disponibles (PolyForm Noncommercial) ; le suivi du robot est gratuit, les commandes demandent un
+achat intégré unique. Aucune modification de Toque n'est nécessaire.
+
 **Home Assistant** : [Toque Companion for Home Assistant](https://github.com/gornog/toque-companion-homeassistant)
 de @gornog (dans HACS) montre l'état du robot dans Home Assistant par le même appairage, avec seulement
 Pause, Stop et Tare, ou aucune commande en mode *capteurs seulement*. Pour un tel client, appairez-le en

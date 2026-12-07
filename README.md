@@ -87,6 +87,12 @@ Wi-Fi. The pairing screen and *Settings › Phone* list the paired phones: renam
 you no longer use, or set one **read-only** (it follows the robot and commands nothing: a wall screen,
 home automation).
 
+**iOS**: [Toque Companion for iPhone](https://github.com/niklasbeinghaus/ToqueCompanion-iOS) by
+@niklasbeinghaus is a native iPhone client written from the protocol in this document: it follows the
+cook, pauses, resumes and stops, browses and sends recipes, keeps a shopping list, and adds a Lock
+Screen countdown, step notifications and Siri commands. Source available (PolyForm Noncommercial);
+following the robot is free, the commands need a one-time in-app purchase. No change to Toque is needed.
+
 **Home Assistant**: [Toque Companion for Home Assistant](https://github.com/gornog/toque-companion-homeassistant)
 by @gornog (in HACS) shows the robot's state in Home Assistant through the same pairing, with only
 Pause, Stop and Tare, or none in its *sensor only* mode. For such a client, pair it read-only.
