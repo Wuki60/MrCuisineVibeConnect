@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
@@ -11,6 +12,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
+import app.toque.Prefs
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
@@ -20,6 +22,7 @@ import app.toque.core.machine.LinkState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
+import app.toque.prefs.PrefsStore
 
 /** Côté interface : liaison avec [MachineService]. Tous les rappels arrivent sur le fil principal. */
 class MachineClient(private val context: Context) {
@@ -39,7 +42,24 @@ class MachineClient(private val context: Context) {
     private var nextId = 1
     private var service: Messenger? = null
     private var bound = false
+    private var prefsListening = false
     private val main = Handler(Looper.getMainLooper())
+    private val appContext: Context get() = context.applicationContext ?: context
+    private val prefs: Prefs by lazy { Prefs(appContext) }
+    private val sharedPrefs: SharedPreferences by lazy {
+        appContext.getSharedPreferences(PrefsStore.FILE_NAME, Context.MODE_PRIVATE)
+    }
+
+    private val pendingConfigSync = Runnable {
+        if (service != null) sendRaw(Ipc.UPDATE_CONFIG, configPayload(), null)
+    }
+
+    /** Référence forte : [SharedPreferences] ne garde que des références faibles sur les écouteurs. */
+    private val prefsListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if ((key == null || key in MachineConfig.PREF_KEYS) && service != null) {
+            scheduleConfigSync()
+        }
+    }
 
     private val incoming = Messenger(Handler(Looper.getMainLooper()) { msg ->
         when (msg.what) {
@@ -63,7 +83,8 @@ class MachineClient(private val context: Context) {
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = Messenger(binder)
-            sendRaw(Ipc.REGISTER, null, null)
+            main.removeCallbacks(pendingConfigSync)
+            sendRaw(Ipc.REGISTER, configPayload(), null)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -74,9 +95,26 @@ class MachineClient(private val context: Context) {
         }
     }
 
+    private fun configBundle(): Bundle = Ipc.configToBundle(MachineConfig.fromPrefs(prefs))
+
+    private fun configPayload(): Bundle = Bundle().apply {
+        putBundle(Ipc.EXTRA_CONFIG, configBundle())
+    }
+
+    private fun scheduleConfigSync() {
+        main.removeCallbacks(pendingConfigSync)
+        main.post(pendingConfigSync)
+    }
+
     fun connect() {
+        if (!prefsListening) {
+            prefsListening = true
+            sharedPrefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        }
         if (bound) return
-        val intent = Intent(context, MachineService::class.java)
+        val intent = Intent(context, MachineService::class.java).apply {
+            putExtra(Ipc.EXTRA_CONFIG, configBundle())
+        }
         context.startService(intent)
         bound = context.bindService(intent, connection, Context.BIND_AUTO_CREATE or Context.BIND_IMPORTANT)
     }
@@ -135,7 +173,18 @@ class MachineClient(private val context: Context) {
 
     /** Smart : la personne confirme que le contenu est froid (température pas encore mesurée), avant le Turbo. */
     fun confirmCold(cb: (Verdict) -> Unit) = sendRaw(Ipc.CONFIRM_COLD, null, cb)
-    fun reconfigure(cb: (Verdict) -> Unit) = sendRaw(Ipc.RECONFIGURE, null, cb)
+
+    fun reconfigure(cb: (Verdict) -> Unit) {
+        main.removeCallbacks(pendingConfigSync)
+        sendRaw(Ipc.RECONFIGURE, configPayload(), cb)
+    }
+
+    /** Propage la configuration courante à [MachineService] sans redémarrer la liaison si seul le contrôleur change. */
+    fun updateConfig(cb: ((Verdict) -> Unit)? = null) {
+        main.removeCallbacks(pendingConfigSync)
+        sendRaw(Ipc.UPDATE_CONFIG, configPayload(), cb)
+    }
+
     fun suspendPort(cb: (Verdict) -> Unit) = sendRaw(Ipc.SUSPEND_PORT, null, cb)
     fun resumePort(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.RESUME_PORT, null, cb)
     fun setStandby(enabled: Boolean) =

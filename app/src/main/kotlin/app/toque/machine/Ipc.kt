@@ -1,8 +1,11 @@
 package app.toque.machine
 
 import android.os.Bundle
+import app.toque.Prefs
+import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
+import app.toque.core.machine.ControllerConfig
 import app.toque.core.machine.JobKind
 import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Phase
@@ -14,6 +17,77 @@ import app.toque.core.machine.Violation
 import app.toque.core.protocol.Direction
 import app.toque.core.protocol.Operation
 import app.toque.core.protocol.SmartProgram
+import app.toque.core.robot.RobotProfile
+import app.toque.core.robot.RobotProfiles
+
+/**
+ * Sous-ensemble des réglages de [Prefs] nécessaires au processus `:machine`, transporté par IPC
+ * (`Intent` et `Messenger`) pour ne plus dépendre du mode multi-processus déprécié de [android.content.SharedPreferences].
+ */
+data class MachineConfig(
+    val mode: Prefs.Mode = Prefs.Mode.DEMO,
+    val language: String = I18n.AUTO,
+    val twinHost: String = "127.0.0.1",
+    val twinPort: Int = 8765,
+    val robotId: String = "",
+    val serialDevice: String = RobotProfiles.MC_CONNECT.serialDevice,
+    val vendorPackage: String = RobotProfiles.MC_CONNECT.vendorPackage,
+    val requireBowl: Boolean = false,
+    val invertBowl: Boolean = false,
+    val hotRamp: Boolean = true,
+    val bowlAutoZero: Boolean = true,
+    val emptyBowlG: Int = 0,
+) {
+    val robotConfirmed: Boolean get() = RobotProfiles.byId(robotId) != null
+    val robot: RobotProfile get() = RobotProfiles.byId(robotId) ?: RobotProfiles.MC_CONNECT
+
+    fun toControllerConfig(bowlBitSeated: Boolean?): ControllerConfig = ControllerConfig(
+        requireBowl = requireBowl,
+        invertBowl = invertBowl,
+        hotRamp = hotRamp,
+        bowlAutoZero = bowlAutoZero,
+        emptyBowlG = emptyBowlG,
+        bowlBitSeated = bowlBitSeated,
+    )
+
+    fun sameTransportOrRobot(other: MachineConfig): Boolean =
+        mode == other.mode &&
+            twinHost == other.twinHost &&
+            twinPort == other.twinPort &&
+            robotId == other.robotId &&
+            serialDevice == other.serialDevice &&
+            vendorPackage == other.vendorPackage
+
+    fun sameControllerFlags(other: MachineConfig): Boolean =
+        requireBowl == other.requireBowl &&
+            invertBowl == other.invertBowl &&
+            hotRamp == other.hotRamp &&
+            bowlAutoZero == other.bowlAutoZero
+
+    companion object {
+        /** Clés de [Prefs] propagées au processus `:machine` lorsqu'elles changent côté interface. */
+        val PREF_KEYS: Set<String> = setOf(
+            "mode", "language", "twinHost", "twinPort", "robotId",
+            "serialDevice", "vendorPackage", "requireBowl", "invertBowl",
+            "hotRamp", "bowlAutoZero", "emptyBowlG",
+        )
+
+        fun fromPrefs(prefs: Prefs): MachineConfig = MachineConfig(
+            mode = prefs.mode,
+            language = prefs.language,
+            twinHost = prefs.twinHost,
+            twinPort = prefs.twinPort,
+            robotId = prefs.robotId,
+            serialDevice = prefs.serialDevice,
+            vendorPackage = prefs.vendorPackage,
+            requireBowl = prefs.requireBowl,
+            invertBowl = prefs.invertBowl,
+            hotRamp = prefs.hotRamp,
+            bowlAutoZero = prefs.bowlAutoZero,
+            emptyBowlG = prefs.emptyBowlG,
+        )
+    }
+}
 
 /** Messages échangés entre l'interface et le processus machine. */
 object Ipc {
@@ -37,13 +111,49 @@ object Ipc {
     const val FORGET_BOWL = 25
     const val STANDBY = 26
     const val SKIP_PREHEAT = 27
+    const val UPDATE_CONFIG = 28
 
     /** Clé de la langue de l'interface, jointe à chaque commande. */
     const val LANG = "lang"
+    /** Clé de la configuration machine ([MachineConfig]) jointe aux messages et `Intent`. */
+    const val EXTRA_CONFIG = "config"
 
     const val SNAPSHOT = 100
     const val EVENT = 101
     const val REPLY = 102
+
+    fun configToBundle(c: MachineConfig): Bundle = Bundle().apply {
+        putString("mode", c.mode.key)
+        putString("language", c.language)
+        putString("twinHost", c.twinHost)
+        putInt("twinPort", c.twinPort)
+        putString("robotId", c.robotId)
+        putString("serialDevice", c.serialDevice)
+        putString("vendorPackage", c.vendorPackage)
+        putBoolean("requireBowl", c.requireBowl)
+        putBoolean("invertBowl", c.invertBowl)
+        putBoolean("hotRamp", c.hotRamp)
+        putBoolean("bowlAutoZero", c.bowlAutoZero)
+        putInt("emptyBowlG", c.emptyBowlG)
+    }
+
+    fun bundleToConfig(b: Bundle?): MachineConfig? {
+        if (b == null || !b.containsKey("mode")) return null
+        return MachineConfig(
+            mode = Prefs.Mode.of(b.getString("mode")),
+            language = b.getString("language") ?: I18n.AUTO,
+            twinHost = b.getString("twinHost") ?: "127.0.0.1",
+            twinPort = b.getInt("twinPort", 8765),
+            robotId = b.getString("robotId") ?: "",
+            serialDevice = b.getString("serialDevice") ?: RobotProfiles.MC_CONNECT.serialDevice,
+            vendorPackage = b.getString("vendorPackage") ?: RobotProfiles.MC_CONNECT.vendorPackage,
+            requireBowl = b.getBoolean("requireBowl", false),
+            invertBowl = b.getBoolean("invertBowl", false),
+            hotRamp = b.getBoolean("hotRamp", true),
+            bowlAutoZero = b.getBoolean("bowlAutoZero", true),
+            emptyBowlG = b.getInt("emptyBowlG", 0),
+        )
+    }
 
     fun snapshotToBundle(s: Snapshot): Bundle {
         val b = Bundle()
