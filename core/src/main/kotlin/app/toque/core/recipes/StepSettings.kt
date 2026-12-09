@@ -158,7 +158,7 @@ object StepSettings {
      * décrire (programme du Smart hors de sa plage) est refusé.
      */
     fun refusal(m: StepMachine, robot: RobotProfile): String? = try {
-        editor(m, robot) ?: m.violations().firstOrNull()?.message ?: RecipeCompat.stepReason(m, robot)
+        editor(m, robot) ?: m.violations(robot).firstOrNull()?.message ?: RecipeCompat.stepReason(m, robot)
     } catch (_: IllegalStateException) {
         impossible(m)
     } catch (_: IllegalArgumentException) {

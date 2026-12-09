@@ -8,6 +8,7 @@ import app.toque.core.recipes.RecipeAdjustments
 import app.toque.core.recipes.RecipeRules
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepSettings
+import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
 
 /*
@@ -141,7 +142,14 @@ object OwnStepEdits {
      * déjà celui de l'étape (le même réglage du propriétaire, ou, sans réglage à soi, celui de la recette quand il
      * n'est pas à vérifier) n'est pas récrit : il garde son auteur.
      */
-    fun decide(read: OwnStepsRead?, index: Int, key: String, machine: StepMachine?, clear: Boolean): OwnStepWrite {
+    fun decide(
+        read: OwnStepsRead?,
+        index: Int,
+        key: String,
+        machine: StepMachine?,
+        clear: Boolean,
+        robot: RobotProfile = RobotProfiles.active,
+    ): OwnStepWrite {
         if (read == null) return OwnStepWrite(error = EditError(404, "not_found", tr("Recette introuvable")))
         if (!OwnStepSettings.appliesTo(read.source)) return OwnStepWrite(error = notAllowed())
         val keys = OwnStepSettings.keys(read.source)
@@ -151,10 +159,10 @@ object OwnStepEdits {
         val src = read.source.steps[index]
         if (cur != null && cur.machine == machine) return OwnStepWrite(index, machine)
         if (cur == null && machine == src.machine && !src.needsReview) return OwnStepWrite(index, machine)
-        OwnStepSettings.problem(read.source, index, machine)?.let { p ->
+        OwnStepSettings.problem(read.source, index, machine, robot)?.let { p ->
             return OwnStepWrite(error = EditError(422, p.code, tr("Étape %d : %s", index + 1, p.message), "steps", index))
         }
-        if (machine != null) StepSettings.refusal(machine, RobotProfiles.active)?.let { why ->
+        if (machine != null) StepSettings.refusal(machine, robot)?.let { why ->
             return OwnStepWrite(error = EditError(422, RecipeRules.STEP_MACHINE, tr("Étape %d : %s", index + 1, why), "steps", index))
         }
         return OwnStepWrite(index, machine, changed = true)

@@ -1,55 +1,31 @@
 package app.toque
 
 import android.content.Context
-import android.content.SharedPreferences
-import app.toque.ui.ThemePalettes
-import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.ring.Rgb
 import app.toque.core.ring.RingLook
 import app.toque.core.robot.RobotProfile
-import app.toque.core.robot.RobotProfiles
-import kotlin.properties.ReadWriteProperty
-import kotlin.reflect.KProperty
+import app.toque.prefs.MachinePrefs
+import app.toque.prefs.PrefsStore
+import app.toque.prefs.RecipePrefs
+import app.toque.prefs.RingPrefs
+import app.toque.prefs.SyncPrefs
+import app.toque.prefs.UiPrefs
 
 /**
- * Réglages persistants, lisibles par les deux processus (interface et machine).
- * Les réglages lus par `:machine` utilisent `commit()` (`sync = true`) pour une visibilité
- * inter-processus immédiate ; les réglages propres à l'interface utilisent `apply()` (non bloquant).
+ * Réglages persistants de Toque (fichier privé `toque`).
+ * Les réglages lus par `:machine` sont propagés par IPC via [app.toque.machine.MachineClient]
+ * (et relus une fois au démarrage à froid de [app.toque.machine.MachineService]).
+ * Chaque domaine est regroupé dans `app.toque.prefs` tout en conservant l'API directe de [Prefs].
  */
 class Prefs(context: Context) {
-    @Suppress("DEPRECATION")
-    private val p: SharedPreferences = context.getSharedPreferences("toque", Context.MODE_MULTI_PROCESS)
-
-    private fun SharedPreferences.Editor.save(sync: Boolean) {
-        if (sync) commit() else apply()
-    }
-
-    private fun boolPref(key: String, default: Boolean, sync: Boolean = false) = object : ReadWriteProperty<Any?, Boolean> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): Boolean = p.getBoolean(key, default)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) { p.edit().putBoolean(key, value).save(sync) }
-    }
-
-    private fun intPref(key: String, default: Int, sync: Boolean = false) = object : ReadWriteProperty<Any?, Int> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): Int = p.getInt(key, default)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Int) { p.edit().putInt(key, value).save(sync) }
-    }
-
-    private fun longPref(key: String, default: Long, sync: Boolean = false) = object : ReadWriteProperty<Any?, Long> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): Long = p.getLong(key, default)
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Long) { p.edit().putLong(key, value).save(sync) }
-    }
-
-    private fun stringPref(key: String, default: String, sync: Boolean = false) = object : ReadWriteProperty<Any?, String> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): String = p.getString(key, default) ?: default
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: String) { p.edit().putString(key, value).save(sync) }
-    }
-
-    private fun stringSetPref(key: String, sync: Boolean = false) = object : ReadWriteProperty<Any?, Set<String>> {
-        override fun getValue(thisRef: Any?, property: KProperty<*>): Set<String> = HashSet(p.getStringSet(key, emptySet()) ?: emptySet())
-        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Set<String>) { p.edit().putStringSet(key, HashSet(value)).save(sync) }
-    }
+    private val store = PrefsStore(context)
+    private val machine = MachinePrefs(store)
+    private val ui = UiPrefs(store)
+    private val knobRing = RingPrefs(store) { ui.themeId }
+    private val recipes = RecipePrefs(store)
+    private val sync = SyncPrefs(store)
 
     enum class Mode(val key: String, private val fr: String) {
         DEMO("demo", trKey("Démo (base simulée)")),
@@ -63,328 +39,205 @@ class Prefs(context: Context) {
         }
     }
 
-    // --- Réglages partagés avec le processus :machine (commit synchrone) ---
+    // --- Machine et robot ---
 
-    var mode: Mode
-        get() = Mode.of(p.getString("mode", null))
-        set(v) { p.edit().putString("mode", v.key).commit() }
-
+    var mode: Mode by machine::mode
     /** Langue de l'interface : « auto » (celle du système), « fr » ou « en ». */
-    var language: String by stringPref("language", I18n.AUTO, sync = true)
-
-    var twinHost: String by stringPref("twinHost", "127.0.0.1", sync = true)
-    var twinPort: Int by intPref("twinPort", 8765, sync = true)
-
+    var language: String by machine::language
+    var twinHost: String by machine::twinHost
+    var twinPort: Int by machine::twinPort
     /**
-     * Robot confirmé par la personne (identifiant de [RobotProfiles]) ; vide tant qu'elle ne l'a pas
+     * Robot confirmé par la personne (identifiant de [app.toque.core.robot.RobotProfiles]) ; vide tant qu'elle ne l'a pas
      * confirmé : la liaison avec la base reste alors fermée en « Machine réelle ».
      */
-    var robotId: String by stringPref("robotId", "", sync = true)
-
-    val robotConfirmed: Boolean get() = RobotProfiles.byId(robotId) != null
-
+    var robotId: String by machine::robotId
+    val robotConfirmed: Boolean get() = machine.robotConfirmed
     /** Fiche du robot choisi (le Connect tant que rien n'est confirmé, comme avant les fiches). */
-    val robot: RobotProfile get() = RobotProfiles.byId(robotId) ?: RobotProfiles.MC_CONNECT
-
+    val robot: RobotProfile get() = machine.robot
     /** Port série : réglage manuel sur le Connect (ancien réglage), sinon celui de la fiche. */
-    var serialDevice: String
-        get() = (if (robot === RobotProfiles.MC_CONNECT) p.getString("serialDevice", null) else null) ?: robot.serialDevice
-        set(v) { p.edit().putString("serialDevice", v).commit() }
-
+    var serialDevice: String by machine::serialDevice
     /** Appli d'origine : réglage manuel sur le Connect (ancien réglage), sinon celle de la fiche. */
-    var vendorPackage: String
-        get() = (if (robot === RobotProfiles.MC_CONNECT) p.getString("vendorPackage", null) else null) ?: robot.vendorPackage
-        set(v) { p.edit().putString("vendorPackage", v).commit() }
-
-    var requireBowl: Boolean by boolPref("requireBowl", false, sync = true)
+    var vendorPackage: String by machine::vendorPackage
+    var requireBowl: Boolean by machine::requireBowl
     /** Capteur du bol lu à l'envers (bases qui signalent « bol » quand il est retiré). */
-    var invertBowl: Boolean by boolPref("invertBowl", false, sync = true)
+    var invertBowl: Boolean by machine::invertBowl
     /** Montée progressive de la vitesse quand le contenu est chaud (≥ 60 °C). */
-    var hotRamp: Boolean by boolPref("hotRamp", true, sync = true)
+    var hotRamp: Boolean by machine::hotRamp
     /** Balance remise à zéro quand le bol vide est replacé sur le socle. */
-    var bowlAutoZero: Boolean by boolPref("bowlAutoZero", true, sync = true)
+    var bowlAutoZero: Boolean by machine::bowlAutoZero
     /** Masse du bol vide apprise (g), 0 = inconnue. */
-    var emptyBowlG: Int by intPref("emptyBowlG", 0, sync = true)
+    var emptyBowlG: Int by machine::emptyBowlG
     /** Horodatage du dernier crash (commit pour survivre à killProcess). */
-    var lastCrashMs: Long by longPref("lastCrashMs", 0L, sync = true)
+    var lastCrashMs: Long by machine::lastCrashMs
 
-    // --- Réglages propres à l'interface (apply asynchrone) ---
+    // --- Interface, thème, veille et bouton rotatif ---
 
     /** Couleur d'accent de l'interface (une de Ui.ACCENTS, ou une couleur de la roue que Ui.accepts garde), 0 = celle du thème. */
-    var accentColor: Int by intPref("accentColor", 0)
-    /** Stable identity, migrated once from the old Boolean without touching user overrides. */
-    val themeId: String
-        get() {
-            val stored = p.getString("themeId", null)
-            val resolved = ThemePalettes.resolve(stored ?: if (p.getBoolean("lightTheme", false)) "light" else "original")
-            if (stored != resolved.id) {
-                p.edit().putString("themeId", resolved.id).putBoolean("lightTheme", resolved.light).apply()
-            }
-            return resolved.id
-        }
+    var accentColor: Int by ui::accentColor
+    /** Identifiant stable du thème, migré une fois depuis l'ancien booléen sans toucher aux autres réglages. */
+    val themeId: String get() = ui.themeId
+    /** Compatibilité téléphone / anciens réglages : un booléen choisit la palette intégrée en gardant l'accent. */
+    var lightTheme: Boolean by ui::lightTheme
+    fun selectTheme(id: String) = ui.selectTheme(id)
+    fun resetThemeColours() = ui.resetThemeColours()
 
-    /** Legacy phone/settings contract: an explicit Boolean selects its built-in palette, keeping the accent. */
-    var lightTheme: Boolean
-        get() = ThemePalettes.resolve(themeId).light
-        set(value) {
-            p.edit().putString("themeId", if (value) "light" else "original")
-                .putBoolean("lightTheme", value).apply()
-        }
-
-    /** Deliberate named selection resets screen accent only when the palette changes; ring choices survive. */
-    fun selectTheme(id: String) {
-        val theme = ThemePalettes.resolve(id)
-        if (themeId == theme.id) return
-        p.edit().putString("themeId", theme.id).putBoolean("lightTheme", theme.light)
-            .putInt("accentColor", 0).apply()
-    }
-
-    /** Zero means the selected theme's default accent, never a hardware/ring reset. */
-    fun resetThemeColours() { accentColor = 0 }
     /** Au démarrage, ouvrir directement la cuisson manuelle (comme l'appli d'origine). */
-    var startManual: Boolean by boolPref("startManual", false)
+    var startManual: Boolean by ui::startManual
     /** Après une cuisson manuelle, OK remet durée, température et vitesse à leur réglage d'ouverture. */
-    var resetManualAfterCook: Boolean by boolPref("resetManualAfterCook", false)
+    var resetManualAfterCook: Boolean by ui::resetManualAfterCook
     /** Un téléphone appairé peut lancer une cuisson manuelle (Réglages › Compagnon). */
-    var remoteStart: Boolean by boolPref("remoteStart", true)
-    /** Recettes : tare automatique en arrivant sur une étape de pesée. */
-    var autoTareSteps: Boolean by boolPref("autoTareSteps", true)
-    /** Recettes : enchaîner sans appui les étapes machine qui se suivent sans geste à faire. */
-    var chainSteps: Boolean by boolPref("chainSteps", true)
+    var remoteStart: Boolean by ui::remoteStart
     /** Pas de la durée en cuisson manuelle : code de [app.toque.core.machine.DurationSteps] (toque, original, fine). */
-    var durationSteps: String by stringPref("durationSteps", "toque")
-    /** Vapeur (Connect) : préchauffer jusqu'à l'ébullition (10 min au plus) avant de décompter la cuisson. */
-    var steamPreheat: Boolean by boolPref("steamPreheat", true)
-    /** Programmes masqués de l'écran Programmes (noms de [app.toque.core.robot.Feature]), d'après #130. */
-    var hiddenPrograms: Set<String> by stringSetPref("hiddenPrograms")
+    var durationSteps: String by ui::durationSteps
+    var sound: Boolean by ui::sound
+    /** Son joué quand la quantité à peser est atteinte (voir Sounds.WEIGH_SOUNDS). */
+    var weighSound: String by ui::weighSound
 
-    /** Ordre des programmes de l'écran Programmes (noms de `Feature`) ; vide = l'ordre d'origine. */
-    var programOrder: List<String>
-        get() = (p.getString("programOrder", "") ?: "").split(',').filter { it.isNotEmpty() }
-        set(v) { p.edit().putString("programOrder", v.joinToString(",")).save(false) }
-    var sound: Boolean by boolPref("sound", true)
     /** Mise en veille de l'écran après ce nombre de minutes sans geste (0 : jamais). */
-    var standbyMinutes: Int by intPref("standbyMinutes", 10)
+    var standbyMinutes: Int by ui::standbyMinutes
     /** Pendant un programme, minutes sans geste avant que l'écran baisse sa luminosité (0 : jamais). */
-    var jobDimMinutes: Int by intPref("jobDimMinutes", 0)
+    var jobDimMinutes: Int by ui::jobDimMinutes
     /** Cette luminosité réduite, en pour cent ; 0 : la plus faible que l'écran sait tenir. */
-    var jobDimBrightness: Int by intPref("jobDimBrightness", 20)
+    var jobDimBrightness: Int by ui::jobDimBrightness
     /**
      * Pendant un programme, minutes sans geste avant que l'écran passe au noir comme en veille, avec l'étape et
      * son temps restant à la place de l'heure (0 : jamais).
      */
-    var jobStandbyMinutes: Int by intPref("jobStandbyMinutes", 0)
-
-    /**
-     * Ancien réglage de la molette pendant la veille : « normal » (inchangée), « dim » (veilleuse blanche
-     * faible) ou « off » (éteinte). Reprend l'ancien interrupteur « standbyKnobLight » s'il a été réglé.
-     * Remplacé par [ringStandbyLevel], qui le reprend tant qu'il n'a pas été réglé.
-     */
-    var standbyKnob: String
-        get() = p.getString("standbyKnob", null)
-            ?: if (p.getBoolean("standbyKnobLight", true)) "dim" else "normal"
-        set(v) { p.edit().putString("standbyKnob", v).apply() }
-
-    /**
-     * Extinction totale (#74, Connect relié à sa base) : en veille au repos, la base coupe ses relais et le
-     * rétroéclairage s'éteint.
-     */
-    var deepSleep: Boolean by boolPref("deepSleep", false)
-    /**
-     * Extinction totale en cours : le rétroéclairage est à 0 et la base en veille. Encore vrai au démarrage de
-     * Toque (mise à jour, plantage pendant la veille) : on les rallume. Écrit tout de suite, hors du fil de l'interface.
-     */
-    var deepSleepActive: Boolean by boolPref("deepSleepActive", false, sync = true)
+    var jobStandbyMinutes: Int by ui::jobStandbyMinutes
+    /** Extinction totale (#74, Connect relié à sa base) : en veille au repos, la base coupe ses relais et le rétroéclairage s'éteint. */
+    var deepSleep: Boolean by ui::deepSleep
+    /** Extinction totale en cours : le rétroéclairage est à 0 et la base en veille. */
+    var deepSleepActive: Boolean by ui::deepSleepActive
     /** Luminosité du rétroéclairage avant l'extinction totale (0 : pas encore lue). */
-    var backlightLevel: Int by intPref("backlightLevel", 0)
+    var backlightLevel: Int by ui::backlightLevel
 
-    /** Code couleur sur l'anneau de la molette (problème, pause, à vous, en cours). */
-    var knobColours: Boolean by boolPref("knobColours", true)
-    /** Luminosité de l'anneau allumé : niveau 1 à 5 ; 0 tant que rien n'a été choisi (le blanc propre au robot). */
-    var ringLevel: Int by intPref("ringLevel", 0)
-    /** Couleur de l'anneau allumé quand le code couleur est coupé (clé de [RingLook.Tint]). */
-    var ringTint: String
-        get() = p.getString("ringTint", null) ?: ThemePalettes.resolve(themeId).ringTint.key
-        set(v) { p.edit().putString("ringTint", v).apply() }
-
-    /**
-     * Luminosité de l'anneau pendant la veille : niveau 0 (éteint) à 5, ramené au niveau de l'anneau
-     * allumé s'il le dépasse. Tant qu'il n'a pas été réglé, reprend l'ancien choix [standbyKnob] :
-     * comme allumé, la veilleuse (niveau 1) ou éteint.
-     */
-    var ringStandbyLevel: Int
-        get() = if (p.contains("ringStandbyLevel")) p.getInt("ringStandbyLevel", 0) else when (standbyKnob) {
-            "off" -> 0
-            "dim" -> 1
-            else -> RingLook.MAX_LEVEL
-        }
-        set(v) { p.edit().putInt("ringStandbyLevel", v).apply() }
-
-    /** Couleur de l'anneau pendant la veille quand le code couleur est coupé (clé de [RingLook.Tint]). */
-    var ringStandbyTint: String
-        get() = p.getString("ringStandbyTint", null) ?: ThemePalettes.resolve(themeId).ringStandbyTint.key
-        set(v) { p.edit().putString("ringStandbyTint", v).apply() }
-
-    /** Opt back into theme tints, preserving brightness, status colours and saved custom mixes. */
-    fun resetRingThemeColours() {
-        p.edit().remove("ringTint").remove("ringStandbyTint").apply()
-    }
-
-    /** Couleur personnalisée de l'anneau allumé : son mélange de rouge, de vert et de blanc ; null tant que rien n'est composé. */
-    var ringCustom: Rgb?
-        get() = RingLook.parseMix(p.getString("ringCustom", null))
-        set(v) { p.edit().putString("ringCustom", v?.toString()).apply() }
-
-    /** Couleur personnalisée de l'anneau pendant la veille. */
-    var ringStandbyCustom: Rgb?
-        get() = RingLook.parseMix(p.getString("ringStandbyCustom", null))
-        set(v) { p.edit().putString("ringStandbyCustom", v?.toString()).apply() }
-
-    /** Les réglages de l'anneau réunis, tels que l'anneau les applique. */
-    val ring: RingLook.Settings
-        get() = RingLook.Settings(knobColours, ringLevel, RingLook.Tint.of(ringTint), ringStandbyLevel, RingLook.Tint.of(ringStandbyTint),
-            ringCustom, ringStandbyCustom)
     /** Fuseau horaire : « auto » (d'après la connexion Internet) ou un identifiant IANA choisi à la main. */
-    var timeZone: String by stringPref("timeZone", "auto")
+    var timeZone: String by ui::timeZone
     /** Dernier fuseau appliqué avec succès (affiché dans les réglages). */
-    var lastZone: String by stringPref("lastZone", "")
+    var lastZone: String by ui::lastZone
 
-    var autoSync: Boolean by boolPref("autoSync", true)
-    var lastSyncMs: Long by longPref("lastSyncMs", 0L)
-
-    /** Résultat de la dernière synchro, écrit dans la langue d'alors (lastSyncLang). */
-    var lastSyncResult: String
-        get() = p.getString("lastSyncResult", "") ?: ""
-        set(v) { p.edit().putString("lastSyncResult", v).putString("lastSyncLang", I18n.code).apply() }
-
-    val lastSyncLang: String get() = p.getString("lastSyncLang", "") ?: ""
-
-    var vendorSession: Boolean by boolPref("vendorSession", false)
+    var vendorSession: Boolean by ui::vendorSession
     /** Bouton « Retour à Toque » à afficher : Toque a ouvert une autre appli (robot sans bouton Accueil). */
-    var returnBubble: Boolean by boolPref("returnBubble", false)
+    var returnBubble: Boolean by ui::returnBubble
     /** Ouvrir Toque au démarrage du robot (désactivé par « Revenir à l'appli d'origine »). */
-    var bootLaunch: Boolean by boolPref("bootLaunch", true)
+    var bootLaunch: Boolean by ui::bootLaunch
 
-    var knobLeft: Int by intPref("knobLeft", -1)
-    var knobRight: Int by intPref("knobRight", -1)
-    var knobPress: Int by intPref("knobPress", -1)
+    var knobLeft: Int by ui::knobLeft
+    var knobRight: Int by ui::knobRight
+    var knobPress: Int by ui::knobPress
     /** Vrai une fois le bouton rotatif réglé, vu en marche, ou déclaré absent de l'appareil. */
-    var knobSetupDone: Boolean by boolPref("knobSetupDone", false)
+    var knobSetupDone: Boolean by ui::knobSetupDone
     /** Le réglage guidé n'est proposé d'office qu'une fois ; ensuite, l'accueil le rappelle. */
-    var knobSetupShown: Boolean by boolPref("knobSetupShown", false)
+    var knobSetupShown: Boolean by ui::knobSetupShown
     /** Faux tant que rien ne dit que le bouton rotatif fonctionne : l'accueil affiche alors un rappel. */
-    val knobReady: Boolean get() = knobSetupDone || knobLeft >= 0 || knobRight >= 0 || knobPress >= 0
+    val knobReady: Boolean get() = ui.knobReady
+    var welcomeDone: Boolean by ui::welcomeDone
 
-    var welcomeDone: Boolean by boolPref("welcomeDone", false)
-    var builtinVersion: Int by intPref("builtinVersion", 0)
-
-    /** Recette guidée en cours (id + étape), pour reprendre après un redémarrage. */
-    var guidedRecipe: String by stringPref("guidedRecipe", "")
-    var guidedStep: Int by intPref("guidedStep", 0)
-    /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
-    var guidedTitle: String by stringPref("guidedTitle", "")
-
-    /** Réglages importés déjà vérifiés (« J'ai vérifié ce réglage »), clé = recette, étape et réglage. */
-    var reviewedSteps: Set<String> by stringSetPref("reviewedSteps")
-    /**
-     * Réglages refusés remplacés d'un appui par le réglage permis le plus proche (« Utiliser … »),
-     * clé = recette, étape, réglage de la recette et réglage adopté.
-     */
-    var adaptedSteps: Set<String> by stringSetPref("adaptedSteps")
-
-    /** Son joué quand la quantité à peser est atteinte (voir Sounds.WEIGH_SOUNDS). */
-    var weighSound: String by stringPref("weighSound", "ding")
     /** Prévenir quand une nouvelle version de Toque est publiée (au démarrage et au réveil). */
-    var updateAlerts: Boolean by boolPref("updateAlerts", true)
-    var lastUpdateCheckMs: Long by longPref("lastUpdateCheckMs", 0L)
+    var updateAlerts: Boolean by ui::updateAlerts
+    var lastUpdateCheckMs: Long by ui::lastUpdateCheckMs
     /** Dernière version proposée par l'alerte, et quand (« Plus tard » ne la repropose pas tout de suite). */
-    var updateAskedVersion: String by stringPref("updateAskedVersion", "")
-    var updateAskedMs: Long by longPref("updateAskedMs", 0L)
-    /** Ajouter les recettes en ligne publiées seulement dans une autre langue. */
-    var foreignRecipes: Boolean by boolPref("foreignRecipes", false)
-    /**
-     * Langue du catalogue Lidl : « auto » (d'après l'interface ; le catalan → espagnol) ou un code
-     * du site (es-ES, fr-FR, …). Indépendant de la langue de l'interface.
-     */
-    var recipeLanguage: String by stringPref("recipeLanguage", "auto")
+    var updateAskedVersion: String by ui::updateAskedVersion
+    var updateAskedMs: Long by ui::updateAskedMs
 
-    // ------------------------------------------------------------------ toqueapp.org
+    // --- Anneau de la molette ---
+
+    /** Ancien réglage de la molette pendant la veille (« normal », « dim » ou « off »). */
+    var standbyKnob: String by knobRing::standbyKnob
+    /** Code couleur sur l'anneau de la molette (problème, pause, à vous, en cours). */
+    var knobColours: Boolean by knobRing::knobColours
+    /** Luminosité de l'anneau allumé : niveau 1 à 5 ; 0 tant que rien n'a été choisi. */
+    var ringLevel: Int by knobRing::ringLevel
+    /** Couleur de l'anneau allumé quand le code couleur est coupé (clé de [RingLook.Tint]). */
+    var ringTint: String by knobRing::ringTint
+    /** Luminosité de l'anneau pendant la veille : niveau 0 à 5, ramené à [ringLevel] s'il le dépasse. */
+    var ringStandbyLevel: Int by knobRing::ringStandbyLevel
+    /** Couleur de l'anneau pendant la veille quand le code couleur est coupé (clé de [RingLook.Tint]). */
+    var ringStandbyTint: String by knobRing::ringStandbyTint
+    fun resetRingThemeColours() = knobRing.resetRingThemeColours()
+    /** Couleur personnalisée de l'anneau allumé ; null tant que rien n'est composé. */
+    var ringCustom: Rgb? by knobRing::ringCustom
+    /** Couleur personnalisée de l'anneau pendant la veille. */
+    var ringStandbyCustom: Rgb? by knobRing::ringStandbyCustom
+    /** Les réglages de l'anneau réunis, tels que l'anneau les applique. */
+    val ring: RingLook.Settings get() = knobRing.ring
+
+    // --- Recettes et cuisson guidée ---
+
+    /** Recettes : tare automatique en arrivant sur une étape de pesée. */
+    var autoTareSteps: Boolean by recipes::autoTareSteps
+    /** Recettes : enchaîner sans appui les étapes machine qui se suivent sans geste à faire. */
+    var chainSteps: Boolean by recipes::chainSteps
+    /** Vapeur (Connect) : préchauffer jusqu'à l'ébullition (10 min au plus) avant de décompter la cuisson. */
+    var steamPreheat: Boolean by recipes::steamPreheat
+    /** Programmes masqués de l'écran Programmes (noms de [app.toque.core.robot.Feature]), d'après #130. */
+    var hiddenPrograms: Set<String> by recipes::hiddenPrograms
+    /** Ordre des programmes de l'écran Programmes (noms de `Feature`) ; vide = l'ordre d'origine. */
+    var programOrder: List<String> by recipes::programOrder
+    var builtinVersion: Int by recipes::builtinVersion
+    /** Recette guidée en cours (id + étape), pour reprendre après un redémarrage. */
+    var guidedRecipe: String by recipes::guidedRecipe
+    var guidedStep: Int by recipes::guidedStep
+    /** Titre connu de la recette guidée, « id⇥titre » : l'accueil le montre avant le chargement du catalogue. */
+    var guidedTitle: String by recipes::guidedTitle
+    /** Réglages importés déjà vérifiés (« J'ai vérifié ce réglage »), clé = recette, étape et réglage. */
+    var reviewedSteps: Set<String> by recipes::reviewedSteps
+    /** Réglages refusés remplacés par le réglage permis le plus proche (« Utiliser … »). */
+    var adaptedSteps: Set<String> by recipes::adaptedSteps
+    /** Ajouter les recettes en ligne publiées seulement dans une autre langue. */
+    var foreignRecipes: Boolean by recipes::foreignRecipes
+    /** Langue du catalogue Lidl : « auto » ou un code du site (es-ES, fr-FR, …). */
+    var recipeLanguage: String by recipes::recipeLanguage
+
+    // --- Synchronisation (Lidl, toqueapp.org, Mealie) ---
+
+    var autoSync: Boolean by sync::autoSync
+    var lastSyncMs: Long by sync::lastSyncMs
+    /** Résultat de la dernière synchro, écrit dans la langue d'alors (lastSyncLang). */
+    var lastSyncResult: String by sync::lastSyncResult
+    val lastSyncLang: String get() = sync.lastSyncLang
 
     /** Clé de ce robot sur toqueapp.org (vide : pas relié à un compte). Jamais affichée. */
-    var siteToken: String by stringPref("siteToken", "")
+    var siteToken: String by sync::siteToken
     /** Pseudo du compte Toque relié. */
-    var siteUser: String by stringPref("siteUser", "")
-    val siteLinked: Boolean get() = siteToken.isNotBlank()
+    var siteUser: String by sync::siteUser
+    val siteLinked: Boolean get() = sync.siteLinked
     /** Proposition de relier un compte Toque déjà faite (une seule fois, acceptée ou non). */
-    var siteOffered: Boolean by boolPref("siteOffered", false)
+    var siteOffered: Boolean by sync::siteOffered
     /** Recevoir les recettes de la communauté (sans compte), avec la synchro. */
-    var siteCommunity: Boolean by boolPref("siteCommunity", true)
+    var siteCommunity: Boolean by sync::siteCommunity
     /** Date (ISO, celle du site) de la recette la plus récente reçue ; vide : tout redemander. */
-    var siteSince: String by stringPref("siteSince", "")
+    var siteSince: String by sync::siteSince
     /** Langue des traductions demandée lors de la dernière synchro (autre langue : tout redemander). */
-    var siteLang: String by stringPref("siteLang", "")
-    /**
-     * Version de ce que l'appli garde des recettes du site : plus petite que SiteAccount.FORMAT, la
-     * prochaine synchro redemande toutes les recettes une fois (ex. pour recevoir leurs photos).
-     */
-    var siteFormat: Int by intPref("siteFormat", 0)
+    var siteLang: String by sync::siteLang
+    /** Version du format des recettes reçues du site. */
+    var siteFormat: Int by sync::siteFormat
     /** Dernière liste complète (recettes retirées du site enlevées), en ms. */
-    var siteFullMs: Long by longPref("siteFullMs", 0L)
-    var siteLastMs: Long by longPref("siteLastMs", 0L)
-
+    var siteFullMs: Long by sync::siteFullMs
+    var siteLastMs: Long by sync::siteLastMs
     /** Résultat de la dernière synchro avec toqueapp.org, écrit dans la langue d'alors (siteLastLang). */
-    var siteLastResult: String
-        get() = p.getString("siteLastResult", "") ?: ""
-        set(v) { p.edit().putString("siteLastResult", v).putString("siteLastLang", I18n.code).apply() }
-
-    val siteLastLang: String get() = p.getString("siteLastLang", "") ?: ""
-
-    /** Favoris changés ici, pas encore envoyés au site : « toqueapp-12=1 », « toqueapp-7=0 ». */
-    var sitePendingFavorites: Map<String, Boolean>
-        get() = (p.getString("sitePendingFavorites", "") ?: "").split('\n').mapNotNull { line ->
-            val k = line.substringBefore('=', "")
-            if (k.isEmpty()) null else k to (line.substringAfter('=') == "1")
-        }.toMap()
-        set(v) { p.edit().putString("sitePendingFavorites", v.entries.joinToString("\n") { "${it.key}=${if (it.value) 1 else 0}" }).apply() }
-
+    var siteLastResult: String by sync::siteLastResult
+    val siteLastLang: String get() = sync.siteLastLang
+    /** Favoris changés ici, pas encore envoyés au site. */
+    var sitePendingFavorites: Map<String, Boolean> by sync::sitePendingFavorites
     /** Recettes perso mises sur le site : identifiant perso → numéro sur le site. */
-    var siteLinks: Map<String, Long>
-        get() = (p.getString("siteLinks", "") ?: "").split('\n').mapNotNull { line ->
-            val id = line.substringAfter('=', "").toLongOrNull() ?: return@mapNotNull null
-            line.substringBefore('=') to id
-        }.toMap()
-        set(v) { p.edit().putString("siteLinks", v.entries.joinToString("\n") { "${it.key}=${it.value}" }).apply() }
-
+    var siteLinks: Map<String, Long> by sync::siteLinks
     /** Recettes perso publiées pour tous (les autres de [siteLinks] sont privées, sur le compte seulement). */
-    var sitePublic: Set<String> by stringSetPref("sitePublic")
+    var sitePublic: Set<String> by sync::sitePublic
     /** Recettes perso pour lesquelles on a répondu « Garder pour moi » : ne plus demander. */
-    var siteKeepLocal: Set<String> by stringSetPref("siteKeepLocal")
-
-    /** Oublie le compte relié (les recettes reçues restent). */
-    fun forgetSite() {
-        p.edit().remove("siteToken").remove("siteUser").remove("sitePendingFavorites").apply()
-    }
-
-    // ------------------------------------------------------------------ Mealie (serveur de recettes auto-hébergé)
+    var siteKeepLocal: Set<String> by sync::siteKeepLocal
+    fun forgetSite() = sync.forgetSite()
 
     /** Adresse du serveur Mealie relié (« http://mealie.lan:9000 ») ; vide : aucun. */
-    var mealieUrl: String by stringPref("mealieUrl", "")
+    var mealieUrl: String by sync::mealieUrl
     /** Jeton d'API du robot sur ce serveur (jamais affiché ni écrit dans le journal). */
-    var mealieToken: String by stringPref("mealieToken", "")
+    var mealieToken: String by sync::mealieToken
     /** Numéro du jeton créé par le robot (retiré du serveur en déliant) ; 0 : jeton collé à la main. */
-    var mealieTokenId: Long by longPref("mealieTokenId", 0L)
-    val mealieLinked: Boolean get() = mealieUrl.isNotBlank() && mealieToken.isNotBlank()
-    var mealieLastMs: Long by longPref("mealieLastMs", 0L)
-
+    var mealieTokenId: Long by sync::mealieTokenId
+    val mealieLinked: Boolean get() = sync.mealieLinked
+    var mealieLastMs: Long by sync::mealieLastMs
     /** Résultat de la dernière synchro avec Mealie, écrit dans la langue d'alors (mealieLastLang). */
-    var mealieLastResult: String
-        get() = p.getString("mealieLastResult", "") ?: ""
-        set(v) { p.edit().putString("mealieLastResult", v).putString("mealieLastLang", I18n.code).apply() }
-
-    val mealieLastLang: String get() = p.getString("mealieLastLang", "") ?: ""
-
-    /** Oublie le serveur Mealie relié. */
-    fun forgetMealie() {
-        p.edit().remove("mealieUrl").remove("mealieToken").remove("mealieTokenId").remove("mealieLastResult").remove("mealieLastMs").apply()
-    }
+    var mealieLastResult: String by sync::mealieLastResult
+    val mealieLastLang: String get() = sync.mealieLastLang
+    fun forgetMealie() = sync.forgetMealie()
 }

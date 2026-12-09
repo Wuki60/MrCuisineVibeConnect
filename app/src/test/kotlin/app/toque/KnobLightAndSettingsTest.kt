@@ -1,15 +1,8 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
-import android.widget.HorizontalScrollView
-import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import app.toque.core.i18n.I18n
@@ -32,7 +25,6 @@ import app.toque.ui.screens.SettingsScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,69 +60,20 @@ class KnobLightAndSettingsTest {
         idle(2)
     }
 
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
-    private fun shot(name: String) {
-        idle(3)
-        val root = activity.window.decorView
-        root.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, 1024, 600)
-        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = captureShot(activity.window.decorView, outDir, name)
 
     private fun start(): ScreenshotApp {
-        val app = org.robolectric.RuntimeEnvironment.getApplication() as ScreenshotApp
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        val app = screenshotApp()
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
         return app
-    }
-
-    private fun findText(v: View, text: String): TextView? {
-        if (v is TextView && v.text.toString() == text) return v
-        if (v is ViewGroup) for (i in 0 until v.childCount) findText(v.getChildAt(i), text)?.let { return it }
-        return null
     }
 
     private fun findDescribed(v: View, description: String, out: MutableList<View> = ArrayList()): List<View> {
         if (v.contentDescription?.toString() == description) out += v
         if (v is ViewGroup) for (i in 0 until v.childCount) findDescribed(v.getChildAt(i), description, out)
         return out
-    }
-
-    private fun texts(v: View, out: MutableList<TextView> = ArrayList()): List<TextView> {
-        if (v is TextView) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
-        return out
-    }
-
-    private fun shown(v: View?): Boolean {
-        var x: View? = v ?: return false
-        while (x != null) {
-            if (x.visibility != View.VISIBLE) return false
-            x = x.parent as? View
-        }
-        return true
     }
 
     /** Position de [v] dans [ancestor] (gauche, haut). */
@@ -145,40 +88,6 @@ class KnobLightAndSettingsTest {
         }
         return x to y
     }
-
-    private fun click(root: View, text: String) {
-        var v: View = findText(root, text) ?: throw AssertionError("texte absent : $text")
-        while (!v.isClickable) v = v.parent as View
-        v.performClick()
-        idle(3)
-    }
-
-    /**
-     * Rien de coupé ni de poussé hors de sa carte : chaque vue visible tient dans son parent, chaque
-     * texte affiche toutes ses lignes, sans points de suspension.
-     */
-    private fun assertNothingCut(v: View, where: String) {
-        if (v.visibility != View.VISIBLE) return
-        val parent = v.parent as? View
-        // Une zone qui défile contient plus grand qu'elle : c'est voulu (la rangée des sources, dans une langue aux mots longs).
-        if (parent != null && parent !is ScrollView && parent !is HorizontalScrollView) {
-            assertTrue("$where : ${describe(v)} dépasse à droite (${v.right} > ${parent.width})", v.right <= parent.width)
-            assertTrue("$where : ${describe(v)} dépasse en bas (${v.bottom} > ${parent.height})", v.bottom <= parent.height)
-        }
-        if (v is TextView && v !is EditText && v.text.isNotEmpty()) {
-            val l = v.layout
-            assertNotNull("$where : ${describe(v)} sans mise en page", l)
-            assertTrue("$where : ${describe(v)} coupé (${l.height} > ${v.height - v.paddingTop - v.paddingBottom})",
-                l.height <= v.height - v.paddingTop - v.paddingBottom)
-            for (line in 0 until l.lineCount) assertEquals("$where : ${describe(v)} abrégé", 0, l.getEllipsisCount(line))
-        }
-        if (v is ViewGroup) for (i in 0 until v.childCount) assertNothingCut(v.getChildAt(i), where)
-    }
-
-    private fun describe(v: View) = if (v is TextView) "« ${v.text} »" else v.javaClass.simpleName
-
-    /** Un texte exactement égal à [text] est affiché quelque part dans [root]. */
-    private fun onScreen(root: View, text: String) = texts(root).any { it.text.toString() == text && shown(it) }
 
     /** Les cases à liste déroulante de la page ouverte, de haut en bas : une case avec le chevron tourné vers le bas. */
     /** Les pastilles d'un niveau ([label] : « 1 » à « 5 », « Éteinte »), carte « Allumée » puis carte « Pendant la veille ». */

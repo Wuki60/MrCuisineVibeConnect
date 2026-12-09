@@ -69,7 +69,7 @@ class PairingScreen(a: MainActivity) : Screen(a) {
 
         // ---- à gauche : le code
         val left = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        left.background = Ui.round(Ui.SURFACE, 24f)
+        left.background = Ui.cardSurface(24f)
         left.setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(18))
         left.addView(label(tr("À scanner avec le téléphone")), Ui.lp(Ui.MATCH, Ui.WRAP))
         val qrBox = FrameLayout(c)
@@ -142,8 +142,7 @@ class PairingScreen(a: MainActivity) : Screen(a) {
         return row
     }
 
-    private fun card(): LinearLayout = Ui.vertical(c).apply {
-        background = Ui.round(Ui.SURFACE, 24f)
+    private fun card(): LinearLayout = Ui.card(c, 24f).apply {
         setPadding(Ui.u(20), Ui.u(8), Ui.u(20), Ui.u(18))
     }
 

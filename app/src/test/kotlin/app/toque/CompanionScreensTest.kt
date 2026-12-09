@@ -1,13 +1,10 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
-import android.widget.TextView
 import app.toque.companion.RobotCompanion
 import app.toque.core.companion.AdjustRequest
 import app.toque.core.companion.StartRequest
@@ -154,50 +151,7 @@ class CompanionScreensTest {
         idle(2)
     }
 
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
-    /** Appel HTTP bloquant hors du fil principal, qui continue de tourner (RobotHost y passe). */
-    private fun <T> offMain(block: () -> T): T {
-        var out: Any? = null
-        var error: Throwable? = null
-        val t = Thread { try { out = block() } catch (e: Throwable) { error = e } }
-        t.start()
-        val end = System.currentTimeMillis() + 15_000
-        while (t.isAlive && System.currentTimeMillis() < end) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
-        }
-        t.join(1_000)
-        error?.let { throw it }
-        @Suppress("UNCHECKED_CAST")
-        return out as T
-    }
-
-    private fun shot(name: String) {
-        idle(3)
-        val root = activity.window.decorView
-        root.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, 1024, 600)
-        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = captureShot(activity.window.decorView, outDir, name)
 
     private fun findQr(v: View): app.toque.ui.QrView? {
         if (v is app.toque.ui.QrView) return v
@@ -225,24 +179,13 @@ class CompanionScreensTest {
 
     /** Ouvre une famille des réglages par son entrée du menu de gauche. */
     private fun openFamily(settings: SettingsScreen, name: String) {
-        var v: View = findText(settings.view, name)!!
-        while (!v.isClickable) v = v.parent as View
-        v.performClick()
-        idle(3)
-    }
-
-    private fun findText(v: View, text: String): TextView? {
-        if (v is TextView && v.text.toString() == text) return v
-        if (v is ViewGroup) for (i in 0 until v.childCount) findText(v.getChildAt(i), text)?.let { return it }
-        return null
+        click(settings.view, name)
     }
 
     private fun start() {
-        val app = androidx_free_app()
+        val app = screenshotApp()
         // Base simulée (mode démo) : le vrai service machine, lié dans le même processus.
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         try {
             waitFor("base simulée prête") { app.machine.snapshot.ready }
@@ -256,7 +199,7 @@ class CompanionScreensTest {
         waitFor("recette enregistrée") { app.recipes.index.entries.any { it.id == veloute.id } }
     }
 
-    private fun androidx_free_app(): ScreenshotApp = org.robolectric.RuntimeEnvironment.getApplication() as ScreenshotApp
+    private fun androidx_free_app(): ScreenshotApp = screenshotApp()
 
     /** Dessine [v] seule, à [w] × [h], et l'agrandit [zoom] fois (lecture des détails). */
     private fun shotOf(v: View, name: String, w: Int, h: Int, zoom: Int = 1) {
@@ -268,16 +211,6 @@ class CompanionScreensTest {
         v.draw(canvas)
         val out = if (zoom > 1) Bitmap.createScaledBitmap(bmp, w * zoom, h * zoom, false) else bmp
         File(outDir, "$name.png").outputStream().use { out.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
-
-    /** [v] et tous ses parents sont visibles. */
-    private fun shown(v: View?): Boolean {
-        var x: View? = v ?: return false
-        while (x != null) {
-            if (x.visibility != View.VISIBLE) return false
-            x = x.parent as? View
-        }
-        return true
     }
 
     /**

@@ -72,14 +72,21 @@ class CompanionReviewTest {
         return sb.toString().trim()
     }
 
-    private fun from(src: String, port: Int): Socket {
+    private fun from(src: String, port: Int, dst: InetAddress = lo): Socket {
         val s = Socket()
         s.bind(InetSocketAddress(InetAddress.getByName(src), 0))
-        s.connect(InetSocketAddress(lo, port))
+        s.connect(InetSocketAddress(dst, port))
         return s
     }
 
-    private fun get(port: Int, src: String = "127.0.0.1"): String = from(src, port).use { s ->
+    private fun canBind(addr: String): Boolean = try {
+        Socket().use { it.bind(InetSocketAddress(InetAddress.getByName(addr), 0)) }
+        true
+    } catch (_: IOException) {
+        false
+    }
+
+    private fun get(port: Int, src: String = "127.0.0.1", dst: InetAddress = lo): String = from(src, port, dst).use { s ->
         s.soTimeout = 3_000
         s.getOutputStream().write("GET /x HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".toByteArray())
         statusLine(s.getInputStream())
@@ -137,29 +144,41 @@ class CompanionReviewTest {
     }
 
     @Test fun aRecentlyAuthenticatedAddressAlwaysFindsASlot() {
-        val limits = HttpLimits(readTimeoutMs = 2_000, requestDeadlineMs = 3_000)
-        val server = HttpServer(okHandler, 0, lo, limits, trusted = { it == "127.0.0.1" }).also { it.start() }
+        // Sur Linux, 127.0.0.2..4 sont utilisables sur loopback ; sur macOS seul 127.0.0.1 (et ::1) existe par défaut.
+        val multiLoopback = canBind("127.0.0.2") && canBind("127.0.0.3") && canBind("127.0.0.4")
+        val trustedAddr = if (multiLoopback) lo else InetAddress.getByName("::1")
+        val bindAddr: InetAddress? = if (multiLoopback) lo else null
+        val limits = if (multiLoopback) {
+            HttpLimits(readTimeoutMs = 2_000, requestDeadlineMs = 3_000)
+        } else {
+            HttpLimits(maxConnections = 10, maxPerClient = 6, reservedForTrusted = 4, readTimeoutMs = 2_000, requestDeadlineMs = 3_000)
+        }
+        val attackerSources = if (multiLoopback) listOf("127.0.0.2", "127.0.0.3") else listOf("127.0.0.1")
+        val extraUntrusted = if (multiLoopback) "127.0.0.4" else "127.0.0.1"
+        val perSource = if (multiLoopback) 8 else 6
+        val server = HttpServer(okHandler, 0, bindAddr, limits, trusted = { it == trustedAddr.hostAddress }).also { it.start() }
         val held = ArrayList<Socket>()
         val stop = AtomicBoolean(false)
         try {
-            for (src in listOf("127.0.0.2", "127.0.0.3")) repeat(8) { held += from(src, server.boundPort) }
+            for (src in attackerSources) repeat(perSource) { held += from(src, server.boundPort) }
             // Les attaquants se relaient : ils occupent sans cesse toutes les places non réservées.
             val attacker = Thread {
                 while (!stop.get()) {
                     for (i in held.indices) try {
                         held[i].getOutputStream().write('\n'.code)
                     } catch (_: Exception) {
-                        try { held[i] = from(if (i < 8) "127.0.0.2" else "127.0.0.3", server.boundPort) } catch (_: Exception) {}
+                        val src = attackerSources[i / perSource]
+                        try { held[i] = from(src, server.boundPort) } catch (_: Exception) {}
                     }
                     Thread.sleep(200)
                 }
             }.apply { isDaemon = true; start() }
             Thread.sleep(500)
             // Un inconnu de plus est refusé, le téléphone appairé passe, y compris après le délai des attaquants.
-            assertEquals("", get(server.boundPort, "127.0.0.4"))
-            assertEquals("HTTP/1.1 200 OK", get(server.boundPort))
+            assertEquals("", get(server.boundPort, extraUntrusted))
+            assertEquals("HTTP/1.1 200 OK", get(server.boundPort, trustedAddr.hostAddress, trustedAddr))
             Thread.sleep(3_500)
-            assertEquals("HTTP/1.1 200 OK", get(server.boundPort))
+            assertEquals("HTTP/1.1 200 OK", get(server.boundPort, trustedAddr.hostAddress, trustedAddr))
             stop.set(true); attacker.join()
         } finally {
             for (s in held) try { s.close() } catch (_: Exception) {}

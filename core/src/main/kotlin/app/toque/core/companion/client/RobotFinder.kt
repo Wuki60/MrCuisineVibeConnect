@@ -71,7 +71,7 @@ object RobotFinder {
             for (h in list) futures += cs.submit {
                 try {
                     if (CompanionClient(h, port, token, phoneId, robotId, timeoutMs, timeoutMs).verify(timeoutMs)) h else null
-                } catch (_: Throwable) {
+                } catch (_: Exception) {
                     null
                 }
             }

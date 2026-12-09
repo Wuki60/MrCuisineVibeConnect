@@ -22,14 +22,13 @@ import app.toque.Prefs
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
-import app.toque.core.machine.ControllerConfig
 import app.toque.core.machine.DemoCodec
+import app.toque.core.machine.EventType
 import app.toque.core.machine.JobState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.MachineLoop
 import app.toque.core.machine.MonotonicClock
 import app.toque.core.machine.RootSerialTransport
-import app.toque.core.robot.RobotProfiles
 import app.toque.core.machine.SimBoard
 import app.toque.core.machine.SimTransport
 import app.toque.core.machine.Snapshot
@@ -37,7 +36,9 @@ import app.toque.core.machine.TcpTransport
 import app.toque.core.machine.Transport
 import app.toque.core.machine.Verdict
 import app.toque.core.protocol.Direction
+import app.toque.core.robot.RobotProfiles
 import app.toque.ui.MainActivity
+import java.util.Locale
 
 /**
  * Service de pilotage, dans son propre processus (« :machine ») : un plantage de l'interface
@@ -51,12 +52,15 @@ class MachineService : Service() {
     private var lastSent: Snapshot? = null
     private var lastSentAt = 0L
     private var lastNotified = ""
-    private lateinit var prefs: Prefs
+    /** Configuration active côté `:machine` (initialisée au démarrage à froid, puis mise à jour par IPC). */
+    private var config: MachineConfig = MachineConfig()
+    private var destroyed = false
+    private var reconfigGeneration = 0
     private lateinit var log: Logbook
 
     /**
-     * Ce que ce service a constaté sur la base du robot. Dans un fichier à lui : les réglages
-     * (Prefs) ne sont écrits que par l'interface, qui tourne dans un autre processus.
+     * Ce que ce service a constaté sur la base du robot. Dans un fichier privé à ce seul processus
+     * (`MODE_PRIVATE`) : aucun autre processus ne le lit ni ne l'écrit.
      */
     private val learned by lazy { getSharedPreferences("base", Context.MODE_PRIVATE) }
 
@@ -71,7 +75,11 @@ class MachineService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        prefs = Prefs(this)
+        destroyed = false
+        // Lecture unique au démarrage à froid (BootReceiver / relance START_STICKY sans extras) ;
+        // ensuite toute mise à jour arrive directement de l'interface par IPC.
+        config = MachineConfig.fromPrefs(Prefs(this))
+        applyLanguage(config)
         log = Logbook(this)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -87,16 +95,33 @@ class MachineService : Service() {
         createLoop()
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        Ipc.bundleToConfig(intent?.getBundleExtra(Ipc.EXTRA_CONFIG))?.let {
+            applyConfig(it, forceRestart = false, hasMsgLang = false)
+        }
+        return START_STICKY
+    }
 
-    override fun onBind(intent: Intent?): IBinder = messenger.binder
+    override fun onBind(intent: Intent?): IBinder {
+        Ipc.bundleToConfig(intent?.getBundleExtra(Ipc.EXTRA_CONFIG))?.let {
+            applyConfig(it, forceRestart = false, hasMsgLang = false)
+        }
+        return messenger.binder
+    }
 
     override fun onDestroy() {
+        destroyed = true
+        reconfigGeneration++
         main.removeCallbacksAndMessages(null)
         clients.clear()
         loop?.shutdown()
         loop = null
         super.onDestroy()
+    }
+
+    private fun applyLanguage(cfg: MachineConfig) {
+        val resolved = I18n.resolve(cfg.language, Locale.getDefault().language).code
+        if (resolved != I18n.code) I18n.select(resolved)
     }
 
     /**
@@ -119,34 +144,34 @@ class MachineService : Service() {
 
     private fun createLoop() {
         loop?.shutdown()
-        prefs = Prefs(this) // relit le fichier écrit par l'interface
-        RobotProfiles.active = prefs.robot
-        val mode = prefs.mode
+        val cfg = config
+        RobotProfiles.active = cfg.robot
+        val mode = cfg.mode
         sim = null
         val factory: () -> Transport = when (mode) {
             Prefs.Mode.DEMO -> {
                 val board = SimBoard(MonotonicClock)
                 sim = board
                 // Démo du robot choisi : ses règles, avec la base simulée du Connect.
-                val codec = DemoCodec.forRobot(prefs.robot.newCodec())
+                val codec = DemoCodec.forRobot(cfg.robot.newCodec())
                 ({ SimTransport(board, codec) })
             }
             Prefs.Mode.TWIN -> {
-                val host = prefs.twinHost
-                val port = prefs.twinPort
+                val host = cfg.twinHost
+                val port = cfg.twinPort
                 ({ TcpTransport(host, port) })
             }
             Prefs.Mode.HARDWARE -> {
-                if (!prefs.robotConfirmed) {
+                if (!cfg.robotConfirmed) {
                     // Jamais de trame tant que la personne n'a pas confirmé son robot : une trame d'un
                     // autre protocole pourrait être mal comprise par la base.
                     log.write("machine", "robot non confirmé : liaison avec la base fermée")
                     loop = null
                     return
                 }
-                val robot = prefs.robot
-                val dev = prefs.serialDevice
-                val vendor = prefs.vendorPackage
+                val robot = cfg.robot
+                val dev = cfg.serialDevice
+                val vendor = cfg.vendorPackage
                 log.write("machine", "robot : ${robot.displayName} ($dev, ${robot.baud} bauds)")
                 checkBootScript()
                 ({ RootSerialTransport(dev, robot.baud, vendor, robot.extraStopPackages, robot.newCodec()) })
@@ -157,12 +182,23 @@ class MachineService : Service() {
         val seated = if (real && learned.contains(BOWL_BIT_SEATED)) learned.getBoolean(BOWL_BIT_SEATED, true) else null
         val l = MachineLoop(
             transportFactory = factory,
-            config = ControllerConfig(requireBowl = prefs.requireBowl, invertBowl = prefs.invertBowl, hotRamp = prefs.hotRamp,
-                bowlAutoZero = prefs.bowlAutoZero, emptyBowlG = prefs.emptyBowlG, bowlBitSeated = seated),
+            config = cfg.toControllerConfig(seated),
             // Cadence du robot pour la vraie base ; la démo et le jumeau parlent comme le Connect.
-            periodMs = if (mode == Prefs.Mode.HARDWARE) prefs.robot.framePeriodMs else RobotProfiles.MC_CONNECT.framePeriodMs,
-            onSnapshot = { s -> main.post { if (real) rememberBowlSense(s); publish(s) } },
-            onEvent = { e -> main.post { broadcastEvent(e) } },
+            periodMs = if (mode == Prefs.Mode.HARDWARE) cfg.robot.framePeriodMs else RobotProfiles.MC_CONNECT.framePeriodMs,
+            onSnapshot = { s ->
+                main.post {
+                    if (destroyed) return@post
+                    if (real) rememberBowlSense(s)
+                    publish(s)
+                }
+            },
+            onEvent = { e ->
+                main.post {
+                    if (destroyed) return@post
+                    if (e.type == EventType.BOWL_LEARNED && e.value > 0) config = config.copy(emptyBowlG = e.value)
+                    broadcastEvent(e)
+                }
+            },
             log = { line -> log.write("machine", line) },
             // Boucle bloquée et rien ne la débloque : le chien de garde a déjà envoyé des STOP ; on abandonne le
             // processus. Android relance le service (START_STICKY) et la nouvelle boucle émet des trames STOP.
@@ -174,6 +210,66 @@ class MachineService : Service() {
         loop = l
         l.start()
         log.write("machine", "boucle démarrée en mode ${mode.label}")
+    }
+
+    /**
+     * Applique une configuration reçue de l'interface : met à jour le contrôleur à chaud si seuls
+     * ses drapeaux changent, ou recrée la boucle si le transport, le robot ou `forceRestart` l'exige.
+     */
+    private fun applyConfig(
+        incoming: MachineConfig,
+        forceRestart: Boolean,
+        hasMsgLang: Boolean,
+        replyTo: Messenger? = null,
+        replyId: Int = 0,
+    ) {
+        if (destroyed) return
+        if (!hasMsgLang && incoming.language != config.language) applyLanguage(incoming)
+        val current = config
+        if (!forceRestart && incoming == current) {
+            if (replyId != 0) reply(replyTo, replyId, Verdict.OK)
+            return
+        }
+        val transportChanged = !incoming.sameTransportOrRobot(current)
+        val controllerChanged = !incoming.sameControllerFlags(current)
+        val needLoop = forceRestart || transportChanged ||
+            (loop == null && (incoming.mode != Prefs.Mode.HARDWARE || incoming.robotConfirmed))
+
+        if (!needLoop) {
+            config = incoming
+            if (controllerChanged) {
+                loop?.post { c -> c.config = incoming.toControllerConfig(c.config.bowlBitSeated) }
+            }
+            if (replyId != 0) reply(replyTo, replyId, Verdict.OK)
+            return
+        }
+
+        val activeLoop = loop
+        if (activeLoop == null) {
+            reconfigGeneration++
+            config = incoming
+            createLoop()
+            if (replyId != 0) reply(replyTo, replyId, Verdict.OK)
+            return
+        }
+
+        val gen = ++reconfigGeneration
+        Thread({
+            val busy = try { activeLoop.call { it.busy } } catch (_: Exception) { true }
+            main.post {
+                if (destroyed || gen != reconfigGeneration) {
+                    if (replyId != 0) reply(replyTo, replyId, Verdict.refuse("busy", tr("Impossible pendant un programme")))
+                    return@post
+                }
+                if (busy) {
+                    if (replyId != 0) reply(replyTo, replyId, Verdict.refuse("busy", tr("Impossible pendant un programme")))
+                } else {
+                    config = incoming
+                    createLoop()
+                    if (replyId != 0) reply(replyTo, replyId, Verdict.OK)
+                }
+            }
+        }, "toque-reconfig").start()
     }
 
     /** Retient le sens du capteur du bol constaté par le contrôleur, pour reconnaître un bol retiré dès le prochain démarrage. */
@@ -269,30 +365,45 @@ class MachineService : Service() {
     }
 
     private fun handle(msg: Message) {
+        if (destroyed) return
         val to = msg.replyTo
         val id = msg.arg1
-        if (loop == null && msg.what == Ipc.RECONFIGURE) {
-            // Pas de boucle (robot pas encore confirmé en « Machine réelle ») : rien ne tourne, on la crée.
-            createLoop()
-            reply(to, id, Verdict.OK)
-            return
-        }
-        if (loop == null && msg.what == Ipc.REGISTER) {
-            if (to != null && clients.none { it.binder == to.binder }) clients += to
-            return
-        }
-        val l = loop ?: return
         val data = msg.data
-        data.getString(Ipc.LANG)?.let { if (it != I18n.code) I18n.select(it) }
+        val msgLang = data.getString(Ipc.LANG)
+        msgLang?.let { if (it != I18n.code) I18n.select(it) }
         when (msg.what) {
             Ipc.REGISTER -> {
                 if (to != null && clients.none { it.binder == to.binder }) clients += to
+                Ipc.bundleToConfig(data.getBundle(Ipc.EXTRA_CONFIG))?.let {
+                    applyConfig(it, forceRestart = false, hasMsgLang = msgLang != null)
+                }
                 lastSent = null
                 // Un écran qui se connecte est éveillé : une extinction totale d'un Toque redémarré entre-temps
                 // ne laisse pas la base en veille (elle refuserait alors tout programme).
-                l.post { c -> c.setStandby(false) }
+                loop?.post { c -> c.setStandby(false) }
+                return
             }
-            Ipc.UNREGISTER -> clients.removeAll { it.binder == to?.binder }
+            Ipc.UNREGISTER -> {
+                clients.removeAll { it.binder == to?.binder }
+                return
+            }
+            Ipc.UPDATE_CONFIG -> {
+                val incoming = Ipc.bundleToConfig(data.getBundle(Ipc.EXTRA_CONFIG))
+                if (incoming != null) {
+                    applyConfig(incoming, forceRestart = false, hasMsgLang = msgLang != null, replyTo = to, replyId = id)
+                } else if (id != 0) {
+                    reply(to, id, Verdict.OK)
+                }
+                return
+            }
+            Ipc.RECONFIGURE -> {
+                val incoming = Ipc.bundleToConfig(data.getBundle(Ipc.EXTRA_CONFIG)) ?: config
+                applyConfig(incoming, forceRestart = true, hasMsgLang = msgLang != null, replyTo = to, replyId = id)
+                return
+            }
+        }
+        val l = loop ?: return
+        when (msg.what) {
             Ipc.START_JOB -> {
                 val spec = Ipc.bundleToJob(data)
                 if (spec == null) reply(to, id, Verdict.refuse("ipc", tr("Programme illisible")))
@@ -326,18 +437,11 @@ class MachineService : Service() {
                 val learn = !data.getBoolean("auto")
                 l.post { c -> c.tare(learn) }
             }
-            Ipc.FORGET_BOWL -> l.post { c -> c.forgetEmptyBowl() }
+            Ipc.FORGET_BOWL -> {
+                config = config.copy(emptyBowlG = 0)
+                l.post { c -> c.forgetEmptyBowl() }
+            }
             Ipc.ACK_FAULT -> l.post { c -> reply(to, id, c.acknowledgeFault()) }
-            Ipc.RECONFIGURE -> Thread {
-                val busy = try { l.call { it.busy } } catch (_: Exception) { true }
-                main.post {
-                    if (busy) reply(to, id, Verdict.refuse("busy", tr("Impossible pendant un programme")))
-                    else {
-                        createLoop()
-                        reply(to, id, Verdict.OK)
-                    }
-                }
-            }.start()
             Ipc.SUSPEND_PORT -> Thread {
                 val ok = try { l.suspendPort() } catch (_: Exception) { false }
                 reply(to, id, if (ok) Verdict.OK else Verdict.refuse("busy", tr("Arrêtez d'abord le programme en cours")))

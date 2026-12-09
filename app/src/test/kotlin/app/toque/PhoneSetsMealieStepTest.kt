@@ -1,12 +1,7 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.toque.core.companion.client.CompanionClient
 import app.toque.core.companion.client.CompanionException
@@ -87,57 +82,13 @@ class PhoneSetsMealieStepTest {
         idle(2)
     }
 
-    private fun app(): ScreenshotApp = org.robolectric.RuntimeEnvironment.getApplication() as ScreenshotApp
+    private fun app(): ScreenshotApp = screenshotApp()
 
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
-    private fun <T> offMain(block: () -> T): T {
-        var out: Any? = null
-        var error: Throwable? = null
-        val t = Thread { try { out = block() } catch (e: Throwable) { error = e } }
-        t.start()
-        val end = System.currentTimeMillis() + 15_000
-        while (t.isAlive && System.currentTimeMillis() < end) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
-        }
-        t.join(1_000)
-        error?.let { throw it }
-        @Suppress("UNCHECKED_CAST")
-        return out as T
-    }
-
-    private fun shot(name: String) {
-        idle(3)
-        val root = activity.window.decorView
-        root.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, 1024, 600)
-        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = captureShot(activity.window.decorView, outDir, name)
 
     private fun start() {
         val app = app()
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
         app.recipes.upsertAll(listOf(soupe))
@@ -145,36 +96,10 @@ class PhoneSetsMealieStepTest {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_000))
     }
 
-    private fun pairPhone(): CompanionClient {
-        val hub = app().companion!!.hub
-        val o = hub.pairing.open()
-        idle()
-        waitFor("serveur ouvert") { hub.running && hub.port > 0 }
-        val phone = CompanionClient("127.0.0.1", hub.port)
-        offMain { phone.pairWithCode(o.code) }
-        hub.pairing.close()
-        return phone
-    }
-
     private val decor: View get() = activity.window.decorView
 
-    private fun findAll(v: View, text: String, out: MutableList<TextView> = ArrayList()): MutableList<TextView> {
-        if (v is TextView && v.text.toString() == text) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) findAll(v.getChildAt(i), text, out)
-        return out
-    }
-
-    private fun shown(v: View?): Boolean {
-        var x: View? = v ?: return false
-        while (x != null) {
-            if (x.visibility != View.VISIBLE) return false
-            x = x.parent as? View
-        }
-        return true
-    }
-
-    private fun findShown(text: String): TextView? = findAll(decor, text).lastOrNull { shown(it) }
-    private fun countShown(text: String): Int = findAll(decor, text).count { shown(it) }
+    private fun findShown(text: String): TextView? = findShown(decor, text)
+    private fun countShown(text: String): Int = countShown(decor, text)
 
     private fun buttonOf(text: String): View {
         var x: View = findShown(text) ?: throw AssertionError("texte absent : $text")
@@ -213,7 +138,7 @@ class PhoneSetsMealieStepTest {
         click("Étapes")
         assertEquals(2, countShown("À vérifier"))
 
-        val phone = pairPhone()
+        val phone = pairPhone(app())
         val form = offMain { phone.ownSteps(id) }
         assertEquals(keys, form.steps.map { it.key })
         assertTrue(offMain { phone.state() }.can.ownSettings.allowed)

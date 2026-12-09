@@ -1,5 +1,6 @@
 package app.toque.core.companion
 
+import app.toque.core.i18n.tr
 import app.toque.core.json.Json
 import app.toque.core.look.ColourWheel
 import app.toque.core.machine.Accessory
@@ -463,11 +464,52 @@ data class Permissions(
         "ownSettings" to ownSettings.toMap(), "skipPreheat" to skipPreheat.toMap())
 
     companion object {
+        /** Permissions d'un téléphone en lecture seule : seul le changement de son propre nom reste permis. */
+        fun readOnly(
+            reason: String = tr("Ce téléphone est en lecture seule : les commandes se font sur le robot"),
+            code: String = "read_only",
+        ): Permissions {
+            val no = Permission.no(code, reason)
+            return Permissions(
+                pause = no,
+                resume = no,
+                stop = no,
+                adjust = no,
+                tare = no,
+                sendRecipe = no,
+                removeWaiting = no,
+                start = no,
+                clear = no,
+                favorite = no,
+                stopRecipe = no,
+                editRecipes = no,
+                setAppearance = no,
+                renamePhone = Permission.YES,
+                ownSettings = no,
+                skipPreheat = no,
+            )
+        }
+
         fun fromMap(m: Map<String, Any?>): Permissions {
             fun p(k: String) = W.o(m, k)?.let { Permission.fromMap(it) } ?: Permission(false)
-            return Permissions(p("pause"), p("resume"), p("stop"), p("adjust"), p("tare"), p("sendRecipe"), p("removeWaiting"),
-                p("start"), p("clear"), p("favorite"), p("stopRecipe"), p("editRecipes"), p("setAppearance"),
-                p("renamePhone"), p("ownSettings"), p("skipPreheat"))
+            return Permissions(
+                pause = p("pause"),
+                resume = p("resume"),
+                stop = p("stop"),
+                adjust = p("adjust"),
+                tare = p("tare"),
+                sendRecipe = p("sendRecipe"),
+                removeWaiting = p("removeWaiting"),
+                start = p("start"),
+                clear = p("clear"),
+                favorite = p("favorite"),
+                stopRecipe = p("stopRecipe"),
+                editRecipes = p("editRecipes"),
+                setAppearance = p("setAppearance"),
+                renamePhone = p("renamePhone"),
+                ownSettings = p("ownSettings"),
+                skipPreheat = p("skipPreheat"),
+            )
         }
     }
 }

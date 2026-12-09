@@ -115,13 +115,8 @@ class RecipeRepoTest {
         repos.clear()
     }
 
-    private fun waitFor(what: String, timeoutMs: Long = 20_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            Thread.sleep(10)
-        }
-    }
+    private fun waitFor(what: String, timeoutMs: Long = 20_000, cond: () -> Boolean) =
+        waitForBackground(what, timeoutMs = timeoutMs, cond = cond)
 
     private fun ids(h: List<SearchIndex.Hit>) = h.map { it.entry.id }
 

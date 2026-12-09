@@ -6,16 +6,12 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import app.toque.core.companion.CookSession
 import app.toque.core.companion.WaitingFor
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
-import app.toque.core.machine.EventType
 import app.toque.core.machine.JobKind
-import app.toque.core.machine.JobSpec
 import app.toque.core.machine.JobState
 import app.toque.core.machine.MachineEvent
-import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.Mcc
 import app.toque.core.recipes.PermittedSetting
@@ -46,27 +42,11 @@ import app.toque.ui.Ui
 class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : Screen(a) {
     companion object {
         /** Début des clés gardées pour l'étape [i] de la recette [id] (« J'ai vérifié ce réglage », « Utiliser … »). */
-        fun stepKey(id: String, i: Int): String = "$id|$i|"
+        fun stepKey(id: String, i: Int): String = CookSessionHelper.stepKey(id, i)
 
-        /**
-         * Un téléphone vient d'écrire la recette [id] : aux rangs [steps], un réglage a été tapé ou changé, ou une
-         * étape à réglage est arrivée d'un autre rang. Oublie toute vérification ([Prefs.reviewedSteps]) et toute
-         * adaptation adoptée ([Prefs.adaptedSteps]) gardées à ces rangs, quel que soit leur réglage, pour que la
-         * carte « Réglage à vérifier » revienne avant le premier lancement, même pour un réglage au même résumé
-         * qu'un réglage vérifié avant à ce rang. Les autres étapes gardent les leurs. Fil principal, dans le bloc
-         * qui enregistre la recette.
-         */
-        fun forgetConfirmations(prefs: app.toque.Prefs, id: String, steps: Collection<Int>) {
-            if (steps.isEmpty()) return
-            val starts = steps.map { stepKey(id, it) }
-            fun keep(keys: Set<String>): Set<String> = keys.filterNot { k -> starts.any { k.startsWith(it) } }.toSet()
-            val reviewed = prefs.reviewedSteps
-            val r = keep(reviewed)
-            if (r.size != reviewed.size) prefs.reviewedSteps = r
-            val adapted = prefs.adaptedSteps
-            val ad = keep(adapted)
-            if (ad.size != adapted.size) prefs.adaptedSteps = ad
-        }
+        /** Oublie les vérifications et adaptations gardées aux rangs [steps] de la recette [id]. */
+        fun forgetConfirmations(prefs: app.toque.Prefs, id: String, steps: Collection<Int>) =
+            CookSessionHelper.forgetConfirmations(prefs, id, steps)
     }
 
     override val title = recipe.title
@@ -74,59 +54,16 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     /** Ouverture de l'écran, pour la durée affichée à la fin (seulement si la recette a été suivie depuis le début). */
     private val openedAt = SystemClock.elapsedRealtime()
     private val fromStart = index == 0
-    /** « Arrêter la recette » confirmé : plus rien ne part d'ici (étape enchaînée en attente comprise). */
-    private var stopped = false
-    private val reviewed = HashSet<Int>().apply {
-        // Réglages importés déjà vérifiés lors d'une cuisson précédente de cette recette.
-        val known = a.prefs.reviewedSteps
-        recipe.steps.forEachIndexed { i, st -> if (st.needsReview && reviewKey(i) in known) add(i) }
-    }
-    /**
-     * Étapes dont le réglage refusé est remplacé par le réglage permis le plus proche, adopté d'un
-     * appui (« Utiliser … ») : c'est lui qui part, qui s'enchaîne et qui est décrit aux téléphones.
-     */
-    private val adopted = HashMap<Int, StepMachine>().apply {
-        // Adoptés lors d'une cuisson précédente : repris seulement si la proposition est toujours la même.
-        val known = a.prefs.adaptedSteps
-        recipe.steps.forEachIndexed { i, st ->
-            val m = st.machine ?: return@forEachIndexed
-            val p = PermittedSetting.of(m) ?: return@forEachIndexed
-            if (adaptKey(i, m, p) in known) {
-                put(i, p)
-                reviewed += i
-            }
-        }
-    }
-
-    /** Réglage qui partira pour l'étape [i] : l'adopté s'il y en a un, sinon celui de la recette. */
-    private fun machine(i: Int): StepMachine? = adopted[i] ?: recipe.steps.getOrNull(i)?.machine
-    /** Bip de pesée : armé tant que le poids est sous la quantité, joué une fois en l'atteignant. */
-    private var weighArmed = false
-    /** Cuisson déjà comptée (« Récentes », « Les plus cuisinées ») pendant cet écran. */
-    private var counted = false
+    private val helper = CookSessionHelper(recipe, a.prefs.reviewedSteps, a.prefs.adaptedSteps)
 
     private fun countCooked() {
-        if (counted) return
-        counted = true
+        if (helper.counted) return
+        helper.counted = true
         a.app.recipes.markCooked(recipe.id)
     }
-    private val done = HashSet<Int>()
-    private var launchedStep = -1
-    /** Étapes couvertes par le programme lancé (plusieurs quand elles sont enchaînées). */
-    private var launchedCount = 1
-    /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
-    private var seenPhase = -1
-    /** « Mixer quand même » à chaud déjà accepté pendant cette recette : pas de nouvelle question. */
-    private var hotBlendOk = false
+
     /** Message fixe de l'étape (vérification, refus), réaffiché hors cuisson. */
     private var panelInfo = ""
-    /** Poids relevé en quittant (ou en lançant) chaque étape de pesée, pour le compagnon. */
-    private val weighed = HashMap<Int, Int>()
-    /** Étapes dont la question « mixer à chaud » est posée à l'écran. */
-    private val hotAsked = HashSet<Int>()
-    /** Dernière session envoyée au compagnon (rien n'est renvoyé tant qu'elle ne change pas). */
-    private var sessionKey = ""
-    private var sessionEnded = false
 
     private lateinit var segments: LinearLayout
     private lateinit var counter: TextView
@@ -163,7 +100,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         left.addView(Ui.scroll(c, text), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(4) })
 
         weighBox = Ui.vertical(c)
-        weighBox.background = Ui.round(Ui.SURFACE, 22f)
+        weighBox.background = Ui.cardSurface(22f)
         weighBox.setPadding(Ui.u(20), Ui.u(14), Ui.u(16), Ui.u(14))
         weighBox.isClickable = true
         weighBox.setOnClickListener {
@@ -198,14 +135,14 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         nav.addView(Ui.button(c, tr("Arrêter la recette"), Ui.Style.GHOST, Icon.Kind.STOP, height = 64, textSize = 20f, padH = 16) { askStop() })
         nav.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
         nextBtn = Ui.button(c, tr("Suivant"), Ui.Style.SECONDARY, Icon.Kind.CHEVRON, height = 64, textSize = 20f, padH = 16) { next() }
-        nextLabel = nextBtn.getChildAt(1) as TextView
+        nextLabel = Ui.buttonLabel(nextBtn)!!
         nav.addView(nextBtn)
         left.addView(nav, Ui.lp(t = 14))
 
         body.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(22) })
 
         panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 26f)
+        panel.background = Ui.cardSurface(26f)
         panel.setPadding(Ui.u(22), Ui.u(18), Ui.u(22), Ui.u(16))
         body.addView(panel, LinearLayout.LayoutParams(Ui.u(340), Ui.MATCH))
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
@@ -228,7 +165,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** « Arrêter la recette » : confirmation d'abord (rouge), « Continuer » ne change rien. */
     private fun askStop() {
-        val running = launchedActive(a.snapshot)
+        val running = helper.launchedActive(a.snapshot)
         a.confirm(tr("Arrêter la recette ?"),
             if (running) tr("Le programme en cours s'arrête, et la recette ne sera plus proposée sur l'accueil.")
             else tr("La recette ne sera plus proposée sur l'accueil."),
@@ -242,11 +179,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
      * La recette n'est pas comptée comme cuisinée (sauf si un de ses programmes l'avait déjà été en démarrant).
      */
     fun stopRecipe() {
-        if (stopped) return
-        stopped = true
-        if (launchedActive(a.snapshot)) a.machine.stop()
-        launchedStep = -1
-        launchedCount = 1
+        if (helper.stopped) return
+        helper.stopped = true
+        if (helper.launchedActive(a.snapshot)) a.machine.stop()
+        helper.clearLaunched()
         endSession(completed = false)
         a.prefs.guidedRecipe = ""
         a.toast(tr("Recette arrêtée"), Ui.TEXT2)
@@ -256,25 +192,20 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun go(i: Int) {
         if (i < 0 || i >= recipe.steps.size) return
         if (i > index) noteWeighed(index)
-        hotAsked.clear()
+        helper.hotAsked.clear()
         index = i
-        weighArmed = false
+        helper.resetWeighArmed()
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = index
         autoTare()
         render()
     }
 
-    /**
-     * En arrivant sur une étape de pesée, la balance repart de zéro : on pèse ce qu'on ajoute, pas
-     * le contenu déjà dans le bol. Jamais pendant un programme, ni bol retiré quand le capteur est exigé
-     * (pas à l'ouverture de l'écran : une pesée reprise après coup garderait son poids).
-     */
+    /** En arrivant sur une étape de pesée, remet la balance à zéro si les conditions de sécurité sont réunies. */
     private fun autoTare() {
-        val s = a.snapshot
-        if (recipe.steps.getOrNull(index)?.weigh == null || !a.prefs.autoTareSteps) return
-        if (!s.ready || s.busy || (a.prefs.requireBowl && !s.bowlDetected)) return
-        a.machine.tare(auto = true)
+        if (helper.shouldAutoTare(index, a.snapshot, a.prefs.autoTareSteps, a.prefs.requireBowl)) {
+            a.machine.tare(auto = true)
+        }
     }
 
     private fun render() {
@@ -330,13 +261,13 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             handPanel(recipe.steps[index])
             return
         }
-        val m = machine(index)!!
+        val m = helper.machine(index)!!
         // Réglage refusé pour lequel un réglage permis existe, pas encore adopté.
-        val proposal = if (index in adopted) null else PermittedSetting.of(orig)
+        val proposal = if (index in helper.adopted) null else PermittedSetting.of(orig)
         val violations = m.violations()
         val step = recipe.steps[index]
         // Réglage importé, permis, pas encore vérifié ici : « J'ai vérifié ce réglage » avant « Lancer ».
-        val toReview = step.needsReview && index !in reviewed && violations.isEmpty()
+        val toReview = step.needsReview && index !in helper.reviewed && violations.isEmpty()
         // En réglage manuel, le titre le dit, à la place de la pastille et de la phrase sous les réglages :
         // durée, température, vitesse et sens tiennent ainsi tous au-dessus des boutons, sans rien de coupé.
         val reviewTitle = toReview && m.program == StepProgram.MANUAL
@@ -371,7 +302,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         // recette, au refus et au bouton.
         if (reviewTitle) info.addView(Ui.text(c, tr("Réglage à vérifier"), 20f, Ui.WARN, Ui.MEDIUM))
         else if (proposal == null) info.addView(head)
-        if (index in adopted) info.addView(adaptedRow(orig, m), Ui.lp(t = 12))
+        if (index in helper.adopted) info.addView(adaptedRow(orig, m), Ui.lp(t = 12))
 
         val grid = Ui.vertical(c)
         fun line(icon: Icon.Kind, label: String, value: String, color: Int = Ui.TEXT): TextView {
@@ -407,9 +338,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             }
         }
         info.addView(grid, Ui.lp(t = 6))
-        val chained = if (a.prefs.chainSteps) chainLength(index) else 0
+        val chained = if (a.prefs.chainSteps) helper.chainLength(index) else 0
         if (chained > 0) {
-            val next = (index + 1..index + chained).map { machine(it)!!.summary + if (it in adopted) " · " + tr("adapté") else "" }
+            val next = (index + 1..index + chained).map { helper.machine(it)!!.summary + if (it in helper.adopted) " · " + tr("adapté") else "" }
             val list = next.take(4).joinToString("\n") { "• $it" } +
                 if (next.size > 4) "\n" + tr("… et %d autres", next.size - 4) else ""
             info.addView(Ui.text(c, tr("Puis, enchaînés automatiquement :") + "\n" + list, 15f, Ui.TEXT2)
@@ -426,8 +357,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         }
         if (toReview) {
             val rb = Ui.button(c, tr("J'ai vérifié ce réglage"), Ui.Style.GHOST, Icon.Kind.CHECK, height = 56, textSize = 17f) {
-                reviewed += index
-                a.prefs.reviewedSteps = a.prefs.reviewedSteps + reviewKey(index)
+                a.prefs.reviewedSteps = a.prefs.reviewedSteps + helper.markReviewed(index)
                 // Réglage du propriétaire venu d'un téléphone (recette Mealie) : vérifié ici, il devient le sien.
                 if (step.reviewAlone) a.app.recipes.confirmStepSetting(recipe.id, index, step.machine)
                 buildPanel()
@@ -446,7 +376,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             val b = Ui.button(c, tr("Utiliser %s", proposal.summary), Ui.Style.COOL, Icon.Kind.CHECK, height = 64, textSize = 18f) {
                 adopt(index, orig, proposal)
             }
-            (b.getChildAt(b.childCount - 1) as TextView).apply {
+            Ui.buttonLabel(b)!!.apply {
                 gravity = Gravity.CENTER
                 setLineSpacing(0f, 1.05f)
             }
@@ -472,7 +402,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         } else {
             panel.addView(manualButton(46, 16f), Ui.lp(t = 6))
         }
-        val blocked = violations.isNotEmpty() || (step.needsReview && index !in reviewed)
+        val blocked = violations.isNotEmpty() || (step.needsReview && index !in helper.reviewed)
         Ui.setButtonEnabled(startBtn, !blocked)
     }
 
@@ -481,10 +411,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
      * Le bouton nomme le réglage : l'appui vaut vérification (« J'ai vérifié ce réglage »). Rien ne part.
      */
     private fun adopt(i: Int, from: StepMachine, to: StepMachine) {
-        if (i != index || stopped || i in adopted) return
-        adopted[i] = to
-        reviewed += i
-        a.prefs.adaptedSteps = a.prefs.adaptedSteps + adaptKey(i, from, to)
+        if (i != index) return
+        val key = helper.adopt(i, from, to) ?: return
+        a.prefs.adaptedSteps = a.prefs.adaptedSteps + key
         buildPanel()
         onSnapshot(a.snapshot)
     }
@@ -637,73 +566,22 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     private fun launch() {
-        if (stopped) return
+        if (helper.stopped) return
         val first = index
-        val m = machine(first) ?: return
-        val series = series(first)
-        val job = series ?: m.toJob(tr("Étape %d · %s", first + 1, recipe.title), hotBlendConfirmed = hotBlendOk) ?: return
+        val m = helper.machine(first) ?: return
+        val series = helper.series(first, a.prefs.chainSteps)
+        val job = series ?: m.toJob(tr("Étape %d · %s", first + 1, recipe.title), hotBlendConfirmed = helper.hotBlendOk) ?: return
         val count = series?.phases?.size ?: 1
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = first
         noteWeighed(first)
-        a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() }) { v ->
+        a.startJob(job, onHotConfirmed = { helper.hotBlendOk = true }, onHotAsked = { helper.hotAsked += first; publish() }) { v ->
             if (v.ok) {
                 countCooked()
-                launchedStep = first
-                launchedCount = count
-                seenPhase = 0
-                hotAsked.remove(first)
+                helper.onLaunched(first, count)
             }
             publish()
         }
-    }
-
-    /**
-     * Réglages enchaînés à partir de [first], réunis en un seul programme (une phase par étape) :
-     * la machine passe directement au réglage suivant, sans arrêt ni nouvel appui. Uniquement
-     * des réglages manuels avec le même accessoire ; sinon les étapes s'enchaînent une à une.
-     */
-    private fun series(first: Int): JobSpec? {
-        if (!a.prefs.chainSteps) return null
-        val n = chainLength(first)
-        if (n == 0) return null
-        val machines = (first..first + n).map { machine(it) ?: return null }
-        if (machines.any { it.program != StepProgram.MANUAL || it.accessory != machines[0].accessory }) return null
-        val phases = machines.map { it.toJob("", hotBlendOk)?.phases?.singleOrNull() ?: return null }
-        val spec = JobSpec(
-            kind = JobKind.MANUAL,
-            label = tr("Étapes %d à %d · %s", first + 1, first + n + 1, recipe.title),
-            phases = phases,
-            totalMs = phases.sumOf { it.durationMs },
-            cyclic = false,
-            accessory = machines[0].accessory,
-            hotBlendConfirmed = hotBlendOk,
-        )
-        return spec.takeIf { SafetyPolicy.checkJob(it, null).isEmpty() }
-    }
-
-    /**
-     * L'étape [i] continue directement la précédente : un réglage machine seul (pas de texte
-     * à suivre, pas de pesée), après une autre étape machine. Le Turbo reste toujours à l'appui.
-     */
-    private fun continues(i: Int): Boolean {
-        val s = recipe.steps.getOrNull(i) ?: return false
-        val written = s.machine ?: return false
-        // Réglage tapé sur un téléphone, encore à vérifier : jamais enchaîné, il a sa propre carte. (Un réglage
-        // importé à vérifier s'enchaîne comme avant : la première étape de la série le liste et se vérifie.)
-        if (s.reviewAlone && s.needsReview && i !in reviewed) return false
-        // Réglage adopté à la place d'un réglage refusé : il s'enchaîne ; un refusé non adopté, jamais.
-        val m = machine(i) ?: return false
-        val prev = machine(i - 1) ?: return false
-        return m.program != StepProgram.TURBO && prev.program != StepProgram.TURBO && s.weigh == null &&
-            (s.text.isBlank() || s.text == written.summary) && m.violations().isEmpty()
-    }
-
-    /** Nombre d'étapes qui s'enchaîneront après l'étape [i]. */
-    private fun chainLength(i: Int): Int {
-        var n = 0
-        while (continues(i + n + 1)) n++
-        return n
     }
 
     override fun onSnapshot(s: Snapshot) {
@@ -717,31 +595,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             weighValue.text = if (s.hasSample) "${s.weightG} g" else "—"
             weighBar.progress = if (w.grams > 0) s.weightG.toFloat() / w.grams else 0f
             weighBar.color = if (s.weightG > w.grams * 1.05f) Ui.WARN else Ui.COOL
-            if (s.hasSample && w.grams > 0) {
-                // Armé seulement après avoir vu un poids sous la quantité (pas de bip en arrivant
-                // sur l'étape avec un bol déjà chargé), réarmé après une tare.
-                if (s.weightG < w.grams * 0.9f) weighArmed = true
-                else if (weighArmed && s.weightG >= w.grams) {
-                    weighArmed = false
-                    a.weighBeep()
-                }
-            }
+            if (helper.updateWeighBeep(index, s)) a.weighBeep()
         }
-        val running = launchedStep >= 0 && s.jobActive
-        if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
-            s.state != JobState.FINISHED && s.state != JobState.ABORTED) {
-            // Série en cours : à chaque nouveau réglage, l'écran passe à l'étape correspondante.
-            seenPhase = s.phaseIndex
-            val current = launchedStep + s.phaseIndex.coerceIn(0, launchedCount - 1)
-            for (k in launchedStep until current) done += k
-            reviewed += current
+        helper.advanceSeriesPhase(s)?.let { current ->
             if (current != index) {
                 go(current)
                 return
             }
         }
-        val m = machine(index) ?: return
-        val mine = running && index >= launchedStep && index < launchedStep + launchedCount
+        val m = helper.machine(index) ?: return
+        val running = helper.launchedActive(s)
+        val mine = running && helper.covers(index)
         val ps = panelState
         if (m.program != StepProgram.TURBO && ::startBtn.isInitialized) {
             startBtn.visibility = if (mine && s.state != JobState.FINISHED && s.state != JobState.ABORTED) View.GONE else View.VISIBLE
@@ -749,7 +613,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             else if (reviewBtn == null && m.violations().isEmpty()) Ui.setButtonEnabled(startBtn, !s.busy)
         }
         if (!mine && ps != null) {
-            if (index in done) {
+            if (index in helper.done) {
                 ps.setTextColor(Ui.OK)
                 ps.text = tr("Étape terminée")
             } else {
@@ -757,7 +621,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 ps.text = panelInfo
             }
         }
-        showSettings(m, if (mine && launchedCount == 1 && s.kind == JobKind.MANUAL && s.phaseCount == 1 &&
+        showSettings(m, if (mine && helper.launchedCount == 1 && s.kind == JobKind.MANUAL && s.phaseCount == 1 &&
             m.program == StepProgram.MANUAL && s.state != JobState.FINISHED && s.state != JobState.ABORTED) s else null)
         if (mine && ps != null) {
             ps.setTextColor(Ui.TEXT2)
@@ -784,61 +648,29 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val level = job?.jobTempLevel ?: m.temperatureLevel
         val speed = job?.jobSpeed ?: m.speed
         val reverse = job?.jobReverse ?: m.reverse
-        lineTime?.let { setIfChanged(it, Ui.duration(seconds)) }
+        lineTime?.let { Ui.setText(it, Ui.duration(seconds)) }
         lineTemp?.let {
             val t = Mcc.celsiusForLevel(level)
-            setIfChanged(it, if (level > 0) "$t °C" else "—")
+            Ui.setText(it, if (level > 0) "$t °C" else "—")
             it.setTextColor(if (level > 0) Ui.tempColor(t) else Ui.TEXT2)
         }
-        lineSpeed?.let { setIfChanged(it, "$speed") }
+        lineSpeed?.let { Ui.setText(it, "$speed") }
         lineDir?.visibility = if (reverse && speed > 0) View.VISIBLE else View.GONE
-    }
-
-    private fun setIfChanged(t: TextView, v: String) {
-        if (t.text.toString() != v) t.text = v
     }
 
     // ------------------------------------------------------------------ compagnon
 
-    private fun noteWeighed(i: Int) {
-        val s = a.snapshot
-        if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
-    }
-
-    /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */
-    private fun launchedActive(s: Snapshot): Boolean =
-        launchedStep >= 0 && s.jobActive && s.state != JobState.FINISHED && s.state != JobState.ABORTED
-
-    /** Ce que le robot attend de la personne en ce moment. */
-    private fun waitingFor(s: Snapshot): WaitingFor {
-        val step = recipe.steps[index]
-        return when {
-            launchedActive(s) -> if (s.state == JobState.PAUSED) WaitingFor.RESUME else WaitingFor.NOTHING
-            index == recipe.steps.size - 1 && index in done -> WaitingFor.FINISH
-            step.weigh != null && index !in weighed -> WaitingFor.WEIGH
-            step.machine != null && index !in done -> if (index in hotAsked) WaitingFor.HOT_BLEND else WaitingFor.LAUNCH
-            else -> WaitingFor.HAND
-        }
-    }
+    private fun noteWeighed(i: Int) = helper.noteWeighed(i, a.snapshot)
 
     /** Pesée, étape à la main, étape à lancer, mixage à chaud à confirmer ou fin de recette. */
-    override val cookWaiting: Boolean
-        get() = !sessionEnded && recipe.steps.isNotEmpty() &&
-            waitingFor(a.snapshot).let { it != WaitingFor.NOTHING && it != WaitingFor.RESUME }
+    override val cookWaiting: Boolean get() = helper.cookWaiting(index, a.snapshot)
 
     /** Ce que le robot attend en ce moment, et les étapes couvertes par le programme lancé. */
     private fun publish() {
         val hub = a.app.companion?.hub ?: return
-        if (sessionEnded || recipe.steps.isEmpty()) return
-        val s = a.snapshot
-        val active = launchedActive(s)
-        val running = if (active) (launchedStep until launchedStep + launchedCount).toList() else emptyList()
-        val waitingFor = waitingFor(s)
-        val key = "$index|${done.sorted()}|$running|$waitingFor|${weighed.toSortedMap()}|${hotAsked.sorted()}|${adopted.keys.sorted()}|${reviewed.sorted()}"
-        if (key == sessionKey) return
-        sessionKey = key
+        val session = helper.nextSessionIfChanged(index, a.snapshot) ?: return
         try {
-            hub.updateSession(CookSession.of(cooked(), index, HashSet(done), running, waitingFor, HashMap(weighed), HashSet(hotAsked)))
+            hub.updateSession(session)
         } catch (t: Throwable) {
             a.app.log.write("compagnon", "session : $t")
         }
@@ -846,8 +678,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** [resumable] : la recette reste proposée sur l'accueil (« Reprendre ») ; les téléphones la voient en attente. */
     private fun endSession(completed: Boolean, resumable: Boolean = false) {
-        if (sessionEnded) return
-        sessionEnded = true
+        if (helper.sessionEnded) return
+        helper.sessionEnded = true
         try {
             a.app.companion?.hub?.endSession(completed, resumable)
         } catch (t: Throwable) {
@@ -865,60 +697,25 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         view.post { if (!a.isOnStack(this)) endSession(completed = false, resumable = a.prefs.guidedRecipe == recipe.id) }
     }
 
-    /**
-     * La recette telle qu'elle cuit, pour les téléphones : les réglages adoptés à la place des
-     * réglages refusés, et plus de « à vérifier » sur un réglage déjà vérifié ici (« J'ai vérifié ce
-     * réglage », ou l'appui sur « Utiliser … » qui nomme le réglage).
-     */
-    private fun cooked(): Recipe = if (adopted.isEmpty() && reviewed.isEmpty()) recipe else recipe.copy(steps = recipe.steps.mapIndexed { i, st ->
-        val m = adopted[i]
-        when {
-            m != null -> st.copy(machine = m, needsReview = false)
-            st.needsReview && i in reviewed -> st.copy(needsReview = false)
-            else -> st
-        }
-    })
-
-    /** Réglage en clair, indépendant de la langue (la clé des réglages adoptés). */
-    private fun code(m: StepMachine): String =
-        "${m.program.key}/${m.seconds}/${m.speed}/${m.tempC}/${if (m.reverse) 1 else 0}/${m.accessory.name}/${m.pulses}"
-
-    private fun adaptKey(i: Int, from: StepMachine, to: StepMachine): String = stepKey(recipe.id, i) + "${code(from)}>${code(to)}"
-
-    private fun reviewKey(i: Int): String = stepKey(recipe.id, i) + (recipe.steps[i].machine?.summary ?: "")
-
-    /** Le programme qui se termine est le dernier réglage machine de la recette. */
-    private fun endsRecipe(e: MachineEvent): Boolean {
-        if (e.type != EventType.JOB_FINISHED || launchedStep < 0) return false
-        if (index < launchedStep || index >= launchedStep + launchedCount) return false
-        val finished = launchedStep + launchedCount - 1
-        return (finished + 1 until recipe.steps.size).none { recipe.steps[it].machine != null }
-    }
-
-    override fun ownsFinishSound(e: MachineEvent): Boolean = endsRecipe(e)
+    override fun ownsFinishSound(e: MachineEvent): Boolean = helper.endsRecipe(e, index)
 
     override fun onEvent(e: MachineEvent) {
-        if (endsRecipe(e)) a.recipeDoneSound()
-        if (e.type == EventType.JOB_FINISHED && launchedStep >= 0 && index >= launchedStep && index < launchedStep + launchedCount) {
-            val finished = launchedStep + launchedCount - 1
-            for (k in launchedStep..finished) done += k
-            launchedStep = -1
-            launchedCount = 1
-            if (index != finished) go(finished)
-            // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
-            val chain = a.prefs.chainSteps && continues(finished + 1)
-            view.postDelayed({
-                if (index == finished && !stopped) {
-                    a.machine.clearFinished()
-                    if (index < recipe.steps.size - 1) {
-                        // Étape enchaînée : le réglage a été vu avec la première étape de la série.
-                        if (chain) reviewed += finished + 1
-                        go(finished + 1)
-                        if (chain) launch()
-                    }
+        if (helper.endsRecipe(e, index)) a.recipeDoneSound()
+        val finished = helper.finishLaunchedJob(e, index) ?: return
+        if (index != finished) go(finished)
+        // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
+        val chain = a.prefs.chainSteps && helper.continues(finished + 1)
+        view.postDelayed({
+            if (index == finished && !helper.stopped) {
+                a.machine.clearFinished()
+                if (index < recipe.steps.size - 1) {
+                    // Étape enchaînée : le réglage a été vu avec la première étape de la série.
+                    if (chain) helper.reviewed += finished + 1
+                    go(finished + 1)
+                    if (chain) launch()
                 }
-            }, if (chain) 400L else 1_500L)
-        }
+            }
+        }, if (chain) 400L else 1_500L)
     }
 
     override fun onKnob(delta: Int): Boolean {
@@ -927,7 +724,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     override fun onKnobPress(): Boolean {
-        val m = machine(index)
+        val m = helper.machine(index)
         if (m == null) next() else if (m.program != StepProgram.TURBO && startBtn.isEnabled && startBtn.visibility == View.VISIBLE) launch()
         return true
     }

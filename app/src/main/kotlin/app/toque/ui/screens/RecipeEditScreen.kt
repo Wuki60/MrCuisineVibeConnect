@@ -36,17 +36,9 @@ import app.toque.ui.Ui
 /** Petits éléments communs aux deux écrans d'édition. */
 private object Edit {
     fun field(c: Context, value: String, hint: String, lines: Int = 1, number: Boolean = false, size: Float = 21f): EditText =
-        EditText(c).apply {
-            setText(value)
-            this.hint = hint
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(size))
-            setTextColor(Ui.TEXT)
-            setHintTextColor(Ui.TEXT3)
-            background = Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f)
-            setPadding(Ui.u(16), Ui.u(12), Ui.u(16), Ui.u(12))
+        Ui.field(c, value, hint, size = size, bg = Ui.SURFACE, padH = 16, padV = 12, singleLine = lines == 1).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or (if (lines == 1) EditorInfo.IME_ACTION_DONE else 0)
             if (lines == 1) {
-                setSingleLine()
                 inputType = if (number) InputType.TYPE_CLASS_NUMBER
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             } else {

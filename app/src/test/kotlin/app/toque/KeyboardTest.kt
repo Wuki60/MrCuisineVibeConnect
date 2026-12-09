@@ -1,8 +1,6 @@
 package app.toque
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
@@ -33,7 +31,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
@@ -73,25 +70,11 @@ class KeyboardTest {
         idle(2)
     }
 
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
     private fun start() {
-        val app = RuntimeEnvironment.getApplication() as ScreenshotApp
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        val app = screenshotApp()
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
-        val end = System.currentTimeMillis() + 10_000
-        while (!app.machine.snapshot.ready) {
-            assertTrue("base simulée pas prête", System.currentTimeMillis() < end)
-            idle()
-        }
+        waitFor("base simulée pas prête", stepMs = 0) { app.machine.snapshot.ready }
     }
 
     /** Une mise en page comme Android la fait : mesure, placement, puis l'annonce aux écouteurs de la fenêtre. */
@@ -132,8 +115,6 @@ class KeyboardTest {
         return out
     }
 
-    private fun findText(v: View, text: String): List<TextView> = all(v, TextView::class.java).filter { it.text.toString() == text }
-
     /** Haut et bas de [v] à l'écran. */
     private fun span(v: View): IntRange {
         val xy = IntArray(2)
@@ -172,7 +153,7 @@ class KeyboardTest {
 
     /** Le bouton « Masquer le clavier » de la barre du haut, s'il se voit. */
     private fun hideButton(): View? =
-        findText(activity.window.decorView, "Masquer le clavier").firstOrNull { it.isShown }?.parent as? View
+        findAll(activity.window.decorView, "Masquer le clavier").firstOrNull { it.isShown }?.parent as? View
 
     private fun focused(): View? = activity.window.currentFocus
 
@@ -208,7 +189,7 @@ class KeyboardTest {
             val s = span(input)
             assertTrue("champ ${i + 1} (« ${input.hint} ») de $name, clavier de $kb : $s hors de $top..$limit", s.first >= top && s.last <= limit)
             // Son bouton aussi, sauf pour l'adresse du serveur, qui n'en a pas à elle.
-            val buttons = findText(screen.view, "Relier").map { it.parent as View }.filter { it.isShown && span(it).first >= top && span(it).last <= limit }
+            val buttons = findAll(screen.view, "Relier").map { it.parent as View }.filter { it.isShown && span(it).first >= top && span(it).last <= limit }
             if (input.hint.toString().startsWith("http")) continue
             assertTrue("aucun bouton « Relier » visible avec le champ ${i + 1} (« ${input.hint} ») de $name, clavier de $kb", buttons.isNotEmpty())
             shot("$name-$kb-champ${i + 1}")
@@ -289,8 +270,8 @@ class KeyboardTest {
         activity.push(screen)
         layout()
         val (url, user) = all(screen.view, EditText::class.java)
-        val label = findText(screen.view, "Adresse du serveur").single()
-        val link = findText(screen.view, "Relier").first().parent as View
+        val label = findAll(screen.view, "Adresse du serveur").single()
+        val link = findAll(screen.view, "Relier").first().parent as View
 
         // Un appui sur un texte de la page : le clavier se referme et le champ rend la main.
         type(url)
@@ -318,7 +299,7 @@ class KeyboardTest {
         url.setText("http://192.168.0.20:9000")
         layout()
         tap(link)
-        assertNotNull(findText(screen.view, "Tapez votre identifiant et votre mot de passe.").firstOrNull { it.visibility == View.VISIBLE })
+        assertNotNull(findAll(screen.view, "Tapez votre identifiant et votre mot de passe.").firstOrNull { it.visibility == View.VISIBLE })
         keyboard(0)
 
         // Dans une fenêtre ouverte aussi : un appui sur sa carte, ou sur le voile autour, referme le clavier
@@ -388,7 +369,7 @@ class KeyboardTest {
             }
             layout()
             assertTrue("la carte n'a pas ouvert le clavier", shownKeyboard)
-            val title = findText(activity.window.decorView, "Carte d'essai").single()
+            val title = findAll(activity.window.decorView, "Carte d'essai").single()
             val card = cardOf(title)
             val atTop = 14..(14 + card.height)
             val inTheMiddle = ((screenH - card.height) / 2).let { it..(it + card.height) }
@@ -475,7 +456,7 @@ class KeyboardTest {
                 addView(ok)
             }
             layout()
-            val card = cardOf(findText(activity.window.decorView, "Carte d'essai").single())
+            val card = cardOf(findAll(activity.window.decorView, "Carte d'essai").single())
             keyboard(kb)
             settle()
             assertEquals(kb, activity.keyboardHeight)

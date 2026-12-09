@@ -19,6 +19,7 @@ import app.toque.update.Updater
  */
 class UpdateAlert(private val a: MainActivity) {
     private val main = Handler(Looper.getMainLooper())
+    private val tasks = UiTasks.scope()
     private var checking = false
     private var lastAttemptMs = 0L
     private var waiting: Release? = null
@@ -42,6 +43,8 @@ class UpdateAlert(private val a: MainActivity) {
         main.removeCallbacks(startCheck)
         main.removeCallbacks(wakeCheck)
         main.removeCallbacks(retry)
+        tasks.cancelAll()
+        checking = false
     }
 
     /** Sortie de veille : petit délai pour que le geste qui réveille ne touche pas la fenêtre. */
@@ -63,20 +66,20 @@ class UpdateAlert(private val a: MainActivity) {
         if (now - lastAttemptMs in 0 until RETRY_OFFLINE_MS) return
         checking = true
         lastAttemptMs = now
-        Thread {
+        tasks.launchContext("maj") { task ->
             try {
                 val u = Updater(a)
                 val r = u.latest()
                 a.prefs.lastUpdateCheckMs = System.currentTimeMillis()
-                if (u.isNewer(r) && r.apkUrl != null) main.post { found(r) }
+                if (u.isNewer(r) && r.apkUrl != null) task.postUi { found(r) }
             } catch (_: Updater.Failure) {
                 // Pas de réseau ou GitHub indisponible : rien à signaler, on réessaiera.
             } catch (e: Exception) {
                 a.app.log.crash("maj", e)
             } finally {
-                main.post { checking = false }
+                task.postUi { checking = false }
             }
-        }.start()
+        }
     }
 
     private fun found(r: Release) {
@@ -159,11 +162,12 @@ object UpdateFlow {
             card.addView(bar, Ui.lp(Ui.MATCH, Ui.u(8), t = 14))
             a.showOverlay(card, 620, dismissOnScrim = false)
 
-            val main = Handler(Looper.getMainLooper())
+            val tasks = UiTasks.forView(card)
             var done = false
             val fail = { message: String ->
                 if (!done) {
                     done = true
+                    tasks.cancelAll()
                     Updater.onInstallError = null
                     a.closeOverlay()
                     a.machine.resumePort()
@@ -172,23 +176,23 @@ object UpdateFlow {
                 }
             }
             Updater.onInstallError = { msg -> fail(msg) }
-            Thread {
+            tasks.launchContext("maj-install") { task ->
                 val u = Updater(a)
                 try {
-                    val file = u.download(r) { p -> main.post { text.text = tr("Téléchargement… %d %%", p); bar.progress = p / 100f } }
-                    main.post {
+                    val file = u.download(r) { p -> task.postUi { text.text = tr("Téléchargement… %d %%", p); bar.progress = p / 100f } }
+                    task.postUi {
                         text.text = tr("Installation… Toque va redémarrer.\nSi Android demande une confirmation, touchez « Installer ».")
                         text.gravity = Gravity.START
                         bar.progress = 1f
                     }
                     u.install(file)
                 } catch (e: Updater.Failure) {
-                    main.post { fail(e.message ?: tr("Erreur")) }
+                    task.postUi { fail(e.message ?: tr("Erreur")) }
                 } catch (e: Exception) {
                     a.app.log.crash("maj", e)
-                    main.post { fail(tr("Erreur inattendue : %s", e.message)) }
+                    task.postUi { fail(tr("Erreur inattendue : %s", e.message)) }
                 }
-            }.start()
+            }
         }
     }
 }

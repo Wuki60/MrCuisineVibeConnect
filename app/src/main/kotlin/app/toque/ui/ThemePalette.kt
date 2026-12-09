@@ -4,7 +4,7 @@ import app.toque.core.i18n.tr
 import app.toque.core.i18n.trKey
 import app.toque.core.ring.RingLook
 
-/** Complete built-in palette. IDs are persisted; names are translated only when displayed. */
+/** Palette intégrée complète. Les identifiants sont persistés ; les noms ne sont traduits qu'à l'affichage. */
 data class ThemePalette(
     val id: String,
     val nameKey: String,
@@ -35,13 +35,13 @@ data class ThemePalette(
     val cardHighlight: Int = 0,
     val raisedControls: Boolean = false,
     val faultBackground: Int = 0xFF3A1416.toInt(),
-    // Decorative defaults only; RingLook keeps the status-colour contract authoritative.
+    // Teintes décoratives par défaut uniquement ; RingLook reste la référence pour le code couleur d'état.
     val ringTint: RingLook.Tint = RingLook.Tint.WHITE,
     val ringStandbyTint: RingLook.Tint = RingLook.Tint.WHITE,
     val faultBorder: Int = 0xFF6B2529.toInt(),
 ) {
     enum class Direction { DIAGONAL, VERTICAL }
-    /** Resolve on every read so changing language does not leave a cached label. */
+    /** Résolu à chaque lecture pour qu'un changement de langue ne laisse pas de libellé en cache. */
     val displayName: String get() = tr(nameKey)
     init {
         require(bgGradient.size in 2..3 && placeholders.isNotEmpty())
@@ -50,7 +50,7 @@ data class ThemePalette(
     }
 }
 
-/** Static definitions only: no preferences, drawables, hardware writes or Android dependencies. */
+/** Définitions statiques uniquement : ni préférences, ni drawables, ni écritures matérielles ni dépendances Android. */
 internal object ThemePalettes {
     val original = ThemePalette(
         id = "original", nameKey = trKey("Toque original"), light = false,
@@ -118,7 +118,7 @@ internal object ThemePalettes {
         text2 = 0xFFF0DDC5.toInt(), text3 = 0xFFDEC8AF.toInt(),
         bgGradient = listOf(0xFF15352A.toInt(), 0xFF0E251D.toInt(), 0xFF091B16.toInt()),
         backgroundDirection = ThemePalette.Direction.VERTICAL,
-        // Cranberry controls sit above the evergreen background, with warm gold bevels.
+        // Commandes grenat posées sur le fond sapin, avec biseaux dorés chaleureux.
         surfaceGradient = listOf(0xFF622632.toInt(), 0xFF35131B.toInt()),
         cardElevation = 4f, cardHighlight = 0xFFD6A859.toInt(), raisedControls = true,
         ringTint = RingLook.Tint.YELLOW, ringStandbyTint = RingLook.Tint.YELLOW,

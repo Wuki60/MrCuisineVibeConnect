@@ -196,9 +196,12 @@ class PortCheckTest {
 
     private class Fake(val root: File, val proc: File, val port: File, val busybox: File)
 
-    /** Faux /proc dans un dossier temporaire ; null là où il n'y a ni `sh` ni liens symboliques (Windows). */
+    private fun shell(): String? =
+        listOf("/bin/bash", "/bin/sh").firstOrNull { File(it).canExecute() }
+
+    /** Faux /proc dans un dossier temporaire ; null là où il n'y a ni shell ni liens symboliques (Windows). */
     private fun fake(): Fake? {
-        if (!File("/bin/sh").canExecute()) return null
+        if (shell() == null) return null
         val root = Files.createTempDirectory("toque-portcheck").toFile()
         val port = File(root, "ttyFAKE").apply { writeText("") }
         // « busybox » d'essai : lance simplement l'outil du système du même nom.
@@ -218,7 +221,9 @@ class PortCheckTest {
     }
 
     private fun Fake.run(vararg busyboxes: String): PortCheck.Result {
-        val p = ProcessBuilder("/bin/sh", "-c", PortCheck.script(port.path, null, proc.path, busyboxes.toList()))
+        // Sur macOS, /bin/sh tourne en mode POSIX où « echo -n » affiche littéralement « -n » ;
+        // /bin/bash se comporte comme le shell du robot (mksh / busybox ash).
+        val p = ProcessBuilder(shell()!!, "-c", PortCheck.script(port.path, null, proc.path, busyboxes.toList()))
             .redirectErrorStream(false).start()
         p.outputStream.close()
         val out = p.inputStream.bufferedReader().readText()

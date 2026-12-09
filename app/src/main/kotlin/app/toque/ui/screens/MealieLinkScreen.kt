@@ -44,7 +44,7 @@ class MealieLinkScreen(a: MainActivity) : Screen(a) {
         col.addView(intro, Ui.lp(b = 12))
         urlLabel = Ui.text(c, tr("Adresse du serveur"), 18f, Ui.TEXT, Ui.MEDIUM)
         col.addView(urlLabel)
-        url = field(a.prefs.mealieUrl, "http://192.168.1.20:9000", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI).apply {
+        url = Ui.field(c, a.prefs.mealieUrl, "http://192.168.1.20:9000", inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(scroll, urlLabel, this) }
         }
@@ -58,12 +58,12 @@ class MealieLinkScreen(a: MainActivity) : Screen(a) {
         left.addView(Ui.text(c, tr("Avec votre identifiant (le plus simple)"), 21f, Ui.TEXT, Ui.MEDIUM))
         left.addView(Ui.text(c, tr("Le robot crée son propre jeton « Toque (robot) ». Le mot de passe n'est pas gardé."),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
-        user = field("", tr("Identifiant ou e-mail"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply {
+        user = Ui.field(c, "", tr("Identifiant ou e-mail"), inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(scroll, this, loginBtn) }
         }
         left.addView(user, Ui.lp(Ui.MATCH, Ui.u(54), t = 12))
-        password = field("", tr("Mot de passe"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+        password = Ui.field(c, "", tr("Mot de passe"), inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, _, _ -> withPassword(); true }
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(scroll, this, loginBtn) }
@@ -80,7 +80,7 @@ class MealieLinkScreen(a: MainActivity) : Screen(a) {
         right.addView(Ui.text(c, tr("Avec un jeton d'API"), 21f, Ui.TEXT, Ui.MEDIUM))
         right.addView(Ui.text(c, tr("Dans Mealie : Profil › Jetons d'API › Générer. Pour un compte sans mot de passe (connexion externe)."),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
-        token = field("", tr("Jeton"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+        token = Ui.field(c, "", tr("Jeton"), inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, _, _ -> withToken(); true }
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(scroll, this, tokenBtn) }
@@ -104,20 +104,6 @@ class MealieLinkScreen(a: MainActivity) : Screen(a) {
             token.hasFocus() -> Ui.revealInScroll(scroll, token, tokenBtn)
             url.hasFocus() -> Ui.revealInScroll(scroll, urlLabel, url)
         }
-    }
-
-    private fun field(value: String, hint: String, type: Int) = EditText(c).apply {
-        setText(value)
-        this.hint = hint
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(19f))
-        setTextColor(Ui.TEXT)
-        setHintTextColor(Ui.TEXT3)
-        setSingleLine()
-        inputType = type
-        // Un champ mot de passe passe en police à chasse fixe : on garde celle de l'appli.
-        typeface = Ui.REGULAR
-        background = Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f)
-        setPadding(Ui.u(14), 0, Ui.u(14), 0)
     }
 
     private fun busy(on: Boolean) {

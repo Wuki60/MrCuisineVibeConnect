@@ -349,6 +349,7 @@ object HostCalls {
             try {
                 start { v -> if (out.compareAndSet(NONE, v)) latch.countDown() }
             } catch (t: Throwable) {
+                // Relayer toute erreur vers le fil appelant et libérer la barrière tout de suite.
                 if (out.compareAndSet(NONE, t)) latch.countDown()
             }
         })

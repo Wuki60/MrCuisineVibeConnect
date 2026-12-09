@@ -47,7 +47,7 @@ object Ui {
         0xFFFF6F61.toInt(), // corail
     )
 
-    /** Single palette owner; screens continue using the existing Ui colour accessors. */
+    /** Source unique de la palette ; les écrans continuent d'utiliser les accesseurs de couleur de Ui. */
     val themes: List<ThemePalette> get() = ThemePalettes.all
     var theme: ThemePalette = ThemePalettes.original
         private set
@@ -70,9 +70,15 @@ object Ui {
     val ON_WARN: Int get() = theme.onWarn
     val FAULT_BG: Int get() = theme.faultBackground
     val FAULT_BORDER: Int get() = theme.faultBorder
-    // Preserve legacy warning washes; new themes derive their wash from their warning colour.
+    // Conserve les teintes d'avertissement d'origine ; les nouveaux thèmes dérivent la leur de leur couleur d'avertissement.
     val WARN_DIM: Int get() = if (theme.id == "original" || theme.id == "light") 0x33FFC14D
         else (WARN and 0x00FFFFFF) or 0x33000000
+    val OK_DIM: Int get() = (OK and 0x00FFFFFF) or 0x33000000
+    /** Initiales sur une vignette de recette sans photo (grande carte ou liste compacte). */
+    val PLACEHOLDER_INK: Int get() = if (light) 0x551A2332 else 0x55FFFFFF
+    val PLACEHOLDER_INK_COMPACT: Int get() = if (light) 0x661A2332 else 0x77FFFFFF
+    /** Découpe sombre dans une icône pleine (point d'exclamation du triangle d'alerte). */
+    const val ICON_CUT = 0xFF0B111C.toInt()
     private var placeholderPairs = makePlaceholderPairs(theme.placeholders)
     private fun makePlaceholderPairs(palette: List<Int>): Array<IntArray> =
         Array(palette.size) { i -> intArrayOf(palette[i], palette[(i + 3) % palette.size]) }
@@ -105,7 +111,7 @@ object Ui {
     /** [color] peut être l'accent : une des dix, ou une couleur qui passe la garde de la roue (ColourWheel). */
     fun accepts(color: Int): Boolean = color in ACCENTS || ColourWheel.accepts(color)
 
-    /** Select an accent; an invalid value restores the current theme default. */
+    /** Choisit une couleur d'accent ; une valeur invalide rétablit celle par défaut du thème en cours. */
     fun setAccent(color: Int) {
         val opaque = color or (0xFF shl 24)
         val c = if (color in ACCENTS) color else if (accepts(opaque)) opaque else theme.accent
@@ -127,27 +133,27 @@ object Ui {
         }
         val dimBack = (0xFF shl 24) or dim(16) or dim(8) or dim(0)
         if (light) return ColourWheel.ink(color, intArrayOf(BG, SURFACE, SURFACE2, SURFACE3, dimBack))
-        // New dark palettes may have lighter gradients: fall back to readable foreground ink.
+        // Les nouveaux thèmes sombres peuvent avoir des dégradés plus clairs : repli sur le texte lisible.
         val backs = intArrayOf(BG, SURFACE, SURFACE2, SURFACE3, dimBack) + theme.bgGradient + theme.surfaceGradient
         return if (backs.all { ColourWheel.contrast(color, it) >= 4.5 }) color else TEXT
     }
 
-    /** One restoration path for startup, local settings and phone changes. No preference writes except migration. */
+    /** Chemin unique de restauration au démarrage, depuis les réglages ou un téléphone. Aucune écriture de préférence hors migration. */
     fun applyPreferences(prefs: Prefs) {
         setTheme(prefs.themeId)
         setAccent(prefs.accentColor)
     }
 
-    /** Compatibility path: existing light/dark callers keep their selected accent. */
+    /** Compatibilité : les appelants clair/sombre conservent leur couleur d'accent. */
     fun setTheme(lightTheme: Boolean) = applyPalette(if (lightTheme) ThemePalettes.light else ThemePalettes.original)
 
-    /** Named-theme selection uses its default accent; persistence belongs to the settings layer. */
+    /** Le choix d'un thème nommé applique son accent par défaut ; la persistance relève des réglages. */
     fun setTheme(id: String) {
         applyPalette(ThemePalettes.resolve(id))
         setAccent(theme.accent)
     }
 
-    /** Changes palette-derived caches only; callers recreate already inflated views as before. */
+    /** Met à jour uniquement les caches dérivés de la palette ; les appelants recréent les vues déjà construites. */
     private fun applyPalette(palette: ThemePalette) {
         theme = palette
         placeholderPairs = makePlaceholderPairs(palette.placeholders)
@@ -183,8 +189,8 @@ object Ui {
             if (strokeWidth > 0) setStroke(u(strokeWidth), strokeColor)
         }
 
-    /** Moulded edge with a few translucent native shapes: no bitmap blur or per-frame work.
-     * Shadows stay within the view; insets are visual only and never alter touch geometry. */
+    /** Bord moulé composé de quelques formes natives translucides : sans flou bitmap ni calcul à chaque image.
+     * Les ombres restent dans la vue ; les marges internes sont purement visuelles et ne déplacent pas la zone tactile. */
     fun reliefSurface(radius: Float, inset: Boolean = false, selected: Boolean = false): Drawable {
         val layers = mutableListOf<Drawable>()
         if (!inset) repeat(5) { step ->
@@ -337,6 +343,10 @@ object Ui {
 
     enum class Style { PRIMARY, SECONDARY, DANGER, GHOST, COOL }
 
+    private class ButtonParts(val icon: Icon?, val label: TextView?)
+    private class ChipParts(val icon: Icon?, val label: TextView)
+    private class SwitchParts(val label: TextView, val control: View)
+
     /** Bouton arrondi avec icône facultative. */
     /** [padH] : marge intérieure à gauche et à droite, en dp (boutons serrés côte à côte, #147). */
     fun button(c: Context, label: String, style: Style = Style.SECONDARY, icon: Icon.Kind? = null,
@@ -355,16 +365,46 @@ object Ui {
             else if (style == Style.GHOST) round(Color.TRANSPARENT, height / 2f, STROKE, 1.5f) else round(bg, height / 2f)
         row.background = pressable(base, height / 2f)
         if (theme.raisedControls && style == Style.SECONDARY) row.elevation = uf(2f)
-        if (icon != null) {
-            row.addView(Icon(c, icon, fg), LinearLayout.LayoutParams(u(textSize * 1.3f), u(textSize * 1.3f)).apply {
+        val ic = if (icon != null) Icon(c, icon, fg).also {
+            row.addView(it, LinearLayout.LayoutParams(u(textSize * 1.3f), u(textSize * 1.3f)).apply {
                 if (label.isNotEmpty()) rightMargin = u(10)
             })
-        }
-        if (label.isNotEmpty()) row.addView(text(c, label, textSize, fg, MEDIUM))
+        } else null
+        val tv = if (label.isNotEmpty()) text(c, label, textSize, fg, MEDIUM).also { row.addView(it) } else null
+        row.tag = ButtonParts(ic, tv)
         row.isClickable = true
         row.isFocusable = true
         row.setOnClickListener { onClick(it) }
         return row
+    }
+
+    fun buttonIcon(button: View): Icon? = (button.tag as? ButtonParts)?.icon
+
+    fun buttonLabel(button: View): TextView? = (button.tag as? ButtonParts)?.label
+
+    /** Champ de saisie aux couleurs du thème. [bg] = 0 laisse le fond transparent (champ inclus dans un cadre). */
+    fun field(
+        c: Context,
+        value: String = "",
+        hint: String = "",
+        size: Float = 19f,
+        bg: Int = SURFACE2,
+        padH: Int = 14,
+        padV: Int = 0,
+        singleLine: Boolean = true,
+        inputType: Int? = null,
+    ): EditText = EditText(c).apply {
+        if (value.isNotEmpty()) setText(value)
+        if (hint.isNotEmpty()) this.hint = hint
+        setTextSize(TypedValue.COMPLEX_UNIT_PX, uf(size))
+        setTextColor(TEXT)
+        setHintTextColor(TEXT3)
+        if (singleLine) setSingleLine()
+        if (inputType != null) this.inputType = inputType
+        // Un champ mot de passe passe en police à chasse fixe : on garde celle de l'appli.
+        typeface = REGULAR
+        background = if (bg != 0) round(bg, 16f, STROKE, 1f) else null
+        if (padH > 0 || padV > 0) setPadding(u(padH), u(padV), u(padH), u(padV))
     }
 
     fun setButtonEnabled(b: View, enabled: Boolean) {
@@ -490,12 +530,18 @@ object Ui {
         val row = horizontal(c, Gravity.CENTER_VERTICAL)
         row.setPadding(u(12), u(6), u(14), u(6))
         row.background = round(bg, 40f)
-        if (icon != null) row.addView(Icon(c, icon, color), LinearLayout.LayoutParams(u(size * 1.2f), u(size * 1.2f)).apply { rightMargin = u(6) })
-        row.addView(text(c, label, size, color, MEDIUM))
+        val ic = if (icon != null) Icon(c, icon, color).also {
+            row.addView(it, LinearLayout.LayoutParams(u(size * 1.2f), u(size * 1.2f)).apply { rightMargin = u(6) })
+        } else null
+        val tv = text(c, label, size, color, MEDIUM)
+        row.addView(tv)
+        row.tag = ChipParts(ic, tv)
         return row
     }
 
-    fun chipText(chip: LinearLayout): TextView = chip.getChildAt(chip.childCount - 1) as TextView
+    fun chipText(chip: LinearLayout): TextView = (chip.tag as ChipParts).label
+
+    fun chipIcon(chip: LinearLayout): Icon? = (chip.tag as ChipParts).icon
 
     /** Puce sélectionnable (filtres, choix). */
     fun toggleChip(c: Context, label: String, selected: Boolean, onClick: () -> Unit): TextView {
@@ -513,7 +559,8 @@ object Ui {
      */
     fun switchRow(c: Context, label: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
         val row = horizontal(c)
-        row.addView(text(c, label, 18f, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
+        val labelView = text(c, label, 18f, TEXT)
+        row.addView(labelView, LinearLayout.LayoutParams(0, WRAP, 1f))
         var state = initial
         val sw = FrameLayout(c)
         val knob = View(c)
@@ -533,17 +580,36 @@ object Ui {
         row.setOnClickListener(flip)
         row.minimumHeight = u(52)
         row.addView(sw, LinearLayout.LayoutParams(u(76), u(44)).apply { leftMargin = u(14) })
+        row.tag = SwitchParts(labelView, sw)
         return row
     }
 
-    fun card(c: Context, radius: Float = 24f, color: Int = SURFACE): LinearLayout = vertical(c).apply {
-        background = if (color == SURFACE && theme.raisedControls) reliefSurface(radius)
-        else if (color == SURFACE && theme.surfaceGradient.isNotEmpty()) {
+    fun switchLabel(row: LinearLayout): TextView = (row.tag as SwitchParts).label
+
+    fun switchControl(row: LinearLayout): View = (row.tag as SwitchParts).control
+
+    /** Fond de carte ou de panneau, respectant le relief et les dégradés du thème en cours. */
+    fun cardSurface(
+        radius: Float = 24f,
+        color: Int = SURFACE,
+        strokeColor: Int = 0,
+        strokeWidth: Float = 0f,
+        selected: Boolean = false,
+        inset: Boolean = false,
+    ): Drawable = when {
+        color == SURFACE && theme.raisedControls -> reliefSurface(radius, inset = inset, selected = selected)
+        color == SURFACE && theme.surfaceGradient.isNotEmpty() ->
             GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, theme.surfaceGradient.toIntArray()).apply {
                 cornerRadius = uf(radius)
-                if (theme.cardHighlight != 0) setStroke(u(1), theme.cardHighlight)
+                val sc = if (selected) ACCENT else if (strokeWidth > 0) strokeColor else theme.cardHighlight
+                val sw = if (selected) 2.5f else if (strokeWidth > 0) strokeWidth else if (theme.cardHighlight != 0) 1f else 0f
+                if (sw > 0) setStroke(u(sw), sc)
             }
-        } else round(color, radius)
+        else -> round(color, radius, if (selected) ACCENT else strokeColor, if (selected) 2.5f else strokeWidth)
+    }
+
+    fun card(c: Context, radius: Float = 24f, color: Int = SURFACE): LinearLayout = vertical(c).apply {
+        background = cardSurface(radius, color)
         if (color == SURFACE) elevation = uf(theme.cardElevation)
         setPadding(u(20), u(18), u(20), u(18))
     }
