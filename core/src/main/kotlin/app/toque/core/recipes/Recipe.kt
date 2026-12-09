@@ -21,6 +21,7 @@ import app.toque.core.protocol.Operation
 import app.toque.core.protocol.Smart
 import app.toque.core.protocol.SmartProgram
 import app.toque.core.robot.Feature
+import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
 
 /**
@@ -143,15 +144,15 @@ data class StepMachine(
         }
     }
 
-    /** Problèmes de sécurité indépendants de l'état de la machine. */
-    fun violations(): List<Violation> {
+    /** Problèmes de sécurité indépendants de l'état de la machine pour [robot]. */
+    fun violations(robot: RobotProfile = RobotProfiles.active): List<Violation> {
         if (program == StepProgram.TURBO) {
             val v = ArrayList<Violation>()
             if (accessory == Accessory.WHISK) v += Violation("accessory_turbo", tr("Pas de Turbo avec le fouet"))
             return v
         }
         val v = ArrayList<Violation>()
-        val caps = RobotProfiles.active.capabilities
+        val caps = robot.capabilities
         if (!caps.has(program.feature)) v += Violation("feature", tr("%s : absent de ce robot", program.label))
         if (program == StepProgram.MANUAL && tempC != 0 && tempC !in caps.temperaturesC)
             v += Violation("temp_table", tr("Température %d °C absente de la machine", tempC))
@@ -415,7 +416,8 @@ object UserRecipes {
     )
 
     /** Ce qui empêche d'enregistrer la recette, ou null (voir [RecipeRules.check]). */
-    fun problem(r: Recipe): String? = RecipeRules.check(r, r)?.message
+    fun problem(r: Recipe, robot: RobotProfile = RobotProfiles.active): String? =
+        RecipeRules.check(r, r, robot = robot)?.message
 
     /** Ingrédient écrit d'une traite (« 500 g de farine ») : quantité et unité à part. */
     fun ingredient(text: String): Ingredient? {
@@ -456,7 +458,12 @@ object RecipeRules {
      * durée et étapes inchangés ne sont pas rejugés). [machines] faux : les réglages machine ne sont pas
      * jugés ici (le téléphone n'en porte pas ; un réglage refusé reste bloqué à la cuisson).
      */
-    fun check(r: Recipe, before: Recipe? = null, machines: Boolean = true): RecipeProblem? {
+    fun check(
+        r: Recipe,
+        before: Recipe? = null,
+        machines: Boolean = true,
+        robot: RobotProfile = RobotProfiles.active,
+    ): RecipeProblem? {
         if (r.title.isBlank()) return RecipeProblem(TITLE_MISSING, "title", -1, tr("Donnez un titre à la recette"))
         if (r.servings !in MIN_SERVINGS..MAX_SERVINGS && r.servings != before?.servings)
             return RecipeProblem(SERVINGS_RANGE, "servings", -1, tr("De %d à %d personnes", MIN_SERVINGS, MAX_SERVINGS))
@@ -468,21 +475,21 @@ object RecipeRules {
         val kept = before?.steps.orEmpty()
         for ((i, s) in r.steps.withIndex()) {
             // Étape inchangée : gardée telle quelle ; une étape écrite ou modifiée passe par l'éditeur d'étape.
-            val p = (if (s in kept) null else step(s, machines = false))
-                ?: if (machines) s.machine?.violations()?.firstOrNull()?.let { RecipeProblem(STEP_MACHINE, "steps", i, it.message) } else null
+            val p = (if (s in kept) null else step(s, machines = false, robot = robot))
+                ?: if (machines) s.machine?.violations(robot)?.firstOrNull()?.let { RecipeProblem(STEP_MACHINE, "steps", i, it.message) } else null
             if (p != null) return p.copy(step = i, field = "steps", message = tr("Étape %d : %s", i + 1, p.detail))
         }
         return null
     }
 
     /** Une étape, comme l'éditeur d'étape du robot : du texte (ou un réglage, ou une pesée), une pesée de 1 à MAX_GRAMS. */
-    fun step(s: Step, machines: Boolean = true): RecipeProblem? {
+    fun step(s: Step, machines: Boolean = true, robot: RobotProfile = RobotProfiles.active): RecipeProblem? {
         if (s.text.isBlank() && s.machine == null && s.weigh == null)
             return RecipeProblem(STEP_EMPTY, "steps", -1, tr("Écrivez ce qu'il faut faire"))
         val w = s.weigh
         if (w != null && w.grams !in 1..RecipeAdjustments.MAX_GRAMS)
             return RecipeProblem(WEIGH_RANGE, "steps", -1, tr("Entrez un poids entre 1 et %d g", RecipeAdjustments.MAX_GRAMS))
-        if (machines) s.machine?.violations()?.firstOrNull()?.let { return RecipeProblem(STEP_MACHINE, "steps", -1, it.message) }
+        if (machines) s.machine?.violations(robot)?.firstOrNull()?.let { return RecipeProblem(STEP_MACHINE, "steps", -1, it.message) }
         return null
     }
 }

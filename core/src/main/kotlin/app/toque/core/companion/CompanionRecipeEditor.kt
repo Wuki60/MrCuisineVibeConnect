@@ -6,7 +6,7 @@ import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeRules
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.UserRecipes
-import app.toque.core.robot.RobotProfiles
+import app.toque.core.robot.RobotProfile
 
 /**
  * Écriture des recettes perso depuis un téléphone (création idempotente par brouillon, édition, copie
@@ -19,6 +19,7 @@ internal class CompanionRecipeEditor(
     private val clock: CompanionClock,
     private val isCooking: (String) -> Boolean,
     private val onSaved: (RecipeWrite) -> RecipeWrite,
+    private val profileProvider: () -> RobotProfile,
 ) {
     /** Créations déjà faites, par brouillon du téléphone : une création répétée (réponse perdue) ne crée pas deux recettes. */
     private class Created(val id: String, var version: String)
@@ -34,7 +35,7 @@ internal class CompanionRecipeEditor(
     val takesSettings: Boolean get() = host.writesRecipes && host.writesMachineSteps
 
     /** Ce que l'éditeur d'étape du robot choisi propose, chez un hôte qui prend les réglages ; null sinon. */
-    private fun settingsWire(): StepSettingsWire? = if (takesSettings) StepSettingsWire.of(RobotProfiles.active) else null
+    private fun settingsWire(): StepSettingsWire? = if (takesSettings) StepSettingsWire.of(profileProvider()) else null
 
     /** Une recette enregistrée telle que l'éditeur du téléphone la lit, avec ce que l'éditeur d'étape propose. */
     fun editableOf(r: Recipe): EditableRecipe = EditableRecipe.of(r, settingsWire())
@@ -63,7 +64,7 @@ internal class CompanionRecipeEditor(
         if (!UserRecipes.isUser(id)) return RecipeWrite(error = if (host.storedRecipe(id) == null) notFound() else notMine())
         if (isCooking(id)) return RecipeWrite(error = cooking())
         val w = host.writeRecipe(id) { stored, inEditor ->
-            decideSave(id, stored, inEditor, req.version) { RecipeEdits.apply(stored!!, stored, req).from(phone.name) }
+            decideSave(id, stored, inEditor, req.version) { RecipeEdits.apply(stored!!, stored, req, profileProvider()).from(phone.name) }
         }
         return onSaved(w)
     }
@@ -88,7 +89,7 @@ internal class CompanionRecipeEditor(
         if (known != null) {
             if (isCooking(known.id)) return RecipeWrite(error = cooking())
             val w = host.writeRecipe(known.id) { stored, inEditor ->
-                decideSave(known.id, stored, inEditor, known.version) { RecipeEdits.apply(stored!!, stored, req).from(phone.name) }
+                decideSave(known.id, stored, inEditor, known.version) { RecipeEdits.apply(stored!!, stored, req, profileProvider()).from(phone.name) }
             }
             return onSaved(w).also { r -> r.saved?.let { synchronized(created) { known.version = RecipeEdits.version(it) } } }
         }
@@ -99,7 +100,7 @@ internal class CompanionRecipeEditor(
             val id = UserRecipes.newId(req.title.ifBlank { "recette" }, now + attempt)
             w = host.writeRecipe(id) { stored, _ ->
                 if (stored != null) RecipeWrite(error = EditError(409, "busy", tr("Réessayez dans un instant")))
-                else RecipeEdits.apply(UserRecipes.blank(now).copy(id = id), null, req).from(phone.name)
+                else RecipeEdits.apply(UserRecipes.blank(now).copy(id = id), null, req, profileProvider()).from(phone.name)
             }
             if (w.error?.code != "busy") break
         }
@@ -149,7 +150,7 @@ internal class CompanionRecipeEditor(
         return Wires.recipe(rec, baseServings, own)
     }
 
-    private fun ownWire(r: OwnStepsRead) = OwnStepsWire.of(r, StepSettingsWire.of(RobotProfiles.active))
+    private fun ownWire(r: OwnStepsRead) = OwnStepsWire.of(r, StepSettingsWire.of(profileProvider()))
 
     /** GET /api/recipes/{id}/steps : les étapes d'une recette qui prend le réglage du propriétaire, et l'éditeur d'étape du robot. */
     fun ownSteps(id: String): Pair<OwnStepsWire?, EditError?> {
@@ -171,7 +172,7 @@ internal class CompanionRecipeEditor(
         if (isCooking(id)) return null to cooking()
         val w = host.writeOwnStep(id) { read ->
             if (isCooking(id)) OwnStepWrite(error = cooking())
-            else OwnStepEdits.decide(read, index, key, machine, clear).from(phone.name)
+            else OwnStepEdits.decide(read, index, key, machine, clear, profileProvider()).from(phone.name)
         }
         val after = w.after
         if (w.error != null || after == null) return null to (w.error ?: EditError.of(CommandResult.noAnswer()))

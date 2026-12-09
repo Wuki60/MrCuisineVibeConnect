@@ -30,6 +30,8 @@ import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
 import app.toque.core.recipes.Weigh
+import app.toque.core.robot.RobotProfile
+import app.toque.core.robot.RobotProfiles
 import app.toque.core.recipes.forServings
 import app.toque.core.recipes.RecipeAdjustments
 import app.toque.core.recipes.corrected
@@ -165,9 +167,13 @@ class FakeHost(var controller: MachineController? = null) : CompanionHost {
 }
 
 /** Hub d'essai avec horloge et hasard fixés, et de quoi faire des requêtes sans socket. */
-class HubFixture(val host: FakeHost = FakeHost(), val clock: FakeCompanionClock = FakeCompanionClock()) {
+class HubFixture(
+    val host: FakeHost = FakeHost(),
+    val clock: FakeCompanionClock = FakeCompanionClock(),
+    profileProvider: () -> RobotProfile = { RobotProfiles.active },
+) {
     val store = MemoryStore()
-    val hub = CompanionHub(host, clock, store, Random(42))
+    val hub = CompanionHub(host, clock, store, Random(42), profileProvider = profileProvider)
     val api = CompanionApi(hub)
 
     /** Appaire un téléphone et renvoie son jeton. */

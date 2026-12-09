@@ -63,16 +63,19 @@ class CompanionHub(
     val limits: HttpLimits = HttpLimits(),
     /** Doit valoir celui du contrôleur (annulation automatique d'une pause). */
     pauseMaxMs: Long = ControllerConfig().pauseMaxMs,
+    /** Profil du robot actif (lu à la volée : peut changer au démarrage après choix du robot). */
+    private val profileProvider: () -> RobotProfile = { RobotProfiles.active },
 ) {
     val pairing = PairingManager(clock, random, store, log = log)
 
     private val lock = Object()
-    private val tracker = CompanionActivityTracker(clock, pauseMaxMs)
+    private val tracker = CompanionActivityTracker(clock, pauseMaxMs, profileProvider)
     private val recipeEditor = CompanionRecipeEditor(
         host = host,
         clock = clock,
         isCooking = { id -> synchronized(lock) { tracker.isCooking(id) } },
         onSaved = { w -> onRecipeSaved(w) },
+        profileProvider = profileProvider,
     )
     private var robot = RobotInfo()
     private var snap: Snapshot? = null
@@ -653,7 +656,7 @@ class CompanionHub(
      */
     internal fun start(phone: Phone, req: StartRequest): CommandResult {
         // Bornes du robot choisi : pas de chauffe sans mélange sur un robot qui ne la sait pas faire.
-        val settings = req.settings(limitsFor(RobotProfiles.active).manual()) ?: return CommandResult.refuse("temp_range", tr("Température hors table"))
+        val settings = req.settings(limitsFor(profileProvider()).manual()) ?: return CommandResult.refuse("temp_range", tr("Température hors table"))
         val generation: Long
         synchronized(lock) {
             val c = prepareStartLocked(settings, phone)
@@ -796,12 +799,12 @@ class CompanionHub(
     internal fun robotWire(): RobotWire = synchronized(lock) {
         RobotWire(pairing.robotId, robot.name, robot.appVersion, robot.language,
             accent = RobotWire.accent(robot.accent), theme = RobotWire.theme(robot.theme), anyAccent = anyAccent(),
-            model = RobotProfiles.active.id)
+            model = profileProvider().id)
     }
 
     /** `machine.weightValid` : une vraie pesée (base prête et éveillée, balance normale, moteur et Turbo arrêtés). */
-    private fun weightValid(s: Snapshot): Boolean = s.hasSample && s.link == LinkState.READY && s.scaleState == "normal" &&
-        !s.motorOn && !s.turboActive && !s.standby && RobotProfiles.active.capabilities.scale
+    private fun weightValid(s: Snapshot, profile: RobotProfile): Boolean = s.hasSample && s.link == LinkState.READY && s.scaleState == "normal" &&
+        !s.motorOn && !s.turboActive && !s.standby && profile.capabilities.scale
 
     /** `machine.heating` : Toque fait chauffer la base (le programme en cours a une température). */
     private fun heating(s: Snapshot): Boolean = s.jobActive && s.state == JobState.RUNNING && s.jobTempC > 0 && !s.hasFault
@@ -813,9 +816,10 @@ class CompanionHub(
     internal fun state(phone: Phone): StateWire = synchronized(lock) {
         val s = snap ?: Snapshot()
         val wall = clock.wallMs()
+        val profile = profileProvider()
         val machine = MachineWire(s.link.name, s.link.label, s.ready, s.faultCode, s.faultMessage, s.hasSample,
             s.actualTempC, s.targetTempC, s.hot, s.weightG, s.scaleStable, s.lidOpen, s.bowlDetected, s.bowlRemoved,
-            s.motorOn, s.heaterOn, s.turboActive, CompanionActivityTracker.tempKnown(s), weightValid(s), heating(s), s.standby,
+            s.motorOn, s.heaterOn, s.turboActive, CompanionActivityTracker.tempKnown(s, profile), weightValid(s, profile), heating(s), s.standby,
             s.speedLevel, s.rpm, host.machineMode)
         val job = tracker.jobWire(s, phone.id)
         val sess = tracker.sessionWire()
@@ -826,7 +830,7 @@ class CompanionHub(
         }
         val can = if (phone.readOnly) CompanionPermissions.readOnly() else permissionsLocked()
         StateWire(COMPANION_PROTOCOL, revision, wall, robotWire(), PhoneWire.of(phone), machine, job, can, sess, wait,
-            tracker.journal.lastEnded()?.wire(phone.id), tracker.journal.lastSeq, limitsFor(RobotProfiles.active), left)
+            tracker.journal.lastEnded()?.wire(phone.id), tracker.journal.lastSeq, limitsFor(profile), left)
     }
 
     internal fun hostRef(): CompanionHost = host

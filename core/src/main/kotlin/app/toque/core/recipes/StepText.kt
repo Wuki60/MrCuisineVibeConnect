@@ -104,7 +104,7 @@ object StepText {
             m = m.copy(tempC = table.filter { it <= m.tempC }.maxOrNull() ?: return null)
         return try {
             if (RecipeCompat.stepReason(m, robot) != null) null
-            else if (m.violations().isNotEmpty() && PermittedSetting.of(m) == null) null
+            else if (m.violations(robot).isNotEmpty() && PermittedSetting.of(m, robot) == null) null
             else m
         } catch (_: RuntimeException) {
             null

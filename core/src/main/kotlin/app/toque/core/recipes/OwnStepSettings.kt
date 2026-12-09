@@ -2,6 +2,8 @@ package app.toque.core.recipes
 
 import app.toque.core.json.obj
 import app.toque.core.json.str
+import app.toque.core.robot.RobotProfile
+import app.toque.core.robot.RobotProfiles
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
@@ -88,10 +90,15 @@ object OwnStepSettings {
      * Ce qui refuse [machine] pour l'étape [index] de [r], ou null : la même règle que l'éditeur
      * d'étape d'une recette perso ([RecipeRules.step], réglages compris). Le texte de l'étape ne change pas.
      */
-    fun problem(r: Recipe, index: Int, machine: StepMachine?): RecipeProblem? {
+    fun problem(
+        r: Recipe,
+        index: Int,
+        machine: StepMachine?,
+        robot: RobotProfile = RobotProfiles.active,
+    ): RecipeProblem? {
         val s = r.steps.getOrNull(index)
         if (!appliesTo(r) || s == null) return RecipeProblem(NOT_ALLOWED, "steps", index, NOT_ALLOWED)
-        val p = RecipeRules.step(s.copy(machine = machine, needsReview = false, reviewAlone = false)) ?: return null
+        val p = RecipeRules.step(s.copy(machine = machine, needsReview = false, reviewAlone = false), robot = robot) ?: return null
         return p.copy(step = index)
     }
 

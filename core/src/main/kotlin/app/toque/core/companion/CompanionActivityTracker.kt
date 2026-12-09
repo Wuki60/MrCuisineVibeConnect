@@ -9,7 +9,7 @@ import app.toque.core.machine.PauseReason
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.Mcc
-import app.toque.core.robot.RobotProfiles
+import app.toque.core.robot.RobotProfile
 
 /**
  * Suivi des activités de la machine, du journal, de la session guidée, des pauses et de la souillure
@@ -18,6 +18,7 @@ import app.toque.core.robot.RobotProfiles
 internal class CompanionActivityTracker(
     private val clock: CompanionClock,
     private val pauseMaxMs: Long,
+    private val profileProvider: () -> RobotProfile,
 ) {
     val journal = Journal()
     private val temperature = TemperatureWatch()
@@ -279,7 +280,7 @@ internal class CompanionActivityTracker(
         val inSession = session != null && jobActivity != null && jobActivity === sessionActivity
         val eligible = ss != null && (inSession || (session == null && s.kind == JobKind.MANUAL && s.phaseCount == 1))
         val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
-            s.hasSample && tempKnown(s), s.actualTempC, targetCelsius(s))
+            s.hasSample && tempKnown(s, profileProvider()), s.actualTempC, targetCelsius(s))
         if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,
             activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
 
@@ -338,8 +339,8 @@ internal class CompanionActivityTracker(
          * La base mesure la température en ce moment : toujours sur le Connect ; sur le Smart, seulement en
          * chauffant ou pendant une cuisson chauffée (sa base ne mesure qu'après une chauffe).
          */
-        fun tempKnown(s: Snapshot): Boolean = !s.standby &&
-            (RobotProfiles.active.capabilities.measuresTemperature || s.heaterOn || (s.jobActive && s.jobTempLevel > 0))
+        fun tempKnown(s: Snapshot, profile: RobotProfile): Boolean = !s.standby &&
+            (profile.capabilities.measuresTemperature || s.heaterOn || (s.jobActive && s.jobTempLevel > 0))
 
         /**
          * Consigne en °C de la cuisson : celle que la base renvoie quand elle n'est pas dans la table de

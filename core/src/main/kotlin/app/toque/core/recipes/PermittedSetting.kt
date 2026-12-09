@@ -6,6 +6,7 @@ import app.toque.core.machine.Limits
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.protocol.Mcc
 import app.toque.core.robot.RecipeCompat
+import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
 
 /**
@@ -24,9 +25,9 @@ import app.toque.core.robot.RobotProfiles
  */
 object PermittedSetting {
 
-    /** Le réglage permis le plus proche de [m], ou null (déjà permis, ou rien d'honnête à proposer). */
-    fun of(m: StepMachine): StepMachine? = try {
-        nearest(m)
+    /** Le réglage permis le plus proche de [m] pour [robot], ou null (déjà permis, ou rien d'honnête à proposer). */
+    fun of(m: StepMachine, robot: RobotProfile = RobotProfiles.active): StepMachine? = try {
+        nearest(m, robot)
     } catch (_: IllegalStateException) {
         // Réglage que le cœur ne sait pas décrire (programme du Smart à une température hors de sa
         // plage : StepMachine.toJob s'y refuse) : rien à proposer.
@@ -35,10 +36,10 @@ object PermittedSetting {
         null
     }
 
-    private fun nearest(m: StepMachine): StepMachine? {
+    private fun nearest(m: StepMachine, robot: RobotProfile): StepMachine? {
         // Turbo : son seul refus est le fouet ; changer d'accessoire n'est pas baisser.
         if (m.program == StepProgram.TURBO) return null
-        if (m.violations().isEmpty()) return null
+        if (m.violations(robot).isEmpty()) return null
         // Durée nulle (ou trop courte) : on ne devine pas une durée.
         if (m.seconds * 1000L < Limits.MIN_MS) return null
 
@@ -46,7 +47,7 @@ object PermittedSetting {
         var speed = m.speed
         if (m.program == StepProgram.MANUAL) {
             // La table est celle du robot choisi (le Smart a 40 °C en plus), comme dans violations().
-            val table = RobotProfiles.active.capabilities.temperaturesC
+            val table = robot.capabilities.temperaturesC
             if (tempC != 0 && tempC !in table) {
                 // Sous la première température de la table (ou négative) : plus rien de plus bas qui chauffe.
                 tempC = table.filter { it <= tempC }.maxOrNull() ?: return null
@@ -66,9 +67,9 @@ object PermittedSetting {
         val seconds = if (m.seconds * 1000L > maxMs) (maxMs / 1000L).toInt() else m.seconds
         val out = lowered.copy(seconds = seconds)
         // Ce qui reste refusé (vitesse minimale, sens…) n'est pas un « trop » : rien à proposer.
-        if (out == m || out.violations().isNotEmpty() || !atMost(out, m)) return null
+        if (out == m || out.violations(robot).isNotEmpty() || !atMost(out, m)) return null
         // Jamais un réglage que le robot choisi ne sait pas faire (chauffe sans mélange sur le Smart…).
-        if (RecipeCompat.stepReason(out, RobotProfiles.active) != null) return null
+        if (RecipeCompat.stepReason(out, robot) != null) return null
         return out
     }
 
