@@ -1,31 +1,29 @@
 package app.toque.core.companion
 
 import app.toque.core.i18n.tr
+import app.toque.core.machine.Accessory
 import app.toque.core.machine.ControllerConfig
-import app.toque.core.machine.EventType
-import app.toque.core.machine.JobKind
 import app.toque.core.machine.JobState
 import app.toque.core.machine.Limits
 import app.toque.core.machine.LinkState
-import app.toque.core.machine.ManualSettings
 import app.toque.core.machine.MachineEvent
-import app.toque.core.machine.PauseReason
+import app.toque.core.machine.ManualLimits
+import app.toque.core.machine.ManualSettings
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.Mcc
+import app.toque.core.recipes.Portions
+import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeSource
+import app.toque.core.recipes.StepMachine
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
-import app.toque.core.recipes.OwnStepSettings
-import app.toque.core.recipes.Portions
-import app.toque.core.recipes.Recipe
-import app.toque.core.recipes.RecipeRules
-import app.toque.core.recipes.StepMachine
-import app.toque.core.recipes.UserRecipes
 import java.io.IOException
 import java.net.InetAddress
-import java.util.Random
 import java.security.SecureRandom
+import java.util.Random
+import java.util.concurrent.ConcurrentHashMap
 
 /** La recette envoyée par un téléphone, qui attend sur l'accueil du robot. */
 data class WaitingRecipe(
@@ -50,10 +48,11 @@ enum class WaitingEnd { LAUNCHED, REMOVED }
  * du robot ([updateRobot]) ; le serveur HTTP lui demande l'état propre à chaque téléphone et lui
  * transmet les commandes permises, qu'il passe à [host] hors verrou.
  *
- * Il tient le numéro de révision (attente longue des téléphones), le journal, la recette en attente
- * et le suivi des pauses qui décide si un téléphone peut reprendre. Toutes les méthodes publiques
- * sont sûres entre fils. Les écouteurs sont appelés hors verrou, sur le fil qui a fait le changement
- * (souvent un fil du serveur) : côté Android, repasser sur le fil principal.
+ * Il tient le numéro de révision (attente longue des téléphones), la recette en attente et coordonne
+ * les collaborateurs internes ([CompanionActivityTracker], [CompanionRecipeEditor],
+ * [CompanionPermissions]). Toutes les méthodes publiques sont sûres entre fils. Les écouteurs sont
+ * appelés hors verrou, sur le fil qui a fait le changement (souvent un fil du serveur) : côté
+ * Android, repasser sur le fil principal.
  */
 class CompanionHub(
     private val host: CompanionHost,
@@ -63,16 +62,23 @@ class CompanionHub(
     private val log: (String) -> Unit = {},
     val limits: HttpLimits = HttpLimits(),
     /** Doit valoir celui du contrôleur (annulation automatique d'une pause). */
-    private val pauseMaxMs: Long = ControllerConfig().pauseMaxMs,
+    pauseMaxMs: Long = ControllerConfig().pauseMaxMs,
 ) {
     val pairing = PairingManager(clock, random, store, log = log)
 
     private val lock = Object()
+    private val tracker = CompanionActivityTracker(clock, pauseMaxMs)
+    private val recipeEditor = CompanionRecipeEditor(
+        host = host,
+        clock = clock,
+        isCooking = { id -> synchronized(lock) { tracker.isCooking(id) } },
+        onSaved = { w -> onRecipeSaved(w) },
+    )
     private var robot = RobotInfo()
     private var snap: Snapshot? = null
     private var revision = 1L
 
-    // Détection des changements (voir bump).
+    // Détection des changements (voir bumpLocked).
     private var telemetryDirty = false
     private var lastBumpMono = Long.MIN_VALUE / 4
     /** Révision du dernier changement qui n'est pas que de la télémesure (attente « quiet »). */
@@ -80,49 +86,16 @@ class CompanionHub(
     /** Numéro de l'attente longue en cours de chaque téléphone qui n'en veut qu'une ([awaitChange]). */
     private val polls = HashMap<String, Long>()
     private var pollCounter = 0L
-    private val temperature = TemperatureWatch()
     private var sentRemaining = 0L
     private var sentRemainingMono = 0L
 
-    // Programme en cours, vu par le compagnon.
-    private var jobActivity: Journal.Activity? = null
-    private var jobStartedAt = 0L
-    private var jobStep = -1
-
-    // Pause en cours.
-    private var pauseKnown = false
-    private var pauseSinceWall = 0L
-    private var pauseSinceMono = 0L
-    /**
-     * Couvercle ouvert ou bol retiré depuis le début du programme ou sa dernière reprise, vu par un
-     * Snapshot ou par l'évènement LID_OPENED, quel que soit l'ordre d'arrivée. Effacé seulement par une
-     * reprise observée ou un nouveau programme.
-     */
-    private var lidTaint = false
-    /** Numéro du programme suivi (un réglage préparé pour un programme ne s'applique pas à un autre). */
-    private var jobGeneration = 0L
     /** Dernière durée totale envoyée par un téléphone : (programme, total vu avant, total demandé). */
     private class TotalSent(val generation: Long, val before: Long, val after: Long)
     private var totalSent: TotalSent? = null
     /** Adresses authentifiées récemment (heure monotone), pour les places réservées du serveur. */
     private val trustedAddresses = LinkedHashMap<String, Long>()
-    private var pauseBowl = false
-    private var pauseActor = Actor.ROBOT
-
-    /** Dernière commande de chaque sorte venue d'un téléphone, pour attribuer la transition qui suit. */
-    private class Pending(val actor: Actor, val mono: Long)
-    private val pending = HashMap<String, Pending>()
-
-    private var session: CookSession? = null
-    private var sessionActivity: Journal.Activity? = null
-    private var sessionStartedAt = 0L
-    /** Recette guidée quittée sans être finie ni arrêtée : « Reprendre » sur l'accueil du robot (`suspendedSession`). */
-    private var suspended: CookSession? = null
-    private var suspendedStartedAt = 0L
-    private var waitingKey = ""
 
     private var waiting: WaitingRecipe? = null
-    private val journal = Journal()
 
     /** Interrupteur du robot « Lancement depuis le téléphone » (coupé tant que l'appli ne l'a pas donné). */
     private var remoteStart = false
@@ -227,6 +200,7 @@ class CompanionHub(
         for (l in copy) try {
             l()
         } catch (t: Throwable) {
+            // Isoler un écouteur défaillant pour ne pas interrompre le serveur HTTP ou la notification suivante.
             log("écouteur en échec : $t")
         }
     }
@@ -256,12 +230,14 @@ class CompanionHub(
     fun updateMachine(s: Snapshot) = synchronized(lock) {
         val prev = snap
         snap = s
-        val seq = journal.lastSeq
-        observe(prev, s)
+        val seq = tracker.journal.lastSeq
+        val genBefore = tracker.jobGeneration
+        tracker.observe(prev, s)
+        if (tracker.jobGeneration != genBefore) totalSent = null
         val now = clock.monoMs()
         var bump = false
         // Changement d'état ou nouvelle ligne du journal : réveille aussi les attentes « quiet ».
-        val structuralChange = journal.lastSeq != seq || !sameStructure(prev, s)
+        val structuralChange = tracker.journal.lastSeq != seq || !sameStructure(prev, s)
         if (!sameTelemetry(prev, s)) telemetryDirty = true
         if (telemetryDirty && now - lastBumpMono >= TELEMETRY_MIN_MS) bump = true
         // Le téléphone extrapole le temps restant : ne prévenir que s'il s'écarte de l'extrapolation.
@@ -274,10 +250,7 @@ class CompanionHub(
     }
 
     /** Évènements de la machine : ne rien manquer d'une ouverture du couvercle pendant une pause. */
-    fun onMachineEvent(e: MachineEvent) = synchronized(lock) {
-        // Quel que soit l'état vu : l'ouverture peut précéder le premier Snapshot « en pause ».
-        if (e.type == EventType.LID_OPENED) lidTaint = true
-    }
+    fun onMachineEvent(e: MachineEvent) = synchronized(lock) { tracker.onMachineEvent(e) }
 
     // ------------------------------------------------------------------ adresses de confiance
     // Verrou dédié : le fil d'acceptation HTTP ne bloque jamais sur le verrou principal du hub.
@@ -300,26 +273,7 @@ class CompanionHub(
 
     /** Recette guidée affichée sur le robot, à chaque changement (étape, étapes faites, attente). */
     fun updateSession(s: CookSession) = synchronized(lock) {
-        val now = clock.wallMs()
-        val old = session
-        if (old == null || old.recipeId != s.recipeId) {
-            if (old != null) endSessionLocked(false, resumable = false)
-            // Reprise de la recette quittée, ou une autre recette : celle qui attendait n'attend plus.
-            suspended = null
-            sessionStartedAt = now
-            val a = journal.start(now, "recipe", s.title, s.recipeId, s.steps.size, s.steps.count { it.step.machine == null })
-            sessionActivity = a
-            journal.add(now, "recipe_started", tr("Recette lancée sur le robot"), activityId = a.id)
-            waitingKey = ""
-        }
-        session = s
-        val key = s.waitingFor.key + ":" + s.current
-        if (key != waitingKey) {
-            waitingKey = key
-            val text = waitingText(s)
-            if (text != null) journal.add(now, "waiting", text, Alerts.WAITING, activityId = sessionActivity?.id ?: 0,
-                stepIndex = s.current, detail = s.waitingFor.key)
-        }
+        tracker.updateSession(s)
         bumpLocked()
     }
 
@@ -329,10 +283,7 @@ class CompanionHub(
      * `suspendedSession` jusqu'à sa reprise, son abandon ([clearSuspended]) ou une autre recette.
      */
     fun endSession(completed: Boolean, resumable: Boolean = false) = synchronized(lock) {
-        if (session != null) {
-            endSessionLocked(completed, resumable)
-            bumpLocked()
-        }
+        if (tracker.endSession(completed, resumable)) bumpLocked()
     }
 
     /**
@@ -340,56 +291,12 @@ class CompanionHub(
      * était. Rien si une recette est déjà suivie.
      */
     fun suspendSession(s: CookSession) = synchronized(lock) {
-        if (session != null) return@synchronized
-        suspended = s
-        suspendedStartedAt = 0L
-        bumpLocked()
+        if (tracker.suspendSession(s)) bumpLocked()
     }
 
     /** La recette à reprendre ne l'est plus (abandonnée sur l'accueil du robot). */
     fun clearSuspended() = synchronized(lock) {
-        if (suspended != null) {
-            suspended = null
-            bumpLocked()
-        }
-    }
-
-    private fun endSessionLocked(completed: Boolean, resumable: Boolean) {
-        val now = clock.wallMs()
-        val a = sessionActivity
-        // Arrêtée par un téléphone (POST /api/session/stop) juste avant : à lui.
-        val by = if (completed) null else recent("stop_recipe", clock.monoMs())
-        if (a != null) {
-            journal.end(a, now, if (completed) "finished" else "abandoned", by)
-            when {
-                completed -> journal.add(now, "recipe_finished", tr("Recette terminée"), Alerts.JOB_END, activityId = a.id)
-                by != null -> journal.add(now, "recipe_abandoned", tr("Recette arrêtée depuis %s", by.name), actor = by, activityId = a.id)
-                else -> journal.add(now, "recipe_abandoned", tr("Recette quittée sur le robot"), activityId = a.id)
-            }
-        }
-        // Quittée sur le robot (ni finie, ni arrêtée par un téléphone) : elle attend sa reprise.
-        val keep = session?.takeIf { resumable && !completed && by == null }
-        suspended = keep
-        suspendedStartedAt = if (keep != null) sessionStartedAt else 0L
-        session = null
-        sessionActivity = null
-        waitingKey = ""
-    }
-
-    private fun waitingText(s: CookSession): String? {
-        val n = s.current + 1
-        val step = s.steps.getOrNull(s.current)?.step
-        return when (s.waitingFor) {
-            WaitingFor.WEIGH -> {
-                val w = step?.weigh
-                if (w != null) tr("Pesée : ajoutez %d g (%s)", w.grams, w.label) else tr("Étape %d : pesée", n)
-            }
-            WaitingFor.HAND -> tr("Étape %d à faire à la main", n)
-            WaitingFor.LAUNCH -> tr("Étape %d prête à lancer sur le robot", n)
-            WaitingFor.HOT_BLEND -> tr("Contenu chaud : confirmez le mixage sur le robot")
-            WaitingFor.FINISH -> tr("Dernière étape faite : terminez sur le robot")
-            WaitingFor.NOTHING, WaitingFor.RESUME -> null
-        }
+        if (tracker.clearSuspended()) bumpLocked()
     }
 
     // ------------------------------------------------------------------ recette en attente
@@ -402,8 +309,8 @@ class CompanionHub(
             val w = waiting ?: return
             waiting = null
             val now = clock.wallMs()
-            if (why == WaitingEnd.LAUNCHED) journal.add(now, "recipe_launched", tr("Recette reçue lancée : %s", w.title))
-            else journal.add(now, "recipe_removed", tr("Recette retirée du robot : %s", w.title))
+            if (why == WaitingEnd.LAUNCHED) tracker.journal.add(now, "recipe_launched", tr("Recette reçue lancée : %s", w.title))
+            else tracker.journal.add(now, "recipe_removed", tr("Recette retirée du robot : %s", w.title))
             bumpLocked()
             true
         }
@@ -425,13 +332,12 @@ class CompanionHub(
 
     internal fun sendRecipe(phone: Phone, recipe: Recipe, onlyIfIdle: Boolean = false): Boolean {
         synchronized(lock) {
-            if (onlyIfIdle && (waiting != null || session != null || suspended != null || snap?.jobActive == true || startInFlight))
+            if (onlyIfIdle && (waiting != null || tracker.hasSession || tracker.hasSuspended || snap?.jobActive == true || startInFlight))
                 return false
             val now = clock.wallMs()
             waiting = WaitingRecipe(recipe.id, recipe.title, recipe.steps.size, recipe.totalMinutes, recipe.servings,
-                recipe.category, recipe.source == app.toque.core.recipes.RecipeSource.USER, recipe.image.isNotBlank(),
-                now, Actor.of(phone))
-            journal.add(now, "recipe_sent", tr("Recette envoyée au robot : %s", recipe.title), Alerts.WAITING, Actor.of(phone))
+                recipe.category, recipe.source == RecipeSource.USER, recipe.image.isNotBlank(), now, Actor.of(phone))
+            tracker.journal.add(now, "recipe_sent", tr("Recette envoyée au robot : %s", recipe.title), Alerts.WAITING, Actor.of(phone))
             bumpLocked()
         }
         fireWaiting()
@@ -442,7 +348,7 @@ class CompanionHub(
         val changed = synchronized(lock) {
             val w = waiting ?: return false
             waiting = null
-            journal.add(clock.wallMs(), "recipe_removed", tr("Recette retirée du robot : %s", w.title), actor = Actor.of(phone))
+            tracker.journal.add(clock.wallMs(), "recipe_removed", tr("Recette retirée du robot : %s", w.title), actor = Actor.of(phone))
             bumpLocked()
             true
         }
@@ -458,12 +364,12 @@ class CompanionHub(
      * depuis la page de la recette du robot. Journal (sans alerte) et recette en attente à jour.
      */
     internal fun setServings(phone: Phone, recipeId: String, people: Int): ServingsReply {
-        if (synchronized(lock) { session?.recipeId == recipeId }) return ServingsReply(refusal = ServingsChange.cooking())
-        val r = host.setServings(recipeId, people) { synchronized(lock) { session?.recipeId != recipeId } }
+        if (synchronized(lock) { tracker.isCooking(recipeId) }) return ServingsReply(refusal = ServingsChange.cooking())
+        val r = host.setServings(recipeId, people) { synchronized(lock) { !tracker.isCooking(recipeId) } }
         val recipe = r.recipe
         if (r.refusal != null || recipe == null) return r
         val waitingChanged = synchronized(lock) {
-            journal.add(clock.wallMs(), "servings", tr("Nombre de personnes : %s, %s", recipe.title,
+            tracker.journal.add(clock.wallMs(), "servings", tr("Nombre de personnes : %s, %s", recipe.title,
                 Portions.label(recipe.servings, recipe.servingUnit)), actor = Actor.of(phone), detail = "servings=${recipe.servings}")
             val changed = updateWaitingServingsLocked(recipeId, recipe.servings)
             bumpLocked()
@@ -489,154 +395,6 @@ class CompanionHub(
         if (w.recipeId != recipeId || w.servings == servings || servings <= 0) return false
         waiting = w.copy(servings = servings)
         return true
-    }
-
-    // ------------------------------------------------------------------ suivi des transitions
-
-    private fun ended(st: JobState?) = st == JobState.FINISHED || st == JobState.ABORTED
-
-    /** Auteur de la commande [kind] envoyée il y a moins de [ATTRIBUTION_MS], consommée au passage. */
-    private fun recent(kind: String, now: Long): Actor? {
-        val p = pending.remove(kind) ?: return null
-        return if (now - p.mono <= ATTRIBUTION_MS) p.actor else null
-    }
-
-    private fun observe(p: Snapshot?, s: Snapshot) {
-        val wall = clock.wallMs()
-        val mono = clock.monoMs()
-        val ps = if (p != null && p.jobActive) p.state else null
-        val ss = if (s.jobActive) s.state else null
-
-        if (s.hasFault && (p == null || p.faultCode != s.faultCode))
-            journal.add(wall, "fault", s.faultMessage, Alerts.FAULT, activityId = jobActivity?.id ?: 0)
-
-        val isNew = ss != null && !ended(ss) && (ps == null || ended(ps) || (p != null && (p.jobLabel != s.jobLabel || p.jobKind != s.jobKind)))
-        if (isNew) {
-            jobStartedAt = wall
-            jobGeneration++
-            totalSent = null
-            lidTaint = false
-            val sess = session
-            if (sess != null) {
-                val a = sessionActivity
-                jobActivity = a
-                jobStep = sess.running.firstOrNull() ?: sess.current
-                val summary = sess.steps.getOrNull(jobStep)?.step?.machine?.summary ?: jobSummary(s)
-                journal.add(wall, "step_started", tr("Étape %d lancée : %s", jobStep + 1, summary),
-                    activityId = a?.id ?: 0, stepIndex = jobStep)
-            } else {
-                val manual = s.kind == JobKind.MANUAL && s.phaseCount == 1
-                val a = journal.start(wall, if (manual) "manual" else "program", s.jobLabel, summary = jobSummary(s), totalMs = s.totalMs)
-                jobActivity = a
-                jobStep = -1
-                // Lancée depuis un téléphone (POST /api/machine/start) juste avant : à lui.
-                val starter = if (manual) recent("start", mono) else null
-                if (starter != null) journal.add(wall, "job_started", tr("Démarrage depuis %s : %s", starter.name, s.jobLabel),
-                    actor = starter, activityId = a.id)
-                else journal.add(wall, "job_started", tr("Démarrage sur le robot : %s", s.jobLabel), activityId = a.id)
-            }
-            resetPause()
-        }
-
-        val activityId = jobActivity?.id ?: 0
-        if (ss == JobState.PAUSED && ps != JobState.PAUSED) {
-            // Vue dès son début seulement si le programme était déjà suivi juste avant.
-            pauseKnown = ps != null
-            pauseSinceWall = wall
-            pauseSinceMono = mono
-            pauseBowl = s.bowlRemoved
-            pauseActor = if (s.pauseReason == PauseReason.USER.name) recent("pause", mono) ?: Actor.ROBOT else Actor.ROBOT
-            val detail = if (s.bowlRemoved) "BOWL" else s.pauseReason
-            journal.add(wall, "paused", pauseLabel(s), Alerts.PAUSE, pauseActor, activityId, jobStep, s.elapsedMs, detail)
-        } else if (ss == JobState.PAUSED) {
-            if (s.bowlRemoved && !pauseBowl) {
-                pauseBowl = true
-                journal.add(wall, "paused", tr("Bol retiré"), Alerts.PAUSE, Actor.ROBOT, activityId, jobStep, s.elapsedMs, "BOWL")
-            }
-        } else if (ps == JobState.PAUSED && ss != null && !ended(ss)) {
-            journal.add(wall, "resumed", tr("Reprise"), actor = recent("resume", mono) ?: Actor.ROBOT,
-                activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
-            resetPause()
-            lidTaint = false
-        }
-
-        if (ss != null && ended(ss) && !ended(ps) && ps != null) {
-            val a = jobActivity
-            val inSession = session != null && a != null && a === sessionActivity
-            if (ss == JobState.FINISHED) {
-                if (inSession) journal.add(wall, "step_finished", tr("Étape %d terminée", jobStep + 1), Alerts.STEP_END,
-                    activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
-                else {
-                    journal.add(wall, "job_finished", tr("Terminé : %s", s.jobLabel), Alerts.JOB_END, activityId = activityId, elapsedMs = s.elapsedMs)
-                    if (a != null) journal.end(a, wall, "finished")
-                }
-            } else {
-                val stopper = recent("stop", mono)
-                val outcome: String
-                val text: String
-                when {
-                    stopper != null -> {
-                        outcome = "stopped"
-                        text = tr("Arrêté depuis %s après %s", stopper.name, SafetyPolicy.formatDuration(s.elapsedMs))
-                    }
-                    s.hasFault -> {
-                        outcome = "fault"
-                        text = s.faultMessage
-                    }
-                    ps == JobState.PAUSED && mono - pauseSinceMono >= pauseMaxMs - 2_000 -> {
-                        outcome = "cancelled"
-                        text = tr("Pause trop longue : programme annulé")
-                    }
-                    else -> {
-                        outcome = "stopped"
-                        text = tr("Arrêté sur le robot après %s", SafetyPolicy.formatDuration(s.elapsedMs))
-                    }
-                }
-                journal.add(wall, "job_$outcome", text, Alerts.JOB_END, stopper ?: Actor.ROBOT, activityId, jobStep, s.elapsedMs)
-                if (a != null && !inSession) journal.end(a, wall, outcome, stopper ?: Actor.ROBOT)
-            }
-            resetPause()
-            jobActivity = null
-            jobStep = -1
-        } else if (ss == null && ps != null && !ended(ps)) {
-            // Disparu sans fin observée (service machine relancé) : clore l'activité.
-            val a = jobActivity
-            if (a != null && a !== sessionActivity) journal.end(a, wall, "stopped")
-            jobActivity = null
-            resetPause()
-        }
-        // Température atteinte : cuisson manuelle à une phase, ou étape de la recette guidée.
-        val inSession = session != null && jobActivity != null && jobActivity === sessionActivity
-        val eligible = ss != null && (inSession || (session == null && s.kind == JobKind.MANUAL && s.phaseCount == 1))
-        val reached = temperature.update(jobGeneration, eligible, ss == JobState.RUNNING, s.jobTempLevel,
-            s.hasSample && tempKnown(s), s.actualTempC, targetCelsius(s))
-        if (reached != null) journal.add(wall, "temp_reached", tr("Température atteinte : %d °C", reached), Alerts.TEMP_REACHED,
-            activityId = activityId, stepIndex = jobStep, elapsedMs = s.elapsedMs)
-
-        // Après les effacements (reprise, nouveau programme) : ce Snapshot compte pour la suite.
-        if (s.lidOpen || s.bowlRemoved) lidTaint = true
-    }
-
-    private fun resetPause() {
-        pauseKnown = false
-        pauseBowl = false
-        pauseSinceWall = 0
-        pauseSinceMono = 0
-        pauseActor = Actor.ROBOT
-    }
-
-    private fun pauseLabel(s: Snapshot): String = when {
-        s.bowlRemoved -> tr("Bol retiré")
-        else -> runCatching { PauseReason.valueOf(s.pauseReason).label }.getOrElse { s.pauseReason }
-    }
-
-    private fun jobSummary(s: Snapshot): String = buildString {
-        append(SafetyPolicy.formatDuration(s.totalMs))
-        if (s.kind == JobKind.MANUAL && s.phaseCount == 1) {
-            if (s.jobTempLevel > 0) append(" · ").append(s.jobTempC).append(" °C")
-            append(" · ").append(if (s.jobSpeed == 0) tr("sans mélange") else tr("vitesse %d", s.jobSpeed))
-            if (s.jobReverse && s.jobSpeed > 0) append(" · ").append(tr("inverse"))
-        }
     }
 
     // ------------------------------------------------------------------ révision
@@ -713,45 +471,32 @@ class CompanionHub(
     /** Attentes « une seule par téléphone » commencées depuis le démarrage (essais). */
     internal val pollsTaken: Long get() = synchronized(lock) { pollCounter }
 
-    // ------------------------------------------------------------------ règles des commandes
+    // ------------------------------------------------------------------ règles et commandes
 
     internal fun permissions(): Permissions = synchronized(lock) { permissionsLocked() }
 
-    private fun permissionsLocked(): Permissions {
-        val s = snap ?: Snapshot()
-        val st = if (s.jobActive) s.state else null
-        val pause = if (st == JobState.RUNNING || st == JobState.STARTING) Permission.YES
-            else Permission.no("nothing_running", tr("Rien à mettre en pause"))
-        val stop = if ((st != null && !ended(st)) || s.turboActive) Permission.YES
-            else Permission.no("nothing_running", tr("Rien à arrêter"))
-        val adjust = when {
-            st == null || ended(st) || st == JobState.STOPPING -> Permission.no("nothing_running", tr("Rien à régler"))
-            s.hasFault -> Permission.no("fault", tr("Alerte en cours : voyez le robot"))
-            s.kind != JobKind.MANUAL || s.phaseCount != 1 -> Permission.no("fixed", tr("Réglage fixe pour ce programme"))
-            else -> Permission.YES
-        }
-        val tare = if (s.link == LinkState.READY) Permission.YES else Permission.no("link", tr("Base moteur non prête"))
-        val remove = if (waiting != null) Permission.YES else Permission.no("no_waiting", tr("Aucune recette en attente"))
-        val favorite = if (host.setsFavorites) Permission.YES
-            else Permission.no("unsupported", tr("Le robot ne change pas les favoris depuis le téléphone"))
-        val edit = if (host.writesRecipes) Permission.YES else Permission.no("unsupported", tr("Le robot n'enregistre pas les recettes du téléphone"))
-        val look = if (host.setsAppearance) Permission.YES
-            else Permission.no("unsupported", tr("Le robot ne change pas son apparence depuis le téléphone"))
-        val own = if (host.takesOwnSteps) Permission.YES else Permission.no("unsupported", tr("Le robot ne prend pas votre réglage depuis le téléphone"))
-        return Permissions(pause, resumeLocked(), stop, adjust, tare, Permission.YES, remove, startLocked(), clearLocked(),
-            favorite, stopRecipeLocked(), edit, look, Permission.YES, own, skipPreheatLocked())
-    }
+    private fun permissionsLocked(): Permissions = CompanionPermissions.compute(
+        snap = snap ?: Snapshot(),
+        host = host,
+        remoteStart = remoteStart,
+        hasSession = tracker.hasSession,
+        hasWaiting = waiting != null,
+        pauseKnown = tracker.pauseKnown,
+        pauseBowl = tracker.pauseBowl,
+        lidTaint = tracker.lidTaint,
+    )
 
-    /** « Passer le préchauffage » : une vapeur préchauffe (et l'hôte sait le passer). */
-    private fun skipPreheatLocked(): Permission {
-        val s = snap ?: Snapshot()
-        return when {
-            !host.skipsPreheat -> Permission.no("unsupported", tr("Le robot ne peut pas passer le préchauffage"))
-            !s.jobActive || !s.preheating || ended(s.state) -> Permission.no("no_preheat", tr("Pas de préchauffage en cours"))
-            s.hasFault -> Permission.no("fault", tr("Alerte en cours : voyez le robot"))
-            else -> Permission.YES
-        }
-    }
+    private fun resumeLocked(): Permission =
+        CompanionPermissions.resume(snap ?: Snapshot(), tracker.pauseKnown, tracker.pauseBowl, tracker.lidTaint)
+
+    private fun startLocked(): Permission =
+        CompanionPermissions.start(snap ?: Snapshot(), remoteStart, tracker.hasSession)
+
+    private fun clearLocked(): Permission = CompanionPermissions.clear(snap ?: Snapshot())
+
+    private fun stopRecipeLocked(): Permission = CompanionPermissions.stopRecipe(host, tracker.hasSession)
+
+    private fun skipPreheatLocked(): Permission = CompanionPermissions.skipPreheat(snap ?: Snapshot(), host)
 
     /**
      * Passe le préchauffage de la vapeur depuis [phone], comme le bouton du robot : permis à tout
@@ -764,13 +509,6 @@ class CompanionHub(
         return host.skipPreheat()
     }
 
-    /** « Arrêter la recette » : une recette guidée est ouverte sur le robot (et l'hôte sait l'arrêter). */
-    private fun stopRecipeLocked(): Permission = when {
-        !host.stopsRecipes -> Permission.no("unsupported", tr("Le robot n'arrête pas la recette depuis le téléphone"))
-        session == null -> Permission.no("no_recipe", tr("Aucune recette en cours sur le robot"))
-        else -> Permission.YES
-    }
-
     /**
      * Arrête la recette guidée depuis [phone], comme le bouton « Arrêter la recette » du robot (la
      * confirmation se fait sur le téléphone) : permis à tout téléphone appairé pendant une recette,
@@ -781,17 +519,17 @@ class CompanionHub(
         val p = synchronized(lock) {
             stopRecipeLocked().also {
                 if (it.allowed) {
-                    mark("stop_recipe", phone)
+                    tracker.mark("stop_recipe", phone)
                     val s = snap
-                    if (s != null && s.jobActive && !ended(s.state)) mark("stop", phone)
+                    if (s != null && s.jobActive && !s.state.isEnded()) tracker.mark("stop", phone)
                 }
             }
         }
         if (!p.allowed) return refused(p)
         val r = host.stopRecipe()
         if (!r.ok) synchronized(lock) {
-            pending.remove("stop_recipe")
-            pending.remove("stop")
+            tracker.unmark("stop_recipe")
+            tracker.unmark("stop")
         }
         return r
     }
@@ -804,8 +542,6 @@ class CompanionHub(
         if (!host.setsFavorites) return CommandResult.refuse("unsupported", tr("Le robot ne change pas les favoris depuis le téléphone"))
         return host.setFavorite(recipeId, favorite)
     }
-
-    // ------------------------------------------------------------------ apparence
 
     /**
      * Couleur et/ou thème du robot choisis depuis [phone] (déjà vérifiés : [AppearanceRequest]). Ce qui
@@ -826,7 +562,7 @@ class CompanionHub(
         if (r.ok) synchronized(lock) {
             val what = listOfNotNull(accent?.let { tr("couleur %s", it) },
                 theme?.let { if (it == RobotWire.THEME_LIGHT) tr("mode clair") else tr("mode sombre") }).joinToString(", ")
-            journal.add(clock.wallMs(), "appearance", tr("Apparence changée depuis %s : %s", phone.name, what), actor = Actor.of(phone))
+            tracker.journal.add(clock.wallMs(), "appearance", tr("Apparence changée depuis %s : %s", phone.name, what), actor = Actor.of(phone))
             bumpLocked()
         }
         return r
@@ -834,124 +570,20 @@ class CompanionHub(
 
     // ------------------------------------------------------------------ recettes écrites sur le téléphone
 
-    /** Créations déjà faites, par brouillon du téléphone : une création répétée (réponse perdue) ne crée pas deux recettes. */
-    private class Created(val id: String, var version: String)
-    private val created = LinkedHashMap<String, Created>()
-
-    private fun unsupportedEdit() = EditError(409, "unsupported", tr("Le robot n'enregistre pas les recettes du téléphone"))
-    private fun notMine() = EditError(409, "not_user", tr("Seules vos recettes se modifient : faites « Ma version »"))
-    private fun notFound() = EditError(404, "not_found", tr("Recette introuvable"))
-    private fun cooking() = EditError(409, "cooking", tr("Recette en cours sur le robot"))
-
-    /** GET /api/recipes/{id}/edit : une recette perso telle qu'enregistrée, avec sa version. */
-    internal fun editable(id: String): Pair<EditableRecipe?, EditError?> {
-        if (!host.writesRecipes) return null to unsupportedEdit()
-        val r = host.storedRecipe(id) ?: return null to notFound()
-        if (!UserRecipes.isUser(id)) return null to notMine()
-        return editableOf(r) to null
-    }
-
-    /** L'hôte prend les réglages d'étape tapés sur le téléphone (lot B). */
-    internal val takesSettings: Boolean get() = host.writesRecipes && host.writesMachineSteps
-
-    /** Ce que l'éditeur d'étape du robot choisi propose, chez un hôte qui prend les réglages ; null sinon. */
-    private fun settingsWire(): StepSettingsWire? = if (takesSettings) StepSettingsWire.of(RobotProfiles.active) else null
-
-    /** Une recette enregistrée telle que l'éditeur du téléphone la lit, avec ce que l'éditeur d'étape propose. */
-    internal fun editableOf(r: Recipe): EditableRecipe = EditableRecipe.of(r, settingsWire())
-
-    /** GET /api/editor : les bornes de l'éditeur pour une recette nouvelle, et ses réglages chez un hôte qui les prend. */
-    internal fun editor(): Pair<EditorWire?, EditError?> {
-        if (!host.writesRecipes) return null to unsupportedEdit()
-        return EditorWire(EditLimitsWire(), settingsWire()) to null
-    }
-
-    /**
-     * Enregistre la recette perso [id] écrite sur le téléphone. Refusé (409) pendant qu'elle est cuisinée
-     * sur le robot, ouverte dans son éditeur, ou si la version envoyée n'est plus la sienne ; puis jugée
-     * par les limites de l'éditeur (422). Tout se revérifie sur le fil de l'appli, juste avant d'écrire.
-     */
-    internal fun saveRecipe(phone: Phone, id: String, req: RecipeEditRequest): RecipeWrite {
-        if (!host.writesRecipes) return RecipeWrite(error = unsupportedEdit())
-        if (!UserRecipes.isUser(id)) return RecipeWrite(error = if (host.storedRecipe(id) == null) notFound() else notMine())
-        if (synchronized(lock) { session?.recipeId == id }) return RecipeWrite(error = cooking())
-        val w = host.writeRecipe(id) { stored, inEditor ->
-            decideSave(id, stored, inEditor, req.version) { RecipeEdits.apply(stored!!, stored, req).from(phone.name) }
-        }
-        return saved(w)
-    }
-
-    private fun decideSave(id: String, stored: Recipe?, inEditor: Boolean, version: String?, build: () -> RecipeWrite): RecipeWrite = when {
-        stored == null -> RecipeWrite(error = notFound())
-        synchronized(lock) { session?.recipeId == id } -> RecipeWrite(error = cooking())
-        inEditor -> RecipeWrite(error = EditError(409, "editing", tr("Recette ouverte dans l'éditeur du robot")))
-        RecipeEdits.version(stored) != version -> RecipeWrite(error = EditError(409, "stale", tr("La recette a changé sur le robot")))
-        else -> build()
-    }
-
-    /**
-     * Nouvelle recette perso écrite sur le téléphone : le robot lui donne son identifiant. Une seconde
-     * demande avec le même brouillon (réponse perdue) enregistre sur la recette déjà créée, tant qu'elle
-     * n'a pas changé sur le robot depuis.
-     */
-    internal fun createRecipe(phone: Phone, req: RecipeEditRequest): RecipeWrite {
-        if (!host.writesRecipes) return RecipeWrite(error = unsupportedEdit())
-        val key = phone.id + "|" + req.draft
-        val known = synchronized(lock) { created[key] }
-        if (known != null) {
-            if (synchronized(lock) { session?.recipeId == known.id }) return RecipeWrite(error = cooking())
-            val w = host.writeRecipe(known.id) { stored, inEditor ->
-                decideSave(known.id, stored, inEditor, known.version) { RecipeEdits.apply(stored!!, stored, req).from(phone.name) }
-            }
-            return saved(w).also { r -> r.saved?.let { synchronized(lock) { known.version = RecipeEdits.version(it) } } }
-        }
-        val now = clock.wallMs()
-        var w = RecipeWrite()
-        // Identifiant déjà pris (même titre, même milliseconde) : le suivant.
-        for (attempt in 0 until 4) {
-            val id = UserRecipes.newId(req.title.ifBlank { "recette" }, now + attempt)
-            w = host.writeRecipe(id) { stored, _ ->
-                if (stored != null) RecipeWrite(error = EditError(409, "busy", tr("Réessayez dans un instant")))
-                else RecipeEdits.apply(UserRecipes.blank(now).copy(id = id), null, req).from(phone.name)
-            }
-            if (w.error?.code != "busy") break
-        }
-        val r = saved(w)
-        r.saved?.let {
-            synchronized(lock) {
-                created[key] = Created(it.id, RecipeEdits.version(it))
-                // Les 32 dernières seulement (sous-classe évitée : ponts absents d'Android 6).
-                while (created.size > 32) created.remove(created.keys.first())
-            }
-        }
-        return r
-    }
-
-    /**
-     * « Ma version » d'une recette Lidl : sa copie à soi, telle que le robot l'affiche (comme le bouton de
-     * la page de la recette), enregistrée tout de suite dans « Mes recettes ». La recette Lidl ne change pas.
-     */
-    internal fun copyRecipe(@Suppress("UNUSED_PARAMETER") phone: Phone, id: String): RecipeWrite {
-        if (!host.writesRecipes) return RecipeWrite(error = unsupportedEdit())
-        val shown = host.recipe(id) ?: return RecipeWrite(error = notFound())
-        if (UserRecipes.isUser(id)) return RecipeWrite(error = EditError(409, "already_user", tr("C'est déjà une de vos recettes")))
-        val now = clock.wallMs()
-        var w = RecipeWrite()
-        for (attempt in 0 until 4) {
-            val copy = UserRecipes.copyOf(shown, now + attempt)
-            w = host.writeRecipe(copy.id) { stored, _ ->
-                when {
-                    stored != null -> RecipeWrite(error = EditError(409, "busy", tr("Réessayez dans un instant")))
-                    else -> RecipeRules.check(copy, copy, machines = false)?.let { RecipeWrite(error = EditError.of(it)) } ?: RecipeWrite(saved = copy)
-                }
-            }
-            if (w.error?.code != "busy") break
-        }
-        return saved(w)
-    }
+    internal val takesSettings: Boolean get() = recipeEditor.takesSettings
+    internal fun editable(id: String): Pair<EditableRecipe?, EditError?> = recipeEditor.editable(id)
+    internal fun editableOf(r: Recipe): EditableRecipe = recipeEditor.editableOf(r)
+    internal fun editor(): Pair<EditorWire?, EditError?> = recipeEditor.editor()
+    internal fun saveRecipe(phone: Phone, id: String, req: RecipeEditRequest): RecipeWrite = recipeEditor.saveRecipe(phone, id, req)
+    internal fun createRecipe(phone: Phone, req: RecipeEditRequest): RecipeWrite = recipeEditor.createRecipe(phone, req)
+    internal fun copyRecipe(phone: Phone, id: String): RecipeWrite = recipeEditor.copyRecipe(phone, id)
+    internal fun detail(rec: Recipe, baseServings: Int): RecipeDetail = recipeEditor.detail(rec, baseServings)
+    internal fun ownSteps(id: String): Pair<OwnStepsWire?, EditError?> = recipeEditor.ownSteps(id)
+    internal fun writeOwnStep(phone: Phone, id: String, index: Int, key: String, machine: StepMachine?, clear: Boolean): Pair<OwnStepsWire?, EditError?> =
+        recipeEditor.writeOwnStep(phone, id, index, key, machine, clear)
 
     /** Après une écriture : la recette en attente sur le robot, si c'est elle, prend son nouveau titre. */
-    private fun saved(w: RecipeWrite): RecipeWrite {
+    private fun onRecipeSaved(w: RecipeWrite): RecipeWrite {
         val r = w.saved ?: return w
         val changed = synchronized(lock) {
             val cur = waiting
@@ -965,55 +597,7 @@ class CompanionHub(
         return w
     }
 
-    // ------------------------------------------------------------------ réglage du propriétaire d'une étape (Mealie)
-
-    private fun ownUnsupported() = EditError(409, "unsupported", tr("Le robot ne prend pas votre réglage depuis le téléphone"))
-
-    /**
-     * La fiche de [rec] (telle que le robot l'affiche) pour un téléphone : chez un hôte qui prend le réglage du
-     * propriétaire depuis un téléphone, une recette qui en prend (Mealie) porte `ownSettings`, l'empreinte et
-     * l'auteur du réglage de chaque étape.
-     */
-    internal fun detail(rec: Recipe, baseServings: Int): RecipeDetail {
-        val own = if (host.takesOwnSteps && OwnStepSettings.appliesTo(rec)) host.ownSteps(rec.id)?.takeIf { OwnStepSettings.appliesTo(it.source) } else null
-        return Wires.recipe(rec, baseServings, own)
-    }
-
-    private fun ownWire(r: OwnStepsRead) = OwnStepsWire.of(r, StepSettingsWire.of(RobotProfiles.active))
-
-    /** GET /api/recipes/{id}/steps : les étapes d'une recette qui prend le réglage du propriétaire, et l'éditeur d'étape du robot. */
-    internal fun ownSteps(id: String): Pair<OwnStepsWire?, EditError?> {
-        if (!host.takesOwnSteps) return null to ownUnsupported()
-        val r = host.ownSteps(id) ?: return null to notFound()
-        if (!OwnStepSettings.appliesTo(r.source)) return null to OwnStepEdits.notAllowed()
-        return ownWire(r) to null
-    }
-
-    /**
-     * Le réglage de l'étape [index] de la recette [id] donné depuis [phone] ([clear] : retour au réglage de la
-     * recette ; sinon [machine], null pour « sans le robot ») ; [key] : l'empreinte de l'étape que le téléphone a
-     * lue. Refusé (409) pendant que la recette est cuisinée sur le robot, ou si l'étape n'est plus celle-là
-     * (« stale ») ; jugé ensuite ([OwnStepEdits.decide]). Tout se revérifie sur le fil de l'appli, juste avant
-     * d'écrire. Enregistré comme venu d'un téléphone : à vérifier sur le robot avant son lancement.
-     */
-    internal fun writeOwnStep(phone: Phone, id: String, index: Int, key: String, machine: StepMachine?, clear: Boolean): Pair<OwnStepsWire?, EditError?> {
-        if (!host.takesOwnSteps) return null to ownUnsupported()
-        if (synchronized(lock) { session?.recipeId == id }) return null to cooking()
-        val w = host.writeOwnStep(id) { read ->
-            if (synchronized(lock) { session?.recipeId == id }) OwnStepWrite(error = cooking())
-            else OwnStepEdits.decide(read, index, key, machine, clear).from(phone.name)
-        }
-        val after = w.after
-        if (w.error != null || after == null) return null to (w.error ?: EditError.of(CommandResult.noAnswer()))
-        return ownWire(after) to null
-    }
-
-    /** « OK » : un programme terminé ou arrêté est encore affiché sur le robot. */
-    private fun clearLocked(): Permission {
-        val s = snap ?: Snapshot()
-        return if (s.jobActive && ended(s.state)) Permission.YES
-            else Permission.no("nothing_ended", tr("Aucun programme terminé à fermer"))
-    }
+    // ------------------------------------------------------------------ pilotage de la machine
 
     /**
      * Le bouton OK du robot depuis un téléphone : retire de l'affichage le programme terminé ou
@@ -1026,42 +610,18 @@ class CompanionHub(
         val generation = synchronized(lock) {
             val p = clearLocked()
             if (!p.allowed) return refused(p)
-            jobGeneration
+            tracker.jobGeneration
         }
         val r = host.clear()
         if (r.ok) synchronized(lock) {
             val deadline = clock.monoMs() + clearSeenMs
-            while (clearLocked().allowed && jobGeneration == generation && !stopped) {
+            while (clearLocked().allowed && tracker.jobGeneration == generation && !stopped) {
                 val left = deadline - clock.monoMs()
                 if (left <= 0) break
                 lock.wait(minOf(left, 200L))
             }
         }
         return r
-    }
-
-    /**
-     * Règle de lancement d'une cuisson manuelle depuis un téléphone (conditions 1 à 5 de
-     * docs/COMPANION.md §6) : interrupteur du robot, base prête et éveillée, rien en cours, pas de recette
-     * ouverte, couvercle fermé et bol en place. Les réglages sont vérifiés à part ([prepareStartLocked]).
-     * Base en veille (extinction totale) : le refus du contrôleur, dit ici pour que le téléphone le sache
-     * avant d'avoir réglé sa cuisson.
-     */
-    private fun startLocked(): Permission {
-        val s = snap ?: Snapshot()
-        val st = if (s.jobActive) s.state else null
-        return when {
-            !remoteStart -> Permission.no("disabled", tr("Lancement depuis le téléphone coupé sur le robot"))
-            s.standby -> Permission.no("standby", tr("Base en veille : touchez l'écran du robot pour la réveiller"))
-            s.link != LinkState.READY || !s.hasSample -> Permission.no("link", tr("Base moteur non prête"))
-            s.hasFault -> Permission.no("fault", tr("Alerte en cours : voyez le robot"))
-            (st != null && !ended(st)) || s.turboActive -> Permission.no("busy", tr("Un programme est déjà en cours sur le robot"))
-            session != null -> Permission.no("recipe", tr("Une recette est en cours sur le robot"))
-            s.bowlRemoved -> Permission.no("bowl", tr("Remettez le bol sur le robot"))
-            s.lidOpen -> Permission.no("lid", tr("Fermez le couvercle sur le robot"))
-            !s.bowlDetected -> Permission.no("bowl", tr("Bol non détecté sur le robot"))
-            else -> Permission.YES
-        }
     }
 
     /**
@@ -1097,14 +657,14 @@ class CompanionHub(
             if (c.refusal != null) return c.refusal
             if (startInFlight) return CommandResult.refuse("busy", tr("Un lancement est déjà en cours"))
             startInFlight = true
-            mark("start", phone)
-            generation = jobGeneration
+            tracker.mark("start", phone)
+            generation = tracker.jobGeneration
         }
         try {
             val r = unmarkOnFailure("start", host.start { synchronized(lock) { prepareStartLocked(settings, phone) } })
             if (r.ok) synchronized(lock) {
                 val deadline = clock.monoMs() + startSeenMs
-                while (jobGeneration == generation && !stopped) {
+                while (tracker.jobGeneration == generation && !stopped) {
                     val left = deadline - clock.monoMs()
                     if (left <= 0) break
                     lock.wait(minOf(left, 200L))
@@ -1116,41 +676,22 @@ class CompanionHub(
         }
     }
 
-    /** Règle de reprise depuis un téléphone : pause demandée (USER), couvercle resté fermé et bol en place tout du long. */
-    private fun resumeLocked(): Permission {
-        val s = snap ?: return Permission.no("not_paused", tr("Le programme n'est pas en pause"))
-        if (!s.jobActive || s.state != JobState.PAUSED) return Permission.no("not_paused", tr("Le programme n'est pas en pause"))
-        if (s.hasFault) return Permission.no("fault", tr("Alerte en cours : voyez le robot"))
-        return when {
-            s.pauseReason == PauseReason.LID.name ->
-                if (pauseBowl || s.bowlRemoved) Permission.no("bowl_removed", tr("Bol retiré : reprenez sur le robot"))
-                else Permission.no("lid_opened", tr("Couvercle ouvert : reprenez sur le robot"))
-            s.pauseReason != PauseReason.USER.name -> Permission.no("safety", tr("Arrêt de sécurité : reprenez sur le robot"))
-            !pauseKnown -> Permission.no("pause_unknown", tr("Début de la pause non suivi : reprenez sur le robot"))
-            lidTaint || s.lidOpen || s.bowlRemoved ->
-                Permission.no("lid_opened_during_pause", tr("Le couvercle a été ouvert pendant la pause : reprenez sur le robot"))
-            s.hot && s.jobSpeed >= 4 && !s.hotBlendConfirmed -> Permission.no("hot_blend", tr("Contenu chaud : reprenez sur le robot"))
-            s.link != LinkState.READY -> Permission.no("link", tr("Base moteur non prête"))
-            else -> Permission.YES
-        }
-    }
-
     private fun refused(p: Permission) = CommandResult.refuse(p.code, p.reason)
 
     internal fun pause(phone: Phone): CommandResult {
-        val p = synchronized(lock) { permissionsLocked().pause.also { if (it.allowed) mark("pause", phone) } }
+        val p = synchronized(lock) { permissionsLocked().pause.also { if (it.allowed) tracker.mark("pause", phone) } }
         if (!p.allowed) return refused(p)
         return unmarkOnFailure("pause", host.pause())
     }
 
     internal fun stop(phone: Phone): CommandResult {
-        val p = synchronized(lock) { permissionsLocked().stop.also { if (it.allowed) mark("stop", phone) } }
+        val p = synchronized(lock) { permissionsLocked().stop.also { if (it.allowed) tracker.mark("stop", phone) } }
         if (!p.allowed) return refused(p)
         return unmarkOnFailure("stop", host.stop())
     }
 
     internal fun resume(phone: Phone): CommandResult {
-        val p = synchronized(lock) { resumeLocked().also { if (it.allowed) mark("resume", phone) } }
+        val p = synchronized(lock) { resumeLocked().also { if (it.allowed) tracker.mark("resume", phone) } }
         if (!p.allowed) return refused(p)
         return unmarkOnFailure("resume", host.resume { synchronized(lock) { resumeLocked().allowed } })
     }
@@ -1160,7 +701,7 @@ class CompanionHub(
         if (!p.allowed) return refused(p)
         val r = host.tare()
         if (r.ok) synchronized(lock) {
-            journal.add(clock.wallMs(), "tare", tr("Balance remise à zéro"), actor = Actor.of(phone), activityId = jobActivity?.id ?: 0)
+            tracker.journal.add(clock.wallMs(), "tare", tr("Balance remise à zéro"), actor = Actor.of(phone), activityId = tracker.currentActivityId)
             bumpLocked()
         }
         return r
@@ -1179,9 +720,9 @@ class CompanionHub(
         val level = req.tempC?.let { if (it == 0) 0 else Mcc.levelForCelsius(it) }
         if (level != null && level < 0) return CommandResult.refuse("temp_range", tr("Température hors table"))
         val generation = synchronized(lock) {
-            val c = prepareAdjustLocked(req, level, jobGeneration, dryRun = true)
+            val c = prepareAdjustLocked(req, level, tracker.jobGeneration, dryRun = true)
             if (c.refusal != null) return c.refusal
-            jobGeneration
+            tracker.jobGeneration
         }
         var sent: AdjustCommand? = null
         val r = host.adjust {
@@ -1201,8 +742,8 @@ class CompanionHub(
                 val detail = listOfNotNull(req.speed?.let { "speed=$it" }, req.tempC?.let { "tempC=$it" },
                     req.totalMs?.let { "totalMs=$it" }, req.addMs?.let { "addMs=$it" }, req.reverse?.let { "reverse=$it" },
                     cmd.totalMs?.let { "newTotalMs=$it" }).joinToString(";")
-                journal.add(clock.wallMs(), "adjusted", tr("Réglage modifié : %s", parts.joinToString(" · ")), actor = Actor.of(phone),
-                    activityId = jobActivity?.id ?: 0, stepIndex = jobStep, elapsedMs = snap?.elapsedMs ?: 0, detail = detail)
+                tracker.journal.add(clock.wallMs(), "adjusted", tr("Réglage modifié : %s", parts.joinToString(" · ")), actor = Actor.of(phone),
+                    activityId = tracker.currentActivityId, stepIndex = tracker.jobStep, elapsedMs = snap?.elapsedMs ?: 0, detail = detail)
                 bumpLocked()
             }
         }
@@ -1216,7 +757,7 @@ class CompanionHub(
     private fun prepareAdjustLocked(req: AdjustRequest, level: Int?, generation: Long, dryRun: Boolean): AdjustCommand {
         val s = snap ?: Snapshot()
         fun no(p: Permission) = AdjustCommand(refusal = refused(p))
-        if (generation != jobGeneration) return no(Permission.no("changed", tr("Le programme a changé : réglez sur le robot")))
+        if (generation != tracker.jobGeneration) return no(Permission.no("changed", tr("Le programme a changé : réglez sur le robot")))
         val p = permissionsLocked().adjust
         if (!p.allowed) return no(p)
         val newSpeed = req.speed ?: s.jobSpeed
@@ -1240,18 +781,14 @@ class CompanionHub(
     }
 
     private fun unmarkOnFailure(kind: String, r: CommandResult): CommandResult {
-        if (!r.ok) synchronized(lock) { pending.remove(kind) }
+        if (!r.ok) synchronized(lock) { tracker.unmark(kind) }
         return r
-    }
-
-    private fun mark(kind: String, phone: Phone) {
-        pending[kind] = Pending(Actor.of(phone), clock.monoMs())
     }
 
     // ------------------------------------------------------------------ état et journal
 
     internal fun journalPage(phone: Phone, after: Long, limit: Int): JournalPage =
-        synchronized(lock) { journal.page(after, limit, phone.id) }
+        synchronized(lock) { tracker.journal.page(after, limit, phone.id) }
 
     internal fun robotWire(): RobotWire = synchronized(lock) {
         RobotWire(pairing.robotId, robot.name, robot.appVersion, robot.language,
@@ -1259,40 +796,12 @@ class CompanionHub(
             model = RobotProfiles.active.id)
     }
 
-    /**
-     * La base mesure la température en ce moment : toujours sur le Connect ; sur le Smart, seulement en
-     * chauffant ou pendant une cuisson chauffée (sa base ne mesure qu'après une chauffe).
-     */
-    private fun sessionWire(c: CookSession, startedAt: Long) =
-        SessionWire(c.recipeId, c.title, c.servings, c.steps.size, c.current, c.done.sorted(), c.running,
-            c.waitingFor.key, startedAt, c.steps.mapIndexed { i, st -> Wires.step(i, st.step, st.weighedG, st.hotBlendOnRobot) })
-
     /** `machine.weightValid` : une vraie pesée (base prête et éveillée, balance normale, moteur et Turbo arrêtés). */
     private fun weightValid(s: Snapshot): Boolean = s.hasSample && s.link == LinkState.READY && s.scaleState == "normal" &&
         !s.motorOn && !s.turboActive && !s.standby && RobotProfiles.active.capabilities.scale
 
     /** `machine.heating` : Toque fait chauffer la base (le programme en cours a une température). */
     private fun heating(s: Snapshot): Boolean = s.jobActive && s.state == JobState.RUNNING && s.jobTempC > 0 && !s.hasFault
-
-    /** Ce que peut un téléphone en lecture seule : rien commander (il peut seulement se renommer). */
-    private fun readOnlyPermissions(): Permissions {
-        val no = Permission.no("read_only", tr("Ce téléphone est en lecture seule : les commandes se font sur le robot"))
-        return Permissions(no, no, no, no, no, no, no, no, no, no, no, no, no, Permission.YES, no, no)
-    }
-
-    private fun tempKnown(s: Snapshot): Boolean = !s.standby &&
-        (RobotProfiles.active.capabilities.measuresTemperature || s.heaterOn || (s.jobActive && s.jobTempLevel > 0))
-
-    /**
-     * Consigne en °C de la cuisson : celle que la base renvoie quand elle n'est pas dans la table de
-     * Toque mais tombe sur le niveau de la cuisson (40 °C du Smart, niveau 37 °C), sinon celle du niveau.
-     */
-    private fun targetCelsius(s: Snapshot): Int {
-        val level = s.jobTempLevel
-        val board = s.targetTempC
-        return if (level > 0 && board > 0 && Mcc.levelForCelsius(board) <= 0 && Mcc.levelAtMost(board) == level) board
-        else Mcc.celsiusForLevel(level)
-    }
 
     /** `robot.anyAccent` : le robot change sa couleur depuis un téléphone, et en prend toute couleur gardée. */
     private fun anyAccent(): Boolean = host.setsAppearance && host.setsAnyAccent
@@ -1303,29 +812,18 @@ class CompanionHub(
         val wall = clock.wallMs()
         val machine = MachineWire(s.link.name, s.link.label, s.ready, s.faultCode, s.faultMessage, s.hasSample,
             s.actualTempC, s.targetTempC, s.hot, s.weightG, s.scaleStable, s.lidOpen, s.bowlDetected, s.bowlRemoved,
-            s.motorOn, s.heaterOn, s.turboActive, tempKnown(s), weightValid(s), heating(s), s.standby,
+            s.motorOn, s.heaterOn, s.turboActive, CompanionActivityTracker.tempKnown(s), weightValid(s), heating(s), s.standby,
             s.speedLevel, s.rpm, host.machineMode)
-        val job = if (!s.jobActive) null else {
-            val pause = if (s.state != JobState.PAUSED) null else {
-                val autoAt = if (pauseSinceWall > 0) pauseSinceWall + pauseMaxMs else 0L
-                val autoIn = if (pauseSinceMono > 0) (pauseSinceMono + pauseMaxMs - clock.monoMs()).coerceAtLeast(0) else -1L
-                PauseWire(s.pauseReason, pauseLabel(s), pauseSinceWall, autoAt, autoIn, pauseActor.wire(phone.id),
-                    lidTaint || !pauseKnown, pauseBowl || s.bowlRemoved)
-            }
-            JobWire(s.jobKind, runCatching { JobKind.valueOf(s.jobKind).label }.getOrElse { s.jobKind }, s.jobLabel,
-                s.jobState, s.state == JobState.RUNNING && !s.preheating, s.endReason, s.phaseIndex, s.phaseCount, s.elapsedMs, s.totalMs,
-                s.remainingMs, s.jobSpeed, s.jobTempLevel, s.jobTempC, s.jobReverse, s.accessory,
-                s.hotBlendConfirmed, jobStartedAt, s.waitingStop, pause, s.jobFerment, s.preheating)
-        }
-        val sess = session?.let { sessionWire(it, sessionStartedAt) }
-        val left = if (session == null) suspended?.let { sessionWire(it, suspendedStartedAt) } else null
+        val job = tracker.jobWire(s, phone.id)
+        val sess = tracker.sessionWire()
+        val left = tracker.suspendedWire()
         val wait = waiting?.let { w ->
             WaitingWire(w.recipeId, w.title, w.stepCount, w.totalMinutes, w.servings, w.category, w.user, w.hasImage,
                 w.sentAt, w.sender.wire(phone.id))
         }
-        val can = if (phone.readOnly) readOnlyPermissions() else permissionsLocked()
-        StateWire(COMPANION_PROTOCOL, revision, wall, robotWire(), PhoneWire.of(phone), machine, job, can, sess, wait, journal.lastEnded()?.wire(phone.id),
-            journal.lastSeq, limitsFor(RobotProfiles.active), left)
+        val can = if (phone.readOnly) CompanionPermissions.readOnly() else permissionsLocked()
+        StateWire(COMPANION_PROTOCOL, revision, wall, robotWire(), PhoneWire.of(phone), machine, job, can, sess, wait,
+            tracker.journal.lastEnded()?.wire(phone.id), tracker.journal.lastSeq, limitsFor(RobotProfiles.active), left)
     }
 
     internal fun hostRef(): CompanionHost = host
@@ -1349,15 +847,15 @@ class CompanionHub(
         val LIMITS = LimitsWire(
             temperaturesC = Mcc.TEMPERATURE_LEVELS.filter { it > 0 },
             maxSpeed = 10, maxSpeedHeated = Limits.MAX_SPEED_HEATED, maxSpeedReverse = Limits.MAX_SPEED_REVERSE,
-            whiskMaxSpeed = app.toque.core.machine.Accessory.WHISK.maxSpeed,
+            whiskMaxSpeed = Accessory.WHISK.maxSpeed,
             maxTempNoStirC = Mcc.celsiusForLevel(Limits.MAX_TEMP_LEVEL_NO_STIR), hotC = Limits.HOT_C,
             minMs = Limits.MIN_MS, maxMs = Limits.MAX_MS_DEFAULT, maxMsHighSpeed = Limits.MAX_MS_HIGH_SPEED,
             pauseMaxMs = ControllerConfig().pauseMaxMs,
-            manualMinMs = app.toque.core.machine.ManualLimits.MIN_SECONDS * 1000L,
-            highSpeedAbove = app.toque.core.machine.ManualLimits.HIGH_SPEED_ABOVE,
+            manualMinMs = ManualLimits.MIN_SECONDS * 1000L,
+            highSpeedAbove = ManualLimits.HIGH_SPEED_ABOVE,
         )
 
-        private val limitsCache = java.util.concurrent.ConcurrentHashMap<String, LimitsWire>()
+        private val limitsCache = ConcurrentHashMap<String, LimitsWire>()
 
         /**
          * Bornes du robot choisi : ses températures et la chauffe sans mélange s'il la sait faire. Seulement

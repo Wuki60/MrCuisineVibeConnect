@@ -186,7 +186,7 @@ class StateFollower(
                 if (finder != null && locate) {
                     val h = try {
                         finder.invoke()
-                    } catch (_: Throwable) {
+                    } catch (_: Exception) {
                         null
                     }
                     if (h != null) {
@@ -197,8 +197,8 @@ class StateFollower(
                 pause(failures)
             } catch (e: InterruptedException) {
                 if (!running) return
-            } catch (e: Throwable) {
-                // Réponse illisible, ou pire : comme une panne passagère, le suiveur continue.
+            } catch (e: Exception) {
+                // Réponse illisible ou inattendue : comme une panne passagère, le suiveur continue.
                 if (!running) return
                 failures++
                 pause(failures)

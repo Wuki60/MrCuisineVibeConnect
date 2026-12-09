@@ -201,7 +201,7 @@ class HttpServer(
             val remote = client.inetAddress?.hostAddress ?: "?"
             val isTrusted = try {
                 trusted(remote)
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
                 false
             }
             if (!admit(remote, isTrusted)) {
@@ -261,7 +261,7 @@ class HttpServer(
                     handler.handle(request).let { if (request.method == "HEAD") HttpResponse(it.status, it.contentType, ByteArray(0), it.headers) else it }
                 } catch (e: InterruptedException) {
                     return
-                } catch (e: Throwable) {
+                } catch (e: Exception) {
                     log("requête en échec : $e")
                     ApiError.response(500, "internal", "Internal error")
                 }
@@ -273,7 +273,7 @@ class HttpServer(
             HttpParser.write(output, response)
         } catch (_: SocketException) {
         } catch (_: IOException) {
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             log("connexion en échec : $e")
         } finally {
             active -= conn

@@ -113,6 +113,7 @@ class MachineLoop(
                 try {
                     onUnrecoverable()
                 } catch (t: Throwable) {
+                    // Frontière chien de garde : un rappel en échec ne doit pas tuer le fil de surveillance.
                     log("chien de garde : abandon impossible : $t")
                 }
             }
@@ -129,6 +130,7 @@ class MachineLoop(
             try {
                 block()
             } catch (_: Throwable) {
+                // Frontière chien de garde : toujours libérer le verrou `busy` dans finally.
             } finally {
                 busy.set(false)
             }
@@ -149,8 +151,8 @@ class MachineLoop(
         exec.execute {
             try {
                 block(controller)
-            } catch (t: Throwable) {
-                log("commande en échec : $t")
+            } catch (e: Exception) {
+                log("commande en échec : $e")
             }
         }
     }
@@ -159,6 +161,7 @@ class MachineLoop(
         try {
             tick()
         } catch (t: Throwable) {
+            // Frontière de sécurité : quoi qu'il arrive dans tick(), prévenir la base par un STOP.
             // Édition Ratatouille (R2) : pendant l'arrêt de la boucle (changement de mode,
             // [shutdown]), le fil est interrompu exprès. Ce n'est pas une panne : pas d'alerte,
             // mais la trame STOP part quand même ci-dessous.
@@ -170,11 +173,13 @@ class MachineLoop(
                 try {
                     controller.onWriteFailed(tr("erreur interne : %s", t.toString()))
                 } catch (_: Throwable) {
+                    // Ne pas bloquer l'émission de la trame STOP de secours qui suit.
                 }
             }
             try {
                 transport?.write(controller.stopFrame())
             } catch (_: Throwable) {
+                // Dernier recours dans safeTick : rétablir le drapeau d'interruption dans tous les cas.
             }
             // Le drapeau d'interruption est rétabli après la trame STOP, pour qu'elle parte.
             if (stopping) Thread.currentThread().interrupt()
@@ -215,14 +220,14 @@ class MachineLoop(
     private fun openTransportUnguarded(now: Long) {
         val t = try {
             transportFactory()
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             nextOpenAt = now + retryDelayMs(++openFailures)
             log("transport indisponible : $e")
             return
         }
         try {
             t.open()
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             nextOpenAt = now + retryDelayMs(++openFailures)
             controller.transportName = t.name
             log("ouverture impossible (${t.name}) : ${e.message}")
@@ -258,7 +263,7 @@ class MachineLoop(
             }
         } catch (e: IOException) {
             reason = e.message ?: tr("erreur de lecture")
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             reason = e.toString()
         }
         if (running) exec.execute { if (transport === t) closeTransport(t, reason) }
@@ -269,11 +274,11 @@ class MachineLoop(
         transport = null
         try {
             t.write(controller.stopFrame()) // dernier essai, la liaison est peut-être encore utilisable
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
         try {
             t.close()
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
         controller.onTransportDown(reason)
         nextOpenAt = clock.nowMs() + 2_000
@@ -293,13 +298,13 @@ class MachineLoop(
                 try {
                     t.write(c.stopFrame())
                     Thread.sleep(60)
-                } catch (_: Throwable) {
+                } catch (_: Exception) {
                 }
             }
             transport = null
             try {
                 t.close()
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
             }
             c.onTransportDown(tr("port libéré"))
         }
@@ -327,17 +332,17 @@ class MachineLoop(
                         try {
                             t.write(controller.stopFrame())
                             Thread.sleep(60)
-                        } catch (_: Throwable) {
+                        } catch (_: Exception) {
                         }
                     }
                     transport = null
                     try {
                         t.close()
-                    } catch (_: Throwable) {
+                    } catch (_: Exception) {
                     }
                 }
             }.get(2, TimeUnit.SECONDS)
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         } finally {
             exec.shutdownNow()
         }
@@ -353,6 +358,7 @@ class MachineLoop(
         try {
             t.write(controller.stopFrame())
         } catch (_: Throwable) {
+            // Frontière chien de garde : un échec d'écriture de secours ne doit pas casser le chien de garde.
         }
     }
 
@@ -363,6 +369,7 @@ class MachineLoop(
         try {
             t.write(controller.stopFrame())
         } catch (_: Throwable) {
+            // Frontière arrêt d'urgence : ne jamais masquer ou relancer une panne en cours de plantage.
         }
     }
 

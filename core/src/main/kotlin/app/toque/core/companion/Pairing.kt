@@ -161,6 +161,7 @@ class PairingManager(
         for (l in copy) try {
             l()
         } catch (t: Throwable) {
+            // Isoler les écouteurs externes pour éviter qu'une panne n'interrompe les autres abonnés.
             log("écouteur en échec : $t")
         }
     }
@@ -366,8 +367,8 @@ class PairingManager(
     private fun load() {
         val text = try {
             store.load()
-        } catch (t: Throwable) {
-            log("lecture des téléphones impossible : $t")
+        } catch (e: Exception) {
+            log("lecture des téléphones impossible : $e")
             null
         } ?: return
         try {
@@ -384,8 +385,8 @@ class PairingManager(
                     (m["lastSeenAt"] as? Number)?.toLong() ?: 0L, m.str("method") ?: "code", cleanLabel(m.str("label").orEmpty()),
                     m["readOnly"] == true)
             }
-        } catch (t: Throwable) {
-            log("liste des téléphones illisible : $t")
+        } catch (e: Exception) {
+            log("liste des téléphones illisible : $e")
         }
     }
 
@@ -403,8 +404,8 @@ class PairingManager(
             store.save(Json.write(doc))
             lastSavedMono = clock.monoMs()
             seenDirty = false
-        } catch (t: Throwable) {
-            log("écriture des téléphones impossible : $t")
+        } catch (e: Exception) {
+            log("écriture des téléphones impossible : $e")
         }
     }
 

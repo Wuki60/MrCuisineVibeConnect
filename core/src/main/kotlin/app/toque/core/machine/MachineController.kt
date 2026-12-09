@@ -945,6 +945,7 @@ class MachineController(
         try {
             l(MachineEvent(type, message, value))
         } catch (_: Throwable) {
+            // Isoler la boucle machine d'un écouteur défaillant.
         }
     }
 

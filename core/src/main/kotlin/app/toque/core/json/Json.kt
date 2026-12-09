@@ -202,8 +202,14 @@ object Json {
             is Int -> sb.append(v)
             is Long -> sb.append(v)
             is Short, is Byte -> sb.append(v.toInt())
-            is Double -> if (v == Math.floor(v) && !v.isInfinite() && kotlin.math.abs(v) < 1e15) sb.append(v.toLong()) else sb.append(v)
-            is Float -> write(sb, v.toDouble(), level)
+            is Double -> {
+                if (!v.isFinite()) throw IllegalArgumentException("nombre non fini en JSON : $v")
+                if (v == Math.floor(v) && kotlin.math.abs(v) < 1e15) sb.append(v.toLong()) else sb.append(v)
+            }
+            is Float -> {
+                if (!v.isFinite()) throw IllegalArgumentException("nombre non fini en JSON : $v")
+                write(sb, v.toDouble(), level)
+            }
             is Number -> sb.append(v.toString())
             is Map<*, *> -> {
                 sb.append('{')

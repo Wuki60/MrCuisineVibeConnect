@@ -121,7 +121,7 @@ class CompanionClient(
         val list = synchronized(inflight) { ArrayList(inflight) }
         for (c in list) try {
             c.disconnect()
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
         }
     }
 
