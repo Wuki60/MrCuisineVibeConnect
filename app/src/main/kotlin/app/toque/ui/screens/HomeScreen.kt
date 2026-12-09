@@ -360,13 +360,18 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         if (kept.startsWith("$guided\t")) return kept.substring(guided.length + 1)
         if (titleLookup != guided) {
             titleLookup = guided
-            Thread {
-                val title = try { repo.get(guided)?.title } catch (_: Exception) { null }
-                if (title != null) {
-                    a.prefs.guidedTitle = "$guided\t$title"
-                    view.post { if (a.current === this) refresh() }
-                }
-            }.apply { name = "toque-reprise" }.start()
+            tasks.launch(
+                name = "reprise",
+                work = {
+                    try { repo.get(guided)?.title } catch (_: Exception) { null }
+                },
+                onUi = { title ->
+                    if (title != null) {
+                        a.prefs.guidedTitle = "$guided\t$title"
+                        if (a.current === this) refresh()
+                    }
+                },
+            )
         }
         return null
     }
@@ -411,6 +416,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     override fun onHide() {
         // De retour sur l'accueil, le premier cran repart de la recette en cours (ou de « Recettes »).
         knob.reset()
+        if (titleLookup.isNotEmpty() && !a.prefs.guidedTitle.startsWith("$titleLookup\t")) titleLookup = ""
         unsub?.invoke()
         unsubCompanion?.invoke()
         unsubCompanion = null

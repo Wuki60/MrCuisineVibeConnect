@@ -32,16 +32,13 @@ object RotationLock {
         val user = Settings.System.getInt(cr, Settings.System.USER_ROTATION, -1)
         done = true
         if (auto == 0 && user == rotation) return
-        Thread {
+        UiTasks.run("rotation") {
             val r = RootShell.run("settings put system accelerometer_rotation 0 && settings put system user_rotation $rotation", 8_000)
             if (r.ok) log("rotation du système bloquée en paysage (rotation $rotation)")
             else {
                 log("rotation du système non bloquée : ${r.err.trim().ifEmpty { "code ${r.code}" }}")
                 done = false
             }
-        }.apply {
-            isDaemon = true
-            name = "toque-rotation"
-        }.start()
+        }
     }
 }

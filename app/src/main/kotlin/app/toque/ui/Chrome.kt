@@ -28,6 +28,8 @@ abstract class Screen(val a: MainActivity) {
     open val titleCounter: String? get() = null
     val view: View by lazy { build() }
     val c: Context get() = a
+    /** Tâches d'arrière-plan liées à la présence de l'écran (annulées quand il se masque). */
+    internal val tasks = UiTasks.scope()
 
     protected abstract fun build(): View
     open fun onShow() {}

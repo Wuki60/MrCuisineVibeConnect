@@ -538,21 +538,24 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
         loading = true
         reviewsState.visibility = View.VISIBLE
         reviewsState.text = tr("Chargement des avis…")
-        Thread {
-            val result = try {
-                Reviews.load(apiId, page, recipe.language)
-            } catch (e: Exception) {
-                null
-            }
-            reviewsBox.post {
+        tasks.launch(
+            name = "avis",
+            work = {
+                try {
+                    Reviews.load(apiId, page, recipe.language)
+                } catch (_: Exception) {
+                    null
+                }
+            },
+            onUi = { result ->
                 loading = false
                 if (result == null) {
                     reviewsState.text = tr("Avis indisponibles (pas de connexion ?)")
-                    return@post
+                    return@launch
                 }
                 showReviews(apiId, result)
-            }
-        }.start()
+            },
+        )
     }
 
     private fun showReviews(apiId: Long, p: McOnline.ReviewPage) {
@@ -736,6 +739,11 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
     }
 
     override fun onHide() {
+        if (loading) {
+            loading = false
+            // Page 1 interrompue avant réponse : elle pourra se recharger au retour sur la fiche.
+            if (reviewsBox.childCount <= 2) reviewsStarted = false
+        }
         unsubCompanion?.invoke()
         unsubCompanion = null
         unsubAdjusted?.invoke()
