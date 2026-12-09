@@ -71,7 +71,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         includeFontPadding = false
     }
     private val temp = barChip("", Icon.Kind.THERMO, Ui.TEXT2)
-    private val tempIcon = temp.getChildAt(0) as Icon
+    private val tempIcon = Ui.chipIcon(temp)!!
     /** Triangle rouge sur la température, qui clignote tant que le bol est chaud (≥ 60 °C). */
     val hotWarning = Icon(a, Icon.Kind.WARNING_FILLED, Ui.DANGER)
     private val blink = ObjectAnimator.ofFloat(hotWarning, "alpha", 1f, 0.12f).apply {
@@ -271,7 +271,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         barCrowded = crowded
         hideKeyboardLabel.visibility = if (crowded) View.GONE else View.VISIBLE
         hideKeyboard.setPadding(Ui.u(if (crowded) 14 else 16), 0, Ui.u(if (crowded) 14 else 18), 0)
-        (hideKeyboard.getChildAt(0).layoutParams as LayoutParams).rightMargin = Ui.u(if (crowded) 0 else 6)
+        (Ui.chipIcon(hideKeyboard)!!.layoutParams as LayoutParams).rightMargin = Ui.u(if (crowded) 0 else 6)
     }
 
     fun update(s: Snapshot) {
@@ -279,7 +279,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         if (lid.visibility != lidVis) lid.visibility = lidVis
         // Bol retiré : pour la base le couvercle est « ouvert », mais ce n'est pas lui qu'il faut fermer.
         Ui.setText(Ui.chipText(lid), if (s.bowlRemoved) tr("Bol retiré") else tr("Couvercle ouvert"))
-        (lid.getChildAt(0) as Icon).set(if (s.bowlRemoved) Icon.Kind.POT else Icon.Kind.LID)
+        Ui.chipIcon(lid)!!.set(if (s.bowlRemoved) Icon.Kind.POT else Icon.Kind.LID)
         // Capteur du bol seul (couvercle vu fermé) : seulement si la détection du bol est exigée, la personne
         // a alors vérifié que le capteur est fiable (sens réglé). Jamais deux fois « Bol retiré ».
         val bowlVis = if (s.hasSample && a.prefs.requireBowl && !s.bowlDetected && !s.bowlRemoved) View.VISIBLE else View.GONE
@@ -314,14 +314,14 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         val ltv = Ui.chipText(link)
         Ui.setText(ltv, label)
         if (ltv.currentTextColor != color) ltv.setTextColor(color)
-        (link.getChildAt(0) as Icon).color = color
+        Ui.chipIcon(link)!!.color = color
         // #131 : sur le vrai robot, quand tout va bien, l'icône verte suffit et laisse la place aux titres ; le
         // texte revient au moindre souci (connexion, liaison perdue, alerte) et reste en démo et en jumeau.
         val quiet = !s.hasFault && s.link == LinkState.READY && !simulated
         if (quiet != linkQuiet) {
             linkQuiet = quiet
             ltv.visibility = if (quiet) View.GONE else View.VISIBLE
-            (link.getChildAt(0).layoutParams as LayoutParams).rightMargin = Ui.u(if (quiet) 0 else 6)
+            (Ui.chipIcon(link)!!.layoutParams as LayoutParams).rightMargin = Ui.u(if (quiet) 0 else 6)
             link.setPadding(Ui.u(if (quiet) 14 else 16), 0, Ui.u(if (quiet) 14 else 18), 0)
         }
         if (link.contentDescription != label) link.contentDescription = label
@@ -413,7 +413,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         // Transparente autour de la carte : le dégradé du fond passe derrière, comme pour la barre du haut.
         setPadding(Ui.u(SIDE), 0, Ui.u(SIDE), Ui.u(BOTTOM_GAP))
         // Programme
-        jobRow.background = Ui.round(Ui.SURFACE, RADIUS, Ui.STROKE, 1f)
+        jobRow.background = Ui.cardSurface(RADIUS, strokeColor = Ui.STROKE, strokeWidth = 1f)
         jobRow.setPadding(Ui.u(TEXT_INSET), Ui.u(INSET), Ui.u(INSET), Ui.u(INSET))
         // La hauteur de ses boutons, même quand aucun n'est affiché (Turbo).
         jobRow.minimumHeight = Ui.u(BUTTON + 2 * INSET)
@@ -569,7 +569,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
         // maximale d'un appui, Limits.MAX_MS_TURBO_PRESS).
         stopBtn.visibility = if (ended) View.GONE else View.VISIBLE
         okBtn.visibility = if (ended) View.VISIBLE else View.GONE
-        (pauseBtn.getChildAt(0) as Icon).set(if (running) Icon.Kind.PAUSE else Icon.Kind.PLAY)
+        Ui.buttonIcon(pauseBtn)!!.set(if (running) Icon.Kind.PAUSE else Icon.Kind.PLAY)
         // Préchauffage : le bouton « Passer » prend la place des pastilles.
         chips.visibility = if (turbo || preheating) View.GONE else View.VISIBLE
     }

@@ -27,7 +27,7 @@ class RecipeDoneScreen(a: MainActivity, private val recipeId: String, override v
         root.setPadding(Ui.u(24), Ui.u(10), Ui.u(24), Ui.u(18))
         val badge = FrameLayout(c)
         // Vert du thème, assombri par la transparence (sombre ou clair).
-        badge.background = Ui.round((Ui.OK and 0x00FFFFFF) or 0x33000000, 46f)
+        badge.background = Ui.round(Ui.OK_DIM, 46f)
         badge.addView(Icon(c, Icon.Kind.CHECK, Ui.OK), Ui.flp(Ui.u(48), Ui.u(48), Gravity.CENTER))
         root.addView(badge, LinearLayout.LayoutParams(Ui.u(92), Ui.u(92)))
         root.addView(Ui.text(c, tr("Bon appétit !"), 44f, Ui.TEXT, Ui.LIGHT), Ui.lp(Ui.WRAP, Ui.WRAP, t = 14))

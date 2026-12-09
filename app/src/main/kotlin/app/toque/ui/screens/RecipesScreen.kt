@@ -130,7 +130,7 @@ class RecipesScreen(
         val field = Ui.horizontal(c)
         searchField = field
         field.setPadding(Ui.u(20), 0, Ui.u(10), 0)
-        field.background = Ui.round(Ui.SURFACE, 32f, Ui.STROKE, 1f)
+        field.background = Ui.cardSurface(32f, strokeColor = Ui.STROKE, strokeWidth = 1f, inset = true)
         field.addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(12) })
         val clear = Icon(c, Icon.Kind.CLOSE, Ui.TEXT2).apply {
             setPadding(Ui.u(12), Ui.u(12), Ui.u(12), Ui.u(12))
@@ -138,15 +138,9 @@ class RecipesScreen(
             setOnClickListener { input.setText("") }
         }
         clearBtn = clear
-        input = EditText(c).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(21f))
-            setTextColor(Ui.TEXT)
-            setHintTextColor(Ui.TEXT3)
-            hint = tr("Recette, ingrédient… (ex. : poulet, curry)")
-            background = null
-            setSingleLine()
+        input = Ui.field(c, hint = tr("Recette, ingrédient… (ex. : poulet, curry)"), size = 21f, bg = 0, padH = 0,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
             imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, st: Int, c1: Int, a1: Int) {}
                 override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c1: Int) {}
@@ -703,7 +697,7 @@ class RecipesScreen(
         val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
         val initials = Ui.text(
             c, "", if (compact) 16f else 44f,
-            if (compact) (if (Ui.light) 0x661A2332 else 0x77FFFFFF) else (if (Ui.light) 0x551A2332 else 0x55FFFFFF),
+            if (compact) Ui.PLACEHOLDER_INK_COMPACT else Ui.PLACEHOLDER_INK,
             if (compact) Ui.MEDIUM else Ui.THIN,
         )
         val title = Ui.ellipsize(Ui.text(c, "", if (compact) 17f else 18f, Ui.TEXT, Ui.MEDIUM), if (compact) 1 else 2)
@@ -719,7 +713,7 @@ class RecipesScreen(
 
         init {
             root.tag = this
-            root.background = Ui.round(Ui.SURFACE, frameRadius)
+            root.background = Ui.cardSurface(frameRadius)
             root.layoutParams = AbsListView.LayoutParams(AbsListView.LayoutParams.MATCH_PARENT, Ui.u(if (compact) 60 else 232))
             imageBox.addView(initials, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
             imageBox.addView(image, Ui.flp())

@@ -118,7 +118,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
             cook()
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
         val fav = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.STAR, height = 66) { toggleFavorite() }
-        favIcon = fav.getChildAt(0) as Icon
+        favIcon = Ui.buttonIcon(fav)!!
         favLabel = Ui.text(c, "", 18f, Ui.TEXT, Ui.MEDIUM)
         fav.addView(favLabel, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.u(8) })
         // Recette perso : la modifier. Recette Lidl : en faire sa version, modifiable.
@@ -136,7 +136,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
 
         // ---- colonne droite : onglets Ingrédients, Étapes, Avis ; seul le contenu de l'onglet défile.
         val card = Ui.vertical(c)
-        card.background = Ui.round(Ui.SURFACE, 24f)
+        card.background = Ui.cardSurface(24f)
         card.setPadding(Ui.u(22), Ui.u(10), Ui.u(22), Ui.u(18))
         val tabsRow = Ui.horizontal(c)
         tabsRow.setPadding(0, Ui.u(8), 0, Ui.u(12))
@@ -230,7 +230,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
             val changed = shown.servings != recipe.servings
             Ui.chipText(chip).text = people(shown.servings)
             Ui.chipText(chip).setTextColor(if (changed) Ui.ACCENT_INK else Ui.TEXT2)
-            (chip.getChildAt(0) as Icon).color = if (changed) Ui.ACCENT_INK else Ui.TEXT2
+            Ui.chipIcon(chip)!!.color = if (changed) Ui.ACCENT_INK else Ui.TEXT2
             chip.background = Ui.round(if (changed) Ui.ACCENT_DIM else Ui.SURFACE2, 40f)
         }
         renderServings()
@@ -486,18 +486,10 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe) : Screen(a) {
      */
     private fun editor(title: String, detail: String, value: String, hint: String, lines: Int = 1, number: Boolean = false,
                        reset: String?, onDone: (String?) -> Boolean) {
-        val input = EditText(c).apply {
-            setText(value)
+        val input = Ui.field(c, value, hint, size = 20f, bg = Ui.SURFACE, padH = 16, padV = 10, singleLine = lines == 1).apply {
             setSelection(text.length)
-            this.hint = hint
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(20f))
-            setTextColor(Ui.TEXT)
-            setHintTextColor(Ui.TEXT3)
-            background = Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f)
-            setPadding(Ui.u(16), Ui.u(10), Ui.u(16), Ui.u(10))
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or (if (lines == 1) EditorInfo.IME_ACTION_DONE else 0)
             if (lines == 1) {
-                setSingleLine()
                 inputType = if (number) InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
                 else InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 // Pavé numérique, mais la virgule décimale française reste acceptée.

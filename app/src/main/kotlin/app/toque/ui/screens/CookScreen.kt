@@ -163,7 +163,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         left.addView(Ui.scroll(c, text), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(4) })
 
         weighBox = Ui.vertical(c)
-        weighBox.background = Ui.round(Ui.SURFACE, 22f)
+        weighBox.background = Ui.cardSurface(22f)
         weighBox.setPadding(Ui.u(20), Ui.u(14), Ui.u(16), Ui.u(14))
         weighBox.isClickable = true
         weighBox.setOnClickListener {
@@ -198,14 +198,14 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         nav.addView(Ui.button(c, tr("Arrêter la recette"), Ui.Style.GHOST, Icon.Kind.STOP, height = 64, textSize = 20f, padH = 16) { askStop() })
         nav.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
         nextBtn = Ui.button(c, tr("Suivant"), Ui.Style.SECONDARY, Icon.Kind.CHEVRON, height = 64, textSize = 20f, padH = 16) { next() }
-        nextLabel = nextBtn.getChildAt(1) as TextView
+        nextLabel = Ui.buttonLabel(nextBtn)!!
         nav.addView(nextBtn)
         left.addView(nav, Ui.lp(t = 14))
 
         body.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(22) })
 
         panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 26f)
+        panel.background = Ui.cardSurface(26f)
         panel.setPadding(Ui.u(22), Ui.u(18), Ui.u(22), Ui.u(16))
         body.addView(panel, LinearLayout.LayoutParams(Ui.u(340), Ui.MATCH))
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
@@ -446,7 +446,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             val b = Ui.button(c, tr("Utiliser %s", proposal.summary), Ui.Style.COOL, Icon.Kind.CHECK, height = 64, textSize = 18f) {
                 adopt(index, orig, proposal)
             }
-            (b.getChildAt(b.childCount - 1) as TextView).apply {
+            Ui.buttonLabel(b)!!.apply {
                 gravity = Gravity.CENTER
                 setLineSpacing(0f, 1.05f)
             }
@@ -784,18 +784,14 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val level = job?.jobTempLevel ?: m.temperatureLevel
         val speed = job?.jobSpeed ?: m.speed
         val reverse = job?.jobReverse ?: m.reverse
-        lineTime?.let { setIfChanged(it, Ui.duration(seconds)) }
+        lineTime?.let { Ui.setText(it, Ui.duration(seconds)) }
         lineTemp?.let {
             val t = Mcc.celsiusForLevel(level)
-            setIfChanged(it, if (level > 0) "$t °C" else "—")
+            Ui.setText(it, if (level > 0) "$t °C" else "—")
             it.setTextColor(if (level > 0) Ui.tempColor(t) else Ui.TEXT2)
         }
-        lineSpeed?.let { setIfChanged(it, "$speed") }
+        lineSpeed?.let { Ui.setText(it, "$speed") }
         lineDir?.visibility = if (reverse && speed > 0) View.VISIBLE else View.GONE
-    }
-
-    private fun setIfChanged(t: TextView, v: String) {
-        if (t.text.toString() != v) t.text = v
     }
 
     // ------------------------------------------------------------------ compagnon

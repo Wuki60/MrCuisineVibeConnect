@@ -51,7 +51,7 @@ class KnobLightScreen(a: MainActivity) : Screen(a) {
             a.prefs.knobColours = it
             changed()
         }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        // This opt-in resets only decorative tints; the status switch and brightness stay untouched.
+        // Ce bouton réinitialise uniquement les teintes décoratives ; le code couleur et la luminosité ne changent pas.
         themeColours = Ui.button(c, tr("Couleurs du thème"), Ui.Style.SECONDARY, height = 52, textSize = 18f) {
             a.prefs.resetRingThemeColours()
             strongest = false
@@ -138,7 +138,7 @@ class KnobLightScreen(a: MainActivity) : Screen(a) {
     private fun block(which: Block, title: String): LinearLayout {
         val on = which == selected
         val card = Ui.card(c, 24f)
-        card.background = Ui.round(Ui.SURFACE, 24f, if (on) Ui.ACCENT else 0, if (on) 2.5f else 0f)
+        card.background = Ui.cardSurface(24f, selected = on)
         card.isSelected = on
         card.contentDescription = title
         card.isClickable = true

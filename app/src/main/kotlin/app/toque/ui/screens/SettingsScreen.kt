@@ -68,7 +68,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     lateinit var pane: ScrollView
         private set
     private lateinit var menu: ScrollView
-    private val entries = ArrayList<LinearLayout>()
+    private class MenuEntry(val row: LinearLayout, val icon: Icon, val label: TextView)
+    private val entries = ArrayList<MenuEntry>()
     private val pages = ArrayList<LinearLayout>()
     private var source = Source.LIDL
     private lateinit var sourceRow: LinearLayout
@@ -158,7 +159,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }
         pane = Ui.scroll(c, box)
         val card = FrameLayout(c)
-        card.background = Ui.round(Ui.SURFACE, 24f)
+        card.background = Ui.cardSurface(24f)
         card.clipToOutline = true   // la page défile sous les coins arrondis, sans les dépasser
         card.addView(pane, Ui.flp())
         root.addView(card, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
@@ -200,15 +201,17 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private fun entry(f: Family): LinearLayout {
         val row = Ui.horizontal(c)
         row.setPadding(Ui.u(14), 0, Ui.u(12), 0)
-        row.addView(Icon(c, icon(f), Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(12) })
-        row.addView(Ui.fitText(c, 18f, 14f, Ui.TEXT, Ui.MEDIUM).apply { text = name(f) }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        val ic = Icon(c, icon(f), Ui.TEXT2)
+        val lbl = Ui.fitText(c, 18f, 14f, Ui.TEXT, Ui.MEDIUM).apply { text = name(f) }
+        row.addView(ic, LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(12) })
+        row.addView(lbl, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         if (f == Family.ADVANCED) {
             modeDot = View(c).apply { background = Ui.round(Ui.ACCENT_INK, 5f) }
             row.addView(modeDot, LinearLayout.LayoutParams(Ui.u(10), Ui.u(10)).apply { leftMargin = Ui.u(8) })
         }
         row.isClickable = true
         row.setOnClickListener { open(f) }
-        entries += row
+        entries += MenuEntry(row, ic, lbl)
         return row
     }
 
@@ -225,16 +228,16 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         for (x in Family.values()) {
             val on = x == f
             pages[x.ordinal].visibility = if (on) View.VISIBLE else View.GONE
-            val row = entries[x.ordinal]
-            row.background = if (on) Ui.round(Ui.SURFACE3, 16f, Ui.STROKE, 1f) else Ui.pressable(Ui.round(0, 16f), 16f)
-            row.isSelected = on
-            (row.getChildAt(0) as Icon).color = if (on) Ui.ACCENT_INK else Ui.TEXT2
-            (row.getChildAt(1) as TextView).typeface = if (on) Ui.BOLD else Ui.MEDIUM
+            val entry = entries[x.ordinal]
+            entry.row.background = if (on) Ui.round(Ui.SURFACE3, 16f, Ui.STROKE, 1f) else Ui.pressable(Ui.round(0, 16f), 16f)
+            entry.row.isSelected = on
+            entry.icon.color = if (on) Ui.ACCENT_INK else Ui.TEXT2
+            entry.label.typeface = if (on) Ui.BOLD else Ui.MEDIUM
         }
         pane.scrollTo(0, 0)
         if (atEnd) pane.post { pane.scrollTo(0, pane.getChildAt(0).height) }
         // La ligne de la famille reste visible quand le menu lui-même défile.
-        val row = entries[f.ordinal]
+        val row = entries[f.ordinal].row
         menu.post {
             if (row.top < menu.scrollY) menu.scrollTo(0, row.top)
             else if (row.bottom > menu.scrollY + menu.height) menu.scrollTo(0, row.bottom - menu.height)
@@ -265,7 +268,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(hint(tr("Au démarrage, Toque ouvre directement la cuisson manuelle, comme l'appli d'origine ; le bouton retour ramène à l'accueil.")),
             Ui.lp(t = 4, b = 8))
         group(p, tr("Apparence"))
-        // Persist stable IDs; labels are resolved in the current interface language.
+        // Persiste des identifiants stables ; les libellés sont traduits dans la langue courante.
         val themes = Ui.themes.map { it.id to it.displayName }
         p.addView(choice(tr("Thème"), dropdown(themes, a.prefs.themeId) { id ->
             a.applyTheme(id)
@@ -585,10 +588,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(bowl, Ui.lp(t = 2, b = 8))
 
         // Programmes affichés (#130) et leur ordre : au moins un reste visible, ▲ ▼ déplacent d'un cran.
-        group(p, tr("Programmes"))
+        line(p)
         // Le titre du groupe et, à sa droite, le bouton d'ordre d'origine (montré seulement si l'ordre a changé).
-        val title = p.getChildAt(p.childCount - 1)
-        p.removeView(title)
+        val title = groupTitle(tr("Programmes"))
         val list = Ui.vertical(c)
         val reset = Ui.button(c, tr("Ordre par défaut"), Ui.Style.SECONDARY, height = 40, textSize = 16f) {
             a.prefs.programOrder = emptyList()
@@ -658,15 +660,15 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 renderPrograms(list, reset, null)
             }
             row.setPadding(Ui.u(24), 0, Ui.u(24), 0)
-            row.getChildAt(0).alpha = if (hidden) 0.55f else 1f
+            Ui.switchLabel(row).alpha = if (hidden) 0.55f else 1f
             // Nom, 32, ▲, 0, ▼, 24, interrupteur (zones tactiles : rond de 38 + 8 de chaque côté).
             val zone = Ui.u(38 + 16)
             row.addView(arrow("\u25B2", true, i > 0), 1, Ui.lp(zone, Ui.MATCH, l = 32))
             row.addView(arrow("\u25BC", false, i < features.size - 1), 2, Ui.lp(zone, Ui.MATCH))
-            (row.getChildAt(3).layoutParams as LinearLayout.LayoutParams).leftMargin = Ui.u(24)
+            (Ui.switchControl(row).layoutParams as LinearLayout.LayoutParams).leftMargin = Ui.u(24)
             if (f == moved) {
                 // Un clignotement de la couleur de l'appli, très transparent.
-                row.background = ColorDrawable((Ui.ACCENT and 0xFFFFFF) or 0x33000000)
+                row.background = ColorDrawable(Ui.ACCENT_DIM)
                 row.postDelayed({ row.background = null }, 300)
                 row.post { row.requestRectangleOnScreen(android.graphics.Rect(0, -Ui.u(8), row.width, row.height + Ui.u(8)), false) }
             }
@@ -825,12 +827,11 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         modeRow = Ui.horizontal(c)
         p.addView(setting(Ui.text(c, tr("Machine"), 18f, Ui.TEXT), modeRow), Ui.lp(t = 4))
         twinBox = Ui.horizontal(c)
-        host = field(a.prefs.twinHost, tr("Hôte")).apply {
+        host = Ui.field(c, a.prefs.twinHost, tr("Hôte")).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(pane, twinBox, applyRow, 10) }
         }
-        port = field(a.prefs.twinPort.toString(), "Port").apply {
-            inputType = InputType.TYPE_CLASS_NUMBER
+        port = Ui.field(c, a.prefs.twinPort.toString(), "Port", inputType = InputType.TYPE_CLASS_NUMBER).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
             setOnEditorActionListener { _, _, _ -> a.hideKeyboard(); true }
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(pane, twinBox, applyRow, 10) }
@@ -886,13 +887,15 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     /** Texte d'explication : gris clair, 16 px au moins, lisible à bout de bras. */
     private fun hint(s: String): TextView = Ui.text(c, Ui.guillemets(s), 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }
 
+    private fun groupTitle(title: String): TextView = Ui.text(c, title, 14f, Ui.TEXT2, Ui.BOLD).apply {
+        isAllCaps = true
+        letterSpacing = 0.08f
+    }
+
     /** Titre d'un groupe de réglages dans une page, séparé du groupe d'avant par un trait. */
     private fun group(page: LinearLayout, title: String, separated: Boolean = page.childCount > 0) {
         if (separated) line(page)
-        page.addView(Ui.text(c, title, 14f, Ui.TEXT2, Ui.BOLD).apply {
-            isAllCaps = true
-            letterSpacing = 0.08f
-        }, Ui.lp(t = 14, b = 2))
+        page.addView(groupTitle(title), Ui.lp(t = 14, b = 2))
     }
 
     /** Trait fin entre deux réglages. */
@@ -956,17 +959,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }
         box.addView(dot, Ui.flp(Ui.u(52), Ui.u(52), Gravity.CENTER))
         return box
-    }
-
-    private fun field(value: String, hint: String) = EditText(c).apply {
-        setText(value)
-        this.hint = hint
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(19f))
-        setTextColor(Ui.TEXT)
-        setHintTextColor(Ui.TEXT3)
-        setSingleLine()
-        background = Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f)
-        setPadding(Ui.u(14), 0, Ui.u(14), 0)
     }
 
     private fun toggle(label: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout = Ui.switchRow(c, label, initial, onChange)

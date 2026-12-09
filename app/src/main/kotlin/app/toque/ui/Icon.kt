@@ -44,11 +44,11 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
     private val cut = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
-        this.color = 0xFF0B111C.toInt()
+        this.color = Ui.ICON_CUT
     }
     private val cutFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        this.color = 0xFF0B111C.toInt()
+        this.color = Ui.ICON_CUT
     }
     private val path = Path()
     private val rect = RectF()

@@ -81,7 +81,7 @@ class TimerPanel private constructor(private val a: MainActivity) {
         for ((s, t) in presets) {
             val on = s == seconds
             t.setTextColor(if (on) Ui.ON_ACCENT else Ui.TEXT)
-            t.background = Ui.pressable(if (on) Ui.round(Ui.ACCENT, 28f) else Ui.round(Ui.SURFACE, 28f, Ui.STROKE, 1f), 28f)
+            t.background = Ui.pressable(if (on) Ui.round(Ui.ACCENT, 28f) else Ui.cardSurface(28f, strokeColor = Ui.STROKE, strokeWidth = 1f), 28f)
         }
     }
 
@@ -125,7 +125,7 @@ class TimerPanel private constructor(private val a: MainActivity) {
             rows.clear()
             for (t in timers.running) {
                 val r = Ui.horizontal(a)
-                r.background = Ui.round(Ui.SURFACE, 22f)
+                r.background = Ui.cardSurface(22f)
                 r.setPadding(Ui.u(20), Ui.u(8), Ui.u(8), Ui.u(8))
                 r.addView(Ui.ellipsize(Ui.text(a, t.label, 19f, Ui.TEXT, Ui.MEDIUM), 2), LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
                 val rem = Ui.text(a, Ui.clock(t.remaining(timers.now())), 34f, Ui.ACCENT, Ui.LIGHT)

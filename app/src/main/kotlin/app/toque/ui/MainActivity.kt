@@ -339,7 +339,7 @@ class MainActivity : Activity() {
         recreate()
     }
 
-    /** Persist named selection before rebuilding and return to the current settings page. */
+    /** Enregistre le thème nommé choisi avant de reconstruire et de revenir aux réglages. */
     fun applyTheme(id: String) {
         prefs.selectTheme(id)
         Ui.applyPreferences(prefs)
@@ -347,7 +347,7 @@ class MainActivity : Activity() {
         recreate()
     }
 
-    /** Reset only screen colours; knob preferences remain owned by their own settings page. */
+    /** Réinitialise uniquement les couleurs de l'écran ; les réglages de la molette restent indépendants. */
     fun resetThemeColours() {
         if (prefs.accentColor == 0) return
         prefs.resetThemeColours()

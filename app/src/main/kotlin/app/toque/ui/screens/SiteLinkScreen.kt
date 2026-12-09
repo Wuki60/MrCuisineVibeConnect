@@ -56,9 +56,8 @@ class SiteLinkScreen(a: MainActivity) : Screen(a) {
         left.addView(Ui.text(c, tr("Sur toqueapp.org : Profil › Mes robots › « Afficher un code ». Tapez-le ici : il sert une fois, pendant 10 minutes."),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 8))
         codeRow = Ui.horizontal(c)
-        code = field("", "ABC234", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
+        code = Ui.field(c, "", "ABC234", size = 24f, inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS).apply {
             filters = arrayOf(InputFilter.AllCaps(), InputFilter.LengthFilter(8))
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(24f))
             letterSpacing = 0.16f
             gravity = Gravity.CENTER
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_GO
@@ -77,12 +76,12 @@ class SiteLinkScreen(a: MainActivity) : Screen(a) {
         columns.addView(right, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         right.addView(Ui.text(c, tr("Avec votre e-mail et votre mot de passe"), 21f, Ui.TEXT, Ui.MEDIUM))
         right.addView(Ui.text(c, tr("Le mot de passe n'est pas gardé sur le robot."), 16f, Ui.TEXT2), Ui.lp(t = 8))
-        email = field("", tr("E-mail"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply {
+        email = Ui.field(c, "", tr("E-mail"), inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(scroll, this, loginBtn) }
         }
         right.addView(email, Ui.lp(Ui.MATCH, Ui.u(54), t = 12))
-        password = field("", tr("Mot de passe"), InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
+        password = Ui.field(c, "", tr("Mot de passe"), inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD).apply {
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, _, _ -> withPassword(); true }
             setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(scroll, this, loginBtn) }
@@ -91,7 +90,7 @@ class SiteLinkScreen(a: MainActivity) : Screen(a) {
         // Seulement quand le site le demande (compte à double authentification).
         otpBox = Ui.vertical(c).apply { visibility = View.GONE }
         otpBox.addView(Ui.text(c, tr("Code à 6 chiffres de votre appli d'authentification"), 16f, Ui.TEXT2))
-        otp = field("", "123456", InputType.TYPE_CLASS_NUMBER).apply {
+        otp = Ui.field(c, "", "123456", inputType = InputType.TYPE_CLASS_NUMBER).apply {
             filters = arrayOf(InputFilter.LengthFilter(6))
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_GO
             setOnEditorActionListener { _, _, _ -> withPassword(); true }
@@ -121,20 +120,6 @@ class SiteLinkScreen(a: MainActivity) : Screen(a) {
             otp.hasFocus() -> Ui.revealInScroll(scroll, otp, loginBtn)
             code.hasFocus() -> Ui.revealInScroll(scroll, codeRow, codeRow)
         }
-    }
-
-    private fun field(value: String, hint: String, type: Int) = EditText(c).apply {
-        setText(value)
-        this.hint = hint
-        setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(19f))
-        setTextColor(Ui.TEXT)
-        setHintTextColor(Ui.TEXT3)
-        setSingleLine()
-        inputType = type
-        // Un champ mot de passe passe en police à chasse fixe : on garde celle de l'appli.
-        typeface = Ui.REGULAR
-        background = Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f)
-        setPadding(Ui.u(14), 0, Ui.u(14), 0)
     }
 
     private fun busy(on: Boolean) {

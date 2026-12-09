@@ -82,8 +82,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
         val search = Ui.horizontal(c)
         search.setPadding(Ui.u(24), 0, Ui.u(24), 0)
-        search.background = Ui.pressable(if (Ui.theme.raisedControls) Ui.reliefSurface(36f, inset = true)
-            else Ui.round(Ui.SURFACE, 36f, Ui.STROKE, 1f), 36f)
+        search.background = Ui.pressable(Ui.cardSurface(36f, strokeColor = Ui.STROKE, strokeWidth = 1f, inset = true), 36f)
         search.addView(Icon(c, Icon.Kind.SEARCH, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(28), Ui.u(28)).apply { rightMargin = Ui.u(14) })
         searchHint = Ui.ellipsize(Ui.text(c, tr("Rechercher une recette…"), 21f, Ui.TEXT3))
         search.addView(searchHint, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
@@ -138,7 +137,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val row1 = Ui.horizontal(c)
         val row2 = Ui.horizontal(c)
         if (Ui.theme.raisedControls) {
-            // Let native shadows extend into existing tile gaps without moving the hit targets.
+            // Laisse les ombres natives déborder dans l'espacement entre tuiles sans déplacer les zones tactiles.
             for (parent in listOf(grid, row1, row2)) { parent.clipChildren = false; parent.clipToPadding = false }
         }
         val (t1, s1) = tile(Icon.Kind.BOOK, tr("Recettes")) { a.push(RecipesScreen(a)) }
@@ -244,8 +243,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         // sans sous-titre) : espace fixe au-dessus, texte accroché sous la pastille.
         val t = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
         t.setPadding(Ui.u(14), Ui.u(14), Ui.u(14), Ui.u(14))
-        t.background = Ui.pressable(if (Ui.theme.raisedControls) Ui.reliefSurface(26f)
-            else Ui.round(Ui.SURFACE, 26f, Ui.STROKE, 1f), 26f)
+        t.background = Ui.pressable(Ui.cardSurface(26f, strokeColor = Ui.STROKE, strokeWidth = 1f), 26f)
         if (Ui.theme.raisedControls) t.elevation = Ui.uf(Ui.theme.cardElevation)
         t.addView(View(c), LinearLayout.LayoutParams(1, 0, 1f))
         val badge = android.widget.FrameLayout(c)

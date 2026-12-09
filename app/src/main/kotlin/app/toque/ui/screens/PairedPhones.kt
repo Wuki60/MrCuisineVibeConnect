@@ -86,17 +86,9 @@ internal object PairedPhones {
         head.addView(Icon(a, Icon.Kind.PHONE, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(30), Ui.u(30)).apply { rightMargin = Ui.u(14) })
         head.addView(Ui.ellipsize(Ui.text(a, tr("Renommer %s", p.name), 24f, Ui.TEXT, Ui.MEDIUM)))
         card.addView(head)
-        val input = EditText(a).apply {
-            setText(p.label)
+        val input = Ui.field(a, p.label, tr("Téléphone %d", p.number), size = 21f, bg = Ui.SURFACE, padH = 16, padV = 12,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES).apply {
             setSelection(text.length)
-            hint = tr("Téléphone %d", p.number)
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(21f))
-            setTextColor(Ui.TEXT)
-            setHintTextColor(Ui.TEXT3)
-            background = Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f)
-            setPadding(Ui.u(16), Ui.u(12), Ui.u(16), Ui.u(12))
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
             filters = arrayOf(InputFilter.LengthFilter(PairingManager.MAX_LABEL))
             contentDescription = tr("Nom du téléphone")

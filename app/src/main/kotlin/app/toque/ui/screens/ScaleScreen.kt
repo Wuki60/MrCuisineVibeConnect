@@ -133,7 +133,7 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
 
         // Panneau droit : historique des pesées
         val panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 26f)
+        panel.background = Ui.cardSurface(26f)
         panel.setPadding(Ui.u(20), Ui.u(16), Ui.u(20), Ui.u(16))
 
         val pHeader = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
@@ -201,7 +201,7 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
             val isLatest = (i == history.lastIndex)
             val item = Ui.vertical(c)
             item.background = if (isLatest) {
-                Ui.round(Ui.SURFACE2, 16f, strokeColor = Ui.ACCENT, strokeWidth = Ui.uf(1.5f))
+                Ui.round(Ui.SURFACE2, 16f, strokeColor = Ui.ACCENT, strokeWidth = 1.5f)
             } else {
                 Ui.round(Ui.SURFACE2, 16f)
             }
@@ -209,7 +209,7 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
 
             if (!entry.ingredient.isNullOrBlank()) {
                 val banner = Ui.horizontal(c, Gravity.CENTER_VERTICAL).apply {
-                    background = Ui.round(0x26FFC14D.toInt(), 10f)
+                    background = Ui.round(Ui.WARN_DIM, 10f)
                     setPadding(Ui.u(10), Ui.u(4), Ui.u(10), Ui.u(4))
                 }
                 banner.addView(Icon(c, Icon.Kind.POT, Ui.WARN), LinearLayout.LayoutParams(Ui.u(16), Ui.u(16)).apply { rightMargin = Ui.u(8) })
@@ -296,7 +296,7 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
             s.scaleStable -> Triple(tr("Stable"), Ui.OK, Icon.Kind.CHECK)
             else -> Triple(tr("Mesure…"), Ui.COOL, Icon.Kind.SCALE)
         }
-        val iconView = state.getChildAt(0) as Icon
+        val iconView = Ui.chipIcon(state)!!
         iconView.set(ic)
         iconView.color = col
         val textView = Ui.chipText(state)
