@@ -271,6 +271,9 @@ class CompanionHub(
     /** Preuve d'identité pour POST /api/prove (voir [PairingManager.prove]). */
     internal fun prove(phoneId: String, nonce: String, local: String): String = pairing.prove(phoneId, nonce, local)
 
+    /** Recette guidée actuellement affichée sur le robot, ou null. */
+    val currentSession: CookSession? get() = synchronized(lock) { tracker.session }
+
     /** Recette guidée affichée sur le robot, à chaque changement (étape, étapes faites, attente). */
     fun updateSession(s: CookSession) = synchronized(lock) {
         tracker.updateSession(s)

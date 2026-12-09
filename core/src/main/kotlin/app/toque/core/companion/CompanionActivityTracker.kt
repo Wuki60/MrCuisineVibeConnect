@@ -53,7 +53,8 @@ internal class CompanionActivityTracker(
     private class Pending(val actor: Actor, val mono: Long)
     private val pending = HashMap<String, Pending>()
 
-    private var session: CookSession? = null
+    var session: CookSession? = null
+        private set
     private var sessionActivity: Journal.Activity? = null
     private var sessionStartedAt = 0L
     /** Recette guidée quittée sans être finie ni arrêtée : « Reprendre » sur l'accueil du robot (`suspendedSession`). */

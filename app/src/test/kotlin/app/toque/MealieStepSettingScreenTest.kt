@@ -118,12 +118,7 @@ class MealieStepSettingScreenTest {
     }
 
     /** Session publiée pour les téléphones (CookScreen.publish). */
-    private fun session(): CookSession? {
-        val hub = activity.app.companion?.hub ?: return null
-        val f = hub.javaClass.getDeclaredField("session")
-        f.isAccessible = true
-        return f.get(hub) as CookSession?
-    }
+    private fun session(): CookSession? = activity.app.companion?.hub?.currentSession
 
     @Test fun aMealieStepGetsTheOwnersSettingWithoutACopy() {
         val app = start()
