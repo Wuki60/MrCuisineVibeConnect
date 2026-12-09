@@ -8,15 +8,10 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Looper
 import android.provider.Settings
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.InputMethodInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.HorizontalScrollView
-import android.widget.ScrollView
 import android.widget.TextView
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
@@ -31,7 +26,6 @@ import app.toque.ui.screens.SettingsScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -143,23 +137,6 @@ class KeyboardChoiceTest {
 
     private val usedNow get() = Settings.Secure.getString(app.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
 
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
     private fun layout() {
         idle(2)
         val root = activity.window.decorView
@@ -179,29 +156,12 @@ class KeyboardChoiceTest {
     }
 
     private fun start() {
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
     }
 
     private val window get() = activity.window.decorView
-
-    private fun texts(v: View, out: MutableList<TextView> = ArrayList()): List<TextView> {
-        if (v is TextView) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
-        return out
-    }
-
-    private fun shown(v: View?): Boolean {
-        var x: View? = v ?: return false
-        while (x != null) {
-            if (x.visibility != View.VISIBLE) return false
-            x = x.parent as? View
-        }
-        return true
-    }
 
     /** Les textes exactement égaux à [text] affichés dans [root], de haut en bas. */
     private fun seen(text: String, root: View = window): List<TextView> = texts(root).filter { it.text.toString() == text && shown(it) }
@@ -218,24 +178,6 @@ class KeyboardChoiceTest {
         v.performClick()
         idle(3)
     }
-
-    private fun assertNothingCut(v: View, where: String) {
-        if (v.visibility != View.VISIBLE) return
-        val parent = v.parent as? View
-        if (parent != null && parent !is ScrollView && parent !is HorizontalScrollView) {
-            assertTrue("$where : ${describe(v)} dépasse à droite (${v.right} > ${parent.width})", v.right <= parent.width)
-            assertTrue("$where : ${describe(v)} dépasse en bas (${v.bottom} > ${parent.height})", v.bottom <= parent.height)
-        }
-        if (v is TextView && v !is EditText && v.text.isNotEmpty()) {
-            val l = v.layout
-            assertNotNull("$where : ${describe(v)} sans mise en page", l)
-            assertTrue("$where : ${describe(v)} coupé", l.height <= v.height - v.paddingTop - v.paddingBottom)
-            for (line in 0 until l.lineCount) assertEquals("$where : ${describe(v)} abrégé", 0, l.getEllipsisCount(line))
-        }
-        if (v is ViewGroup) for (i in 0 until v.childCount) assertNothingCut(v.getChildAt(i), where)
-    }
-
-    private fun describe(v: View) = if (v is TextView) "« ${v.text} »" else v.javaClass.simpleName
 
     /** [t] est sur la ligne du clavier [name] : juste sous son nom. */
     private fun underTheNameOf(t: TextView, name: String): Boolean =

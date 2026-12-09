@@ -1,9 +1,5 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
@@ -62,54 +58,20 @@ class StandbyDuringProgramTest {
         I18n.select("fr")
     }
 
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
     /** Le temps passe (horloge des essais) : la veille le compte. */
     private fun pass(ms: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
         idle()
     }
 
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
     private fun start() {
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
         pass(1_000)
     }
 
     private val decor: View get() = activity.window.decorView
-
-    private fun texts(v: View, out: MutableList<TextView> = ArrayList()): List<TextView> {
-        if (v is TextView) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) texts(v.getChildAt(i), out)
-        return out
-    }
-
-    private fun shown(v: View): Boolean {
-        var x: View? = v
-        while (x != null) {
-            if (x.visibility != View.VISIBLE) return false
-            x = x.parent as? View
-        }
-        return true
-    }
 
     private fun seen(text: String, root: View = decor) = texts(root).filter { it.text.toString() == text && shown(it) }
 
@@ -131,14 +93,7 @@ class StandbyDuringProgramTest {
         idle(2)
     }
 
-    private fun shot(name: String) {
-        idle(2)
-        decor.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        decor.layout(0, 0, 1024, 600)
-        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
-        decor.draw(Canvas(bmp))
-        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = captureShot(decor, outDir, name, idleRounds = 2)
 
     private val brightness get() = activity.window.attributes.screenBrightness
     private val full = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE

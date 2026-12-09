@@ -1,12 +1,7 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
 import android.widget.TextView
 import app.toque.core.companion.CookSession
 import app.toque.core.i18n.I18n
@@ -82,66 +77,19 @@ class MealieStepSettingScreenTest {
         idle(2)
     }
 
-    private fun app(): ScreenshotApp = org.robolectric.RuntimeEnvironment.getApplication() as ScreenshotApp
-
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
+    private fun app(): ScreenshotApp = screenshotApp()
 
     private fun pass(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
-    private fun shot(name: String) {
-        idle(3)
-        val root = activity.window.decorView
-        root.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
-        root.layout(0, 0, 1024, 600)
-        val bmp = Bitmap.createBitmap(1024, 600, Bitmap.Config.ARGB_8888)
-        root.draw(Canvas(bmp))
-        File(outDir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-    }
+    private fun shot(name: String) = captureShot(activity.window.decorView, outDir, name)
 
     private val decor: View get() = activity.window.decorView
 
-    private fun findAll(v: View, text: String, out: MutableList<TextView> = ArrayList()): MutableList<TextView> {
-        if (v is TextView && v.text.toString() == text) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) findAll(v.getChildAt(i), text, out)
-        return out
-    }
+    private fun findShown(text: String): TextView? = findShown(decor, text)
 
-    private fun allTexts(v: View = decor, out: MutableList<TextView> = ArrayList()): MutableList<TextView> {
-        if (v is TextView) out += v
-        if (v is ViewGroup) for (i in 0 until v.childCount) allTexts(v.getChildAt(i), out)
-        return out
-    }
+    private fun visibleTexts(): List<String> = texts(decor).filter { shown(it) }.map { it.text.toString() }
 
-    private fun shown(v: View?): Boolean {
-        var x: View? = v ?: return false
-        while (x != null) {
-            if (x.visibility != View.VISIBLE) return false
-            x = x.parent as? View
-        }
-        return true
-    }
-
-    private fun findShown(text: String): TextView? = findAll(decor, text).lastOrNull { shown(it) }
-
-    private fun visibleTexts(): List<String> = allTexts().filter { shown(it) }.map { it.text.toString() }
-
-    private fun countShown(text: String): Int = findAll(decor, text).count { shown(it) }
+    private fun countShown(text: String): Int = countShown(decor, text)
 
     /** Le bouton (premier parent cliquable) d'un texte affiché. */
     private fun buttonOf(text: String): View {
@@ -160,9 +108,7 @@ class MealieStepSettingScreenTest {
 
     private fun start(): ScreenshotApp {
         val app = app()
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
         app.recipes.upsertAll(listOf(soupe))
@@ -201,7 +147,7 @@ class MealieStepSettingScreenTest {
         val editor = activity.current as StepEditScreen
         assertNotNull(findShown("Réglage lu dans le texte de l'étape : vérifiez-le avant de l'enregistrer."))
         // Le texte se lit, il ne se change pas ; pas de pesée ni de « Supprimer l'étape » ici.
-        assertTrue(allTexts().filter { shown(it) }.none { it is android.widget.EditText })
+        assertTrue(texts(decor).filter { shown(it) }.none { it is android.widget.EditText })
         assertNull(findShown("Supprimer l'étape"))
         assertNull(findShown("Réglage de la recette"))
         assertTrue(editor.onKnob(1))

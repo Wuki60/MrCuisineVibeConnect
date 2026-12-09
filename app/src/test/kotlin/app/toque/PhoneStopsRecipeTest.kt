@@ -1,7 +1,5 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
 import android.os.Looper
 import app.toque.core.companion.JournalPage
 import app.toque.core.companion.client.CompanionClient
@@ -67,60 +65,17 @@ class PhoneStopsRecipeTest {
         idle(2)
     }
 
-    private fun app(): ScreenshotApp = org.robolectric.RuntimeEnvironment.getApplication() as ScreenshotApp
-
-    private fun idle(rounds: Int = 1) {
-        repeat(rounds) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(20)
-        }
-        shadowOf(Looper.getMainLooper()).idle()
-    }
-
-    private fun waitFor(what: String, timeoutMs: Long = 10_000, cond: () -> Boolean) {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (!cond()) {
-            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
-            idle()
-            Thread.sleep(30)
-        }
-    }
-
-    /** Requête du téléphone sur un autre fil ; le fil principal du robot tourne pendant ce temps. */
-    private fun <T> offMain(block: () -> T): T {
-        var out: Any? = null
-        var error: Throwable? = null
-        val t = Thread { try { out = block() } catch (e: Throwable) { error = e } }
-        t.start()
-        val end = System.currentTimeMillis() + 15_000
-        while (t.isAlive && System.currentTimeMillis() < end) {
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(10)
-        }
-        t.join(1_000)
-        error?.let { throw it }
-        @Suppress("UNCHECKED_CAST")
-        return out as T
-    }
+    private fun app(): ScreenshotApp = screenshotApp()
 
     private fun start(): CompanionClient {
         val app = app()
-        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            service.onBind(Intent(app, MachineService::class.java)))
+        serviceController = bindMachineService(app)
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
         app.recipes.saveUser(pain)
         waitFor("recette enregistrée") { app.recipes.index.entries.any { it.id == pain.id } }
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(1_000))
-        val hub = app.companion!!.hub
-        val o = hub.pairing.open()
-        idle()
-        waitFor("serveur ouvert") { hub.running && hub.port > 0 }
-        val phone = CompanionClient("127.0.0.1", hub.port)
-        offMain { phone.pairWithCode(o.code) }
-        hub.pairing.close()
-        return phone
+        return pairPhone(app)
     }
 
     @Test fun thePhoneStopsTheGuidedRecipeLikeTheRobotsButton() {

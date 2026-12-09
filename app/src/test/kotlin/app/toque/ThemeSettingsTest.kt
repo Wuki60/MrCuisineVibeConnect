@@ -1,13 +1,8 @@
 package app.toque
 
-import android.content.ComponentName
-import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.os.Looper
 import android.view.View
-import android.view.ViewGroup
-import android.widget.TextView
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.machine.MachineService
@@ -47,33 +42,23 @@ class ThemeSettingsTest {
         service?.destroy()
         I18n.select("fr")
         Ui.setTheme("original")
-        idle()
+        idle(0)
     }
 
-    private fun idle() { shadowOf(Looper.getMainLooper()).idle() }
-
     private fun start() {
-        val machine = Robolectric.buildService(MachineService::class.java).create().also { service = it }.get()
-        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
-            machine.onBind(Intent(app, MachineService::class.java)))
+        service = bindMachineService(app)
         controller = Robolectric.buildActivity(MainActivity::class.java).setup()
         activity.push(SettingsScreen(activity, SettingsScreen.Family.SCREEN))
         layout()
     }
 
     private fun layout() {
-        idle()
+        idle(0)
         val root = activity.window.decorView
         root.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
         root.layout(0, 0, 1024, 600)
-        idle()
-    }
-
-    private fun texts(view: View): List<TextView> = when (view) {
-        is TextView -> listOf(view)
-        is ViewGroup -> (0 until view.childCount).flatMap { texts(view.getChildAt(it)) }
-        else -> emptyList()
+        idle(0)
     }
 
     private fun click(view: View, label: String) {
@@ -170,7 +155,7 @@ class ThemeSettingsTest {
         choose(themeId)
         val deadline = System.currentTimeMillis() + 10000
         while (!app.machine.snapshot.ready && System.currentTimeMillis() < deadline) {
-            idle()
+            idle(0)
             Thread.sleep(30)
         }
         assertTrue(app.machine.snapshot.ready)
