@@ -31,7 +31,7 @@ balance, quand l'étape n'a pas de réglage du robot et :
 - qu'elle contient **une seule** quantité en `g`/`kg` (`grammes`, `grams`, `Gramm`, `gramos`…), de 1 g à 3 kg, sans fourchette ;
 - que la quantité vient juste après un verbe qui met quelque chose dans le bol : `ajouter`, `verser`, `mettre`,
   `incorporer`, `add`, `put`, `zugeben`, `geben`, `hinzufügen`, `añadir`, `echar`, `afegir`, `abocar`,
-  `aggiungere`, `versare`… (pas « pour » : « pour 500 g de pâte » ne demande pas de peser). En allemand, le verbe peut aussi venir après la quantité :
+  `aggiungere`, `versare`… (« pour » seulement si l'étape est en anglais, p. ex. `Pour 200 g milk into the bowl` ; en français : « pour 500 g de pâte » ne demande pas de peser). En allemand, le verbe peut aussi venir après la quantité :
   `200 g Mehl zugeben`, `50 g Butter hinzufügen`, `200 g Mehl in den Mixtopf geben`, `200 g Mehl einrühren`, `100 g Eiweiß unterheben`.
 
 Le nom pesé est ce qui suit la quantité, jusqu'à « dans le bol » ou la fin de la phrase.

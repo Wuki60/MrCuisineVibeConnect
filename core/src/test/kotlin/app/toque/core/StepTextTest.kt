@@ -120,6 +120,8 @@ class StepTextTest {
         assertNull(StepText.weigh("Laisser reposer la pâte de 500 g."))
         assertNull(StepText.weigh("Mettre 4 gousses d'ail."))
         assertNull(StepText.weigh("Pour 500 g de pâte, compter 10 min."))
+        assertEquals(Weigh("milk", 200), StepText.weigh("Pour 200 g milk into the bowl."))
+        assertNull(StepText.weigh("Pour 500 g dough into the bowl et mélanger."))
         // Trop loin du verbe, ou dans une autre phrase.
         assertNull(StepText.weigh("Ajouter le reste. Il faut 30 g de sel."))
         // Plus que le bol : rien.

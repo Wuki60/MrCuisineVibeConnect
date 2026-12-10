@@ -31,7 +31,7 @@ when the step has no robot setting and:
 - it holds **one** quantity in `g`/`kg` (`grams`, `grammes`, `Gramm`, `gramos`…), from 1 g to 3 kg, no range;
 - the quantity comes right after a verb that puts something in the bowl: `add`, `put`, `ajouter`, `verser`,
   `mettre`, `incorporer`, `zugeben`, `geben`, `hinzufügen`, `añadir`, `echar`, `afegir`, `abocar`, `aggiungere`,
-  `versare`… (not "pour", which in French also means "for"). In German the verb may also come last, after
+  `versare`… (`pour` only when the step reads as English, e.g. `Pour 200 g milk into the bowl`: it means "for" in French). In German the verb may also come last, after
   the quantity: `200 g Mehl zugeben`, `50 g Butter hinzufügen`, `200 g Mehl in den Mixtopf geben`, `200 g Mehl einrühren`, `100 g Eiweiß unterheben`.
 
 The name weighed is what follows the quantity, up to "in the bowl" or the end of the sentence.
