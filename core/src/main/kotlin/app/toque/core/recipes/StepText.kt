@@ -127,19 +127,25 @@ object StepText {
         val before = t.substring(0, q.range.first)
         if (RANGE_BEFORE.containsMatchIn(before)) return null
         // Le verbe dans la même phrase, au plus 40 caractères avant la quantité.
-        val verb = ADD.findAll(before).lastOrNull() ?: return null
-        val between = before.substring(verb.range.last + 1)
-        if (between.length > 40 || SENTENCE_END.containsMatchIn(between)) return null
+        val verb = ADD.findAll(before).lastOrNull()
+        val between = verb?.let { before.substring(it.range.last + 1) }
+        val verbFirst = verb != null && between!!.length <= 40 && !SENTENCE_END.containsMatchIn(between)
         val value = q.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
         val grams = Math.round(if (KILO.matches(q.groupValues[2].lowercase())) value * 1000 else value).toInt()
         if (grams !in 1..3000) return null
-        val rest = SENTENCE_END.split(t.substring(q.range.last + 1), 2)[0]
+        var rest = SENTENCE_END.split(t.substring(q.range.last + 1), 2)[0]
+        // Allemand : le verbe vient en dernier (« 200 g Mehl zugeben », « 200 g Mehl in den Mixtopf geben »).
+        val trailing = TRAILING_ADD.find(rest)
+        if (trailing != null) rest = rest.substring(0, trailing.range.first)
+        else if (!verbFirst) return null
         val name = NAME_END.split(OF.replace(rest.trim(), ""), 2)[0].trim().trimEnd(',', ':').take(40).trim()
         return Weigh(name, grams)
     }
 
     private val ADD = Regex("(?i)(?<![\\p{L}])(?:ajout\\p{L}*|vers\\p{L}*|mett\\p{L}*|incorpor\\p{L}*|add|adding|put|zugeben|gib|geben|hinzuf\\p{L}*|a[nñ]ad\\p{L}*|ech\\p{L}*|afeg\\p{L}*|abo[cq]\\p{L}*|aggiung\\p{L}*|vers[ai]\\p{L}*)(?![\\p{L}])")
     private val GRAMS = Regex("(?i)(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s*(kg|kilos?|kilogrammes?|kilograms?|kilogramm|g|gr|grammes?|grams?|gramm|gramos|grams|grammi)(?![\\p{L}\\d])")
+    /** Verbe allemand en fin de phrase, après la quantité : « zugeben », « in den Mixtopf geben »… */
+    private val TRAILING_ADD = Regex("(?i)\\s+(?:(?:in\\s+(?:den|das|die)|ins)\\s+\\p{L}+(?:\\s+\\p{L}+)?\\s+(?:geben|giessen|gießen|fuellen|füllen)|(?:zu|hinzu|dazu)(?:geben|fügen|fuegen|gießen|giessen)|hinzufügen|hinzufuegen|einfüllen|einfuellen|(?:ein|unter|hinzu|dazu)(?:rühren|ruehren|mischen|arbeiten|kneten|heben)|(?:zu|hinzu|dazu)tun|einwerfen|einstreuen|einrieseln\\s+lassen)\\s*[,:]?\\s*(?:bitte\\s*)?$")
     private val KILO = Regex("kg|kilos?|kilogrammes?|kilograms?|kilogramm")
     private val RANGE_BEFORE = Regex("(?i)\\d\\s*(?:-|–|—|à|a|to|bis|ou|or)\\s*$")
     private val SENTENCE_END = Regex("[.!?;\\n(]|\\s(?:puis|ensuite|et|then|and|dann|und|luego|y|i|poi|e)\\s")
