@@ -1065,6 +1065,8 @@
   "Ce clavier ne peut pas être choisi d'ici.": "Questa tastiera non si può scegliere da qui.",
   "Le clavier n'a pas pu être changé : %s": "Non è stato possibile cambiare la tastiera: %s",
   "Cet écran ne s'ouvre pas depuis Toque.": "Questa schermata non si apre da Toque.",
+  "Réveil par la balance": "Risveglio con la bilancia",
+  "Poser ou retirer quelque chose sur la balance rallume l'écran, une fois le poids stabilisé. Le couvercle et les programmes le rallument toujours.": "Appoggiare o togliere qualcosa dalla bilancia riaccende lo schermo, una volta stabilizzato il peso. Il coperchio e i programmi lo riaccendono sempre.",
   "Extinction totale": "Spegnimento totale",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "A riposo, lo standby spegne anche la base motore e tutto lo schermo. Un tocco sullo schermo o sulla manopola risveglia tutto; prima non si può avviare niente, nemmeno da un telefono.",
   "Base en veille : touchez l'écran du robot pour la réveiller": "Base in standby: tocca lo schermo del robot per risvegliarla",

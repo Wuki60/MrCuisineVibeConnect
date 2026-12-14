@@ -1065,6 +1065,8 @@
   "Ce clavier ne peut pas être choisi d'ici.": "Tej klawiatury nie można wybrać z tego miejsca.",
   "Le clavier n'a pas pu être changé : %s": "Nie udało się zmienić klawiatury: %s",
   "Cet écran ne s'ouvre pas depuis Toque.": "Tego ekranu nie można otworzyć z Toque.",
+  "Réveil par la balance": "Wybudzanie wagą",
+  "Poser ou retirer quelque chose sur la balance rallume l'écran, une fois le poids stabilisé. Le couvercle et les programmes le rallument toujours.": "Położenie lub zdjęcie czegoś z wagi włącza ekran, gdy waga się ustabilizuje. Pokrywa i programy zawsze go włączają.",
   "Extinction totale": "Głęboki sen",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "W spoczynku uśpienie wyłącza też moduł sprzętowy i cały ekran. Dotknięcie ekranu lub pokrętła budzi wszystko; wcześniej nic nie może się uruchomić, nawet z telefonu.",
   "Base en veille : touchez l'écran du robot pour la réveiller": "Podstawa uśpiona: dotknij ekranu robota, aby ją obudzić",

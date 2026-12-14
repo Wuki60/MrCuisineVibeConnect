@@ -190,6 +190,8 @@ class Prefs(context: Context) {
      * rétroéclairage s'éteint.
      */
     var deepSleep: Boolean by boolPref("deepSleep", false)
+    /** Poser ou retirer quelque chose sur la balance rallume l'écran (une fois le poids posé, #170). */
+    var wakeOnScale: Boolean by boolPref("wakeOnScale", true)
     /**
      * Extinction totale en cours : le rétroéclairage est à 0 et la base en veille. Encore vrai au démarrage de
      * Toque (mise à jour, plantage pendant la veille) : on les rallume. Écrit tout de suite, hors du fil de l'interface.

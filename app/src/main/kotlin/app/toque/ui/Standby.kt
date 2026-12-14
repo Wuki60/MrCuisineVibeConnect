@@ -13,6 +13,7 @@ import app.toque.core.i18n.tr
 import app.toque.Prefs
 import app.toque.core.machine.JobState
 import app.toque.core.machine.RootShell
+import app.toque.core.machine.ScaleWake
 import app.toque.core.ring.Rgb
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.machine.Snapshot
@@ -22,7 +23,8 @@ import kotlin.random.Random
  * Mise en veille, comme l'appli d'origine : après quelques minutes sans geste et sans programme
  * en cours, l'écran passe au noir avec l'heure, rétroéclairage au minimum. Le premier geste
  * (écran ou bouton rotatif) réveille sans rien déclencher ; le couvercle, la balance et les
- * évènements de la base réveillent aussi.
+ * évènements de la base réveillent aussi. La balance seulement quand le poids a changé et s'est posé (un choc ne
+ * suffit pas, voir [ScaleWake]), et si le réglage « Réveil par la balance » est laissé (#170).
  *
  * Pendant qu'un programme tourne (un yaourt dure 8 h), l'écran n'a pas à rester allumé en plein. Au choix
  * (Réglages › Écran › Veille de l'écran), sans geste :
@@ -34,7 +36,7 @@ import kotlin.random.Random
 class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private val main = Handler(Looper.getMainLooper())
     private var lastInputMs = SystemClock.uptimeMillis()
-    private var lastWeight = Int.MIN_VALUE
+    private val scale = ScaleWake()
     private var lastLid: Boolean? = null
     /** Le programme au dernier état reçu (sorte, nom, état) : son changement rallume. */
     private var lastJob: String? = null
@@ -129,9 +131,10 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     }
 
     fun onSnapshot(s: Snapshot) {
-        val weightMoved = lastWeight != Int.MIN_VALUE && Math.abs(s.weightG - lastWeight) >= 20
+        // Le poids est suivi même réglage coupé : le rallumer ne réveille pas sur un écart déjà ancien.
+        val settledMove = if (s.hasSample) scale.onWeight(s.weightG, SystemClock.uptimeMillis()) else { scale.reset(); false }
+        val weightMoved = settledMove && a.prefs.wakeOnScale
         val lidMoved = lastLid != null && lastLid != s.lidOpen
-        lastWeight = s.weightG
         lastLid = s.lidOpen
         // Un programme qui démarre, se met en pause, reprend ou finit : toujours un réveil.
         val job = if (s.jobActive) "${s.jobKind}|${s.jobLabel}|${s.jobState}" else ""

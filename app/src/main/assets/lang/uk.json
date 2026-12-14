@@ -1065,6 +1065,8 @@
   "Ce clavier ne peut pas être choisi d'ici.": "Цю клавіатуру не можна вибрати звідси.",
   "Le clavier n'a pas pu être changé : %s": "Не вдалося змінити клавіатуру: %s",
   "Cet écran ne s'ouvre pas depuis Toque.": "Цей екран не відкривається з Toque.",
+  "Réveil par la balance": "Пробудження вагами",
+  "Poser ou retirer quelque chose sur la balance rallume l'écran, une fois le poids stabilisé. Le couvercle et les programmes le rallument toujours.": "Якщо покласти щось на ваги або зняти, екран увімкнеться, щойно вага стабілізується. Кришка й програми завжди його вмикають.",
   "Extinction totale": "Глибокий сон (повне вимкнення)",
   "Au repos, la mise en veille éteint aussi la base moteur et tout l'écran. Un appui sur l'écran ou la molette réveille tout ; rien ne peut démarrer avant, pas même depuis un téléphone.": "У стані спокою режим сну також вимикає моторну базу й увесь екран. Дотик до екрана або коліщатка будить усе; до того нічого не запуститься, навіть з телефона.",
   "Base en veille : touchez l'écran du robot pour la réveiller": "База в режимі сну: торкніться екрана робота, щоб її розбудити",

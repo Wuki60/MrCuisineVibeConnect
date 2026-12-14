@@ -300,6 +300,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         standbyText = hint("")
         p.addView(standbyText, Ui.lp(b = 8))
         refreshStandby()
+        line(p)
+        p.addView(toggle(tr("Réveil par la balance"), a.prefs.wakeOnScale) { a.prefs.wakeOnScale = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Poser ou retirer quelque chose sur la balance rallume l'écran, une fois le poids stabilisé. Le couvercle et les programmes le rallument toujours.")),
+            Ui.lp(t = 4, b = 8))
         // Extinction totale (#74) : la base du Connect sait couper ses relais, pas celle du Smart. Ici plutôt que sur
         // l'écran Veille de l'écran, qui tient en entier sur l'écran du robot.
         if (RobotProfiles.active === RobotProfiles.MC_CONNECT) {
