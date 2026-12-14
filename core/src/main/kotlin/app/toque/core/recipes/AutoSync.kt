@@ -20,12 +20,15 @@ object AutoSync {
     const val MIN_GAP_MS = 6 * 3600_000L
     /** Lancée dans les 3 heures qui suivent 03 h 30 : la synchro de la nuit ; plus tard : un rattrapage. */
     const val NIGHT_WINDOW_MS = 3 * 3600_000L
+    /** Après une synchro qui a échoué (Wi-Fi coupé, serveur injoignable), nouvel essai au plus une fois par heure. */
+    const val RETRY_MS = 3600_000L
 
     enum class Decision(val run: Boolean, val reason: String) {
         RUN_NIGHT(true, "synchro de la nuit"),
         RUN_CATCH_UP(true, "rattrapage de la synchro de la nuit"),
         OFF(false, "désactivée"),
         NOT_DUE(false, "déjà faite"),
+        FAILED_RECENTLY(false, "échec il y a moins d'une heure"),
         CLOCK_UNSET(false, "horloge pas encore réglée"),
         JUST_STARTED(false, "robot allumé depuis moins de 10 min"),
         COOKING(false, "cuisson en cours"),
@@ -46,8 +49,9 @@ object AutoSync {
 
     /**
      * [now] : heure du robot ; [clockSet] : horloge plausible ; [lastSyncMs] : fin de la dernière synchro
-     * (0 : jamais) ; [uptimeMs] : temps depuis l'allumage ; [idleMs] : temps sans aucune activité, -1 si
-     * l'interface de Toque n'est pas à l'écran ; [cooking] : programme ou recette guidée en cours.
+     * réussie (0 : jamais) ; [lastAttemptMs] : fin de la dernière tentative, réussie ou non (0 : jamais) ;
+     * [uptimeMs] : temps depuis l'allumage ; [idleMs] : temps sans aucune activité, -1 si l'interface de
+     * Toque n'est pas à l'écran ; [cooking] : programme ou recette guidée en cours.
      */
     fun decide(
         now: Long,
@@ -55,6 +59,7 @@ object AutoSync {
         clockSet: Boolean,
         enabled: Boolean,
         lastSyncMs: Long,
+        lastAttemptMs: Long,
         uptimeMs: Long,
         idleMs: Long,
         cooking: Boolean,
@@ -65,6 +70,9 @@ object AutoSync {
         val last = if (lastSyncMs > now) 0L else lastSyncMs
         val slot = lastSlot(now, zone)
         if (last >= slot || now - last < MIN_GAP_MS) return Decision.NOT_DUE
+        // Seule une synchro réussie compte comme faite ; après un échec, on réessaie, mais pas sans arrêt.
+        val attempt = if (lastAttemptMs > now) 0L else lastAttemptMs
+        if (attempt > last && now - attempt < RETRY_MS) return Decision.FAILED_RECENTLY
         if (uptimeMs < MIN_UPTIME_MS) return Decision.JUST_STARTED
         if (cooking) return Decision.COOKING
         if (idleMs < MIN_IDLE_MS) return Decision.IN_USE

@@ -23,12 +23,13 @@ class AutoSyncTest {
     private fun decide(
         now: Long,
         last: Long,
+        attempt: Long = last,
         clockSet: Boolean = true,
         enabled: Boolean = true,
         uptime: Long = 2 * hour,
         idle: Long = 30 * min,
         cooking: Boolean = false,
-    ) = AutoSync.decide(now, paris, clockSet, enabled, last, uptime, idle, cooking)
+    ) = AutoSync.decide(now, paris, clockSet, enabled, last, attempt, uptime, idle, cooking)
 
     @Test fun lastSlot() {
         assertEquals(at(23, 3, 30), AutoSync.lastSlot(at(23, 3, 30), paris))
@@ -80,6 +81,26 @@ class AutoSyncTest {
         // Synchro faite à la main à 1 h : celle de 3 h 30 attend six heures en tout.
         assertEquals(Decision.NOT_DUE, decide(at(23, 3, 31), last = at(23, 1)))
         assertEquals(Decision.RUN_CATCH_UP, decide(at(23, 7, 1), last = at(23, 1)))
+    }
+
+    @Test fun failedSyncIsRetriedHourly() {
+        // #168 : Wi-Fi coupé à 03 h 30, la synchro échoue. L'échec ne compte pas comme faite.
+        val failed = at(23, 3, 31)
+        val previous = at(22, 3, 35)
+        assertEquals(Decision.FAILED_RECENTLY, decide(at(23, 4), last = previous, attempt = failed))
+        assertEquals(Decision.FAILED_RECENTLY, decide(failed + hour - 1, last = previous, attempt = failed))
+        // Une heure plus tard, nouvel essai (encore dans la fenêtre de la nuit), puis rattrapage dans la journée.
+        assertEquals(Decision.RUN_NIGHT, decide(failed + hour, last = previous, attempt = failed))
+        assertEquals(Decision.RUN_CATCH_UP, decide(at(23, 14), last = previous, attempt = at(23, 12)))
+        // Jamais réussie, échecs répétés : toujours une heure entre deux essais.
+        assertEquals(Decision.FAILED_RECENTLY, decide(at(23, 14), last = 0, attempt = at(23, 13, 30)))
+        assertEquals(Decision.RUN_CATCH_UP, decide(at(23, 14), last = 0, attempt = at(23, 13)))
+        // Mais toujours au calme : robot utilisé, l'essai attend.
+        assertEquals(Decision.IN_USE, decide(at(23, 14), last = previous, attempt = at(23, 12), idle = 2 * min))
+        // Une réussite après l'échec : faite jusqu'à la nuit suivante.
+        assertEquals(Decision.NOT_DUE, decide(at(23, 15), last = at(23, 14), attempt = at(23, 14)))
+        // Une tentative notée « dans le futur » (horloge fausse) ne bloque rien.
+        assertEquals(Decision.RUN_CATCH_UP, decide(at(23, 14), last = previous, attempt = at(30, 12)))
     }
 
     @Test fun onlyRunDecisionsRun() {

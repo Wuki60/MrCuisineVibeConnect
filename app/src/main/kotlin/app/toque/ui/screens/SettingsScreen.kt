@@ -1298,7 +1298,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         Ui.setButtonEnabled(stopSyncBtn, !SyncProgress.stopRequested)
         val last = a.prefs.lastSyncResult
         val first = when {
-            progress == null -> if (last.isEmpty()) tr("Jamais synchronisé") else tr("Dernière synchro le %s", lastLine(last, a.prefs.lastSyncLang, a.prefs.lastSyncMs))
+            progress == null -> if (last.isEmpty()) tr("Jamais synchronisé") else tr("Dernière synchro le %s", lastLine(last, a.prefs.lastSyncLang, maxOf(a.prefs.lastSyncMs, a.prefs.lastSyncAttemptMs)))
             SyncProgress.stopRequested -> tr("Arrêt en cours…")
             else -> progress
         }

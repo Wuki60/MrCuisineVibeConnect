@@ -337,7 +337,10 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
 
     private fun finish(r: LidlSync.Report): LidlSync.Report {
         val stamp = SimpleDateFormat(tr("dd/MM à HH:mm"), I18n.locale).format(Date())
-        prefs.lastSyncMs = System.currentTimeMillis()
+        val now = System.currentTimeMillis()
+        prefs.lastSyncAttemptMs = now
+        // Un échec ne compte pas comme une synchro faite : la synchro automatique réessaie (voir AutoSync).
+        if (r.ok) prefs.lastSyncMs = now
         prefs.lastSyncResult = "$stamp : ${r.message}"
         log.write("synchro", r.message)
         return r

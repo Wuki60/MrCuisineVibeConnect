@@ -250,7 +250,10 @@ class Prefs(context: Context) {
     var lastZone: String by stringPref("lastZone", "")
 
     var autoSync: Boolean by boolPref("autoSync", true)
+    /** Fin de la dernière synchro des recettes Lidl réussie (un échec ne compte pas : la synchro de nuit est rattrapée). */
     var lastSyncMs: Long by longPref("lastSyncMs", 0L)
+    /** Fin de la dernière tentative, réussie ou non (pour ne réessayer qu'une fois par heure après un échec). */
+    var lastSyncAttemptMs: Long by longPref("lastSyncAttemptMs", 0L)
 
     /** Résultat de la dernière synchro, écrit dans la langue d'alors (lastSyncLang). */
     var lastSyncResult: String

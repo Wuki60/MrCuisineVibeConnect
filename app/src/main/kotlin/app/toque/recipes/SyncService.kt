@@ -87,7 +87,7 @@ class SyncService : IntentService("toque-synchro") {
             // Relevé vieux de plus de 3 minutes : l'écran principal n'est plus là.
             val idle = if (elapsed - uiSeenAt > 3 * 60_000L) -1L else uiIdleMs
             val d = AutoSync.decide(now, TimeZone.getDefault(), TimeSync.plausible(), app.prefs.autoSync, app.prefs.lastSyncMs,
-                elapsed, idle, uiCooking)
+                app.prefs.lastSyncAttemptMs, elapsed, idle, uiCooking)
             when {
                 d.run -> if (announce) {
                     logged.clear()
