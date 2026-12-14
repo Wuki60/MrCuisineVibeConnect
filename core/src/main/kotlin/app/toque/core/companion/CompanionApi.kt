@@ -46,6 +46,7 @@ object Wires {
         r.steps.mapIndexed { i, s -> step(i, s) },
         language = r.language.ifBlank { I18n.code },
         source = r.source.name.lowercase(Locale.ROOT),
+        notes = if (r.source == RecipeSource.USER) r.notes else "",
     ).let { d ->
         if (baseServings <= 0 || r.servings <= 0) d else {
             val range = Portions.range(baseServings)
@@ -124,6 +125,8 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
             seg == listOf("recipes") && method == "GET" -> catalog(request)
             seg.size == 2 && seg[0] == "recipes" && method == "GET" -> recipe(seg[1], request)
             seg.size == 3 && seg[0] == "recipes" && seg[2] == "image" && method == "GET" -> image(seg[1])
+            seg.size == 3 && seg[0] == "recipes" && seg[2] == "image" && method == "POST" -> setImage(seg[1], request)
+            seg.size == 3 && seg[0] == "recipes" && seg[2] == "notes" && method == "POST" -> setNotes(seg[1], request)
             seg.size == 3 && seg[0] == "recipes" && seg[2] == "servings" && method == "POST" -> servings(seg[1], request, phone)
             seg.size == 3 && seg[0] == "recipes" && seg[2] == "favorite" && method == "POST" -> favorite(seg[1], request, phone)
             seg == listOf("recipes") && method == "POST" -> createRecipe(request, phone)
@@ -353,7 +356,47 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
         if (method != "POST" || headers["authorization"]?.regionMatches(0, "Bearer ", 0, 7, ignoreCase = true) != true) return null
         val recipe = segments.size == 2 && segments[0] == "api" && segments[1] == "recipes"
         val edit = segments.size == 4 && segments[0] == "api" && segments[1] == "recipes" && segments[3] == "edit"
-        return if (recipe || edit) RecipeEdits.MAX_BODY_BYTES else null
+        val photo = segments.size == 4 && segments[0] == "api" && segments[1] == "recipes" && segments[3] == "image"
+        return when {
+            recipe || edit -> RecipeEdits.MAX_BODY_BYTES
+            photo -> MAX_PHOTO_BODY_BYTES
+            else -> null
+        }
+    }
+
+    /**
+     * POST /api/recipes/{id}/image : `{"type": "image/jpeg", "data": "<base64>"}`, au plus [MAX_IMAGE_BYTES]
+     * d'image. Le robot la réduit avant de l'enregistrer (voir [CompanionHost.writePhoto]).
+     */
+    private fun setImage(id: String, r: HttpRequest): HttpResponse {
+        if (!validId(id)) return ApiError.response(404, "not_found", tr("Recette introuvable"))
+        val (m, err) = body(r)
+        if (err != null) return err
+        val type = m!!["type"] as? String
+        val data = m["data"] as? String
+        if (m.keys != setOf("type", "data") || type == null || data == null)
+            return ApiError.response(400, "bad_request", "Body must be {\"type\": \"image/jpeg\", \"data\": \"<base64>\"}")
+        if (type !in IMAGE_TYPES) return ApiError.response(400, "bad_request", "type must be one of " + IMAGE_TYPES.sorted().joinToString(", "), "type")
+        // Avant de décoder : la taille du base64 donne celle de l'image à quelques octets près.
+        if (data.length > (MAX_IMAGE_BYTES + 2) / 3 * 4) return ApiError.response(413, "too_large", tr("Photo trop lourde : %d Mo au plus", MAX_IMAGE_BYTES / (1024 * 1024)), "data")
+        val bytes = Base64Strict.decode(data) ?: return ApiError.response(400, "bad_request", "data is not valid base64", "data")
+        if (bytes.isEmpty() || bytes.size > MAX_IMAGE_BYTES) return ApiError.response(if (bytes.isEmpty()) 400 else 413, if (bytes.isEmpty()) "bad_request" else "too_large",
+            tr("Photo trop lourde : %d Mo au plus", MAX_IMAGE_BYTES / (1024 * 1024)), "data")
+        hub.savePhoto(id, bytes, type)?.let { return writeError(it) }
+        return done()
+    }
+
+    /** POST /api/recipes/{id}/notes : `{"notes": "texte"}` (vide : efface), texte simple d'au plus [RecipeNotes.MAX_CHARS] caractères. */
+    private fun setNotes(id: String, r: HttpRequest): HttpResponse {
+        if (!validId(id)) return ApiError.response(404, "not_found", tr("Recette introuvable"))
+        val (m, err) = body(r)
+        if (err != null) return err
+        val notes = m!!["notes"] as? String
+        if (m.keys != setOf("notes") || notes == null) return ApiError.response(400, "bad_request", "Body must be {\"notes\": \"text\"}", "notes")
+        val checked = RecipeNotes.check(notes)
+        checked.error?.let { return writeError(it) }
+        hub.saveNotes(id, checked.text)?.let { return writeError(it) }
+        return done()
     }
 
     private fun writeError(e: EditError) = ApiError.response(e.status, e.code, e.message, e.field, e.step)
@@ -509,6 +552,8 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
     companion object {
         val MACHINE = setOf("pause", "resume", "stop", "tare", "adjust", "start", "clear", "skip-preheat")
         const val MAX_IMAGE_BYTES = 4 * 1024 * 1024
+        /** Corps de POST …/image : 4 Mo d'image en base64 (un tiers de plus) et la place du JSON. */
+        const val MAX_PHOTO_BODY_BYTES = MAX_IMAGE_BYTES / 3 * 4 + 4096
         val IMAGE_TYPES = setOf("image/jpeg", "image/png", "image/webp")
         private val IPV4 = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$")
 

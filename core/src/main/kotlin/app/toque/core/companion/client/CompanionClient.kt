@@ -1,5 +1,6 @@
 package app.toque.core.companion.client
 
+import app.toque.core.companion.Base64Strict
 import app.toque.core.companion.AdjustRequest
 import app.toque.core.companion.AppearanceRequest
 import app.toque.core.companion.ApiError
@@ -212,6 +213,20 @@ class CompanionClient(
     /** Favori du robot pour la recette [id] (voir state.can.favorite) ; renvoie l'état enregistré. */
     fun setFavorite(id: String, favorite: Boolean): FavoriteReply =
         FavoriteReply.fromMap(json(call("POST", "/api/recipes/${enc(id)}/favorite", FavoriteRequest(favorite).toMap())))
+
+    /**
+     * Photo de la recette perso [id] : [bytes] (au plus [CompanionApi.MAX_IMAGE_BYTES]) de type [contentType]
+     * (JPEG, PNG ou WebP). Le robot la réduit ; elle remplace la précédente. 409 « not_user » : pas une recette perso.
+     */
+    fun setPhoto(id: String, bytes: ByteArray, contentType: String = "image/jpeg") {
+        val data = Base64Strict.encode(bytes)
+        call("POST", "/api/recipes/${enc(id)}/image", linkedMapOf("type" to contentType, "data" to data))
+    }
+
+    /** Notes de la recette perso [id] (texte simple, au plus [RecipeNotes.MAX_CHARS] caractères ; vide : les efface). */
+    fun setNotes(id: String, notes: String) {
+        call("POST", "/api/recipes/${enc(id)}/notes", linkedMapOf("notes" to notes))
+    }
 
     /** Une recette perso telle qu'enregistrée, avec sa version (voir state.can.editRecipes). */
     fun editable(id: String): EditableRecipe = EditableRecipe.fromMap(json(call("GET", "/api/recipes/${enc(id)}/edit", null)))

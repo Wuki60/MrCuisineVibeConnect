@@ -1138,5 +1138,11 @@
   "Certificat du serveur Tandoor non reconnu": "Nie rozpoznano certyfikatu serwera Tandoor",
   "Source": "Źródło",
   "fin %s": "koniec %s",
-  "fin estimée vers %s": "przewidywany koniec ok. %s"
+  "fin estimée vers %s": "przewidywany koniec ok. %s",
+  "Le robot n'enregistre pas les photos du téléphone": "Robot nie zapisuje zdjęć z telefonu",
+  "Le robot n'enregistre pas les notes du téléphone": "Robot nie zapisuje notatek z telefonu",
+  "Notes trop longues : %d caractères au plus": "Notatki za długie: najwyżej %d znaków",
+  "Photo trop lourde : %d Mo au plus": "Zdjęcie za duże: najwyżej %d MB",
+  "Image illisible : JPEG, PNG ou WebP attendu": "Nieczytelny obraz: oczekiwano JPEG, PNG lub WebP",
+  "Le robot n'a pas pu enregistrer la photo": "Robot nie mógł zapisać zdjęcia"
 }

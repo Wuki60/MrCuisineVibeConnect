@@ -894,6 +894,32 @@ class CompanionHub(
         return saved(w)
     }
 
+    /**
+     * Photo d'une recette perso envoyée par le téléphone. Seules les recettes perso en ont une (404 : inconnue,
+     * 409 « not_user » : une autre), pas pendant qu'elle cuit ; l'hôte contrôle l'image, la réduit et l'enregistre.
+     * Ni journal ni nouvelle révision : rien de l'état de la machine ne change.
+     */
+    internal fun savePhoto(id: String, bytes: ByteArray, contentType: String): EditError? {
+        if (!host.writesPhotos) return EditError(409, "unsupported", tr("Le robot n'enregistre pas les photos du téléphone"))
+        ownRecipeError(id)?.let { return it }
+        return host.writePhoto(id, bytes, contentType)
+    }
+
+    /** Notes d'une recette perso envoyées par le téléphone ([RecipeNotes] les a déjà nettoyées et bornées). */
+    internal fun saveNotes(id: String, notes: String): EditError? {
+        if (!host.writesNotes) return EditError(409, "unsupported", tr("Le robot n'enregistre pas les notes du téléphone"))
+        ownRecipeError(id)?.let { return it }
+        return host.writeNotes(id, notes)
+    }
+
+    /** Ce qui empêche d'écrire sur la recette [id] depuis le téléphone, ou null : inconnue, pas perso, en cours de cuisson. */
+    private fun ownRecipeError(id: String): EditError? = when {
+        !UserRecipes.isUser(id) -> if (host.storedRecipe(id) == null) notFound() else notMine()
+        host.storedRecipe(id) == null -> notFound()
+        synchronized(lock) { session?.recipeId == id } -> cooking()
+        else -> null
+    }
+
     private fun decideSave(id: String, stored: Recipe?, inEditor: Boolean, version: String?, build: () -> RecipeWrite): RecipeWrite = when {
         stored == null -> RecipeWrite(error = notFound())
         synchronized(lock) { session?.recipeId == id } -> RecipeWrite(error = cooking())

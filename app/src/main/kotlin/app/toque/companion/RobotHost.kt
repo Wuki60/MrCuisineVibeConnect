@@ -1,5 +1,11 @@
 package app.toque.companion
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.os.Handler
 import app.toque.ToqueApp
 import app.toque.core.companion.AdjustCommand
@@ -13,6 +19,7 @@ import app.toque.core.companion.HostCalls
 import app.toque.core.companion.EditError
 import app.toque.core.companion.ImageData
 import app.toque.core.companion.OwnStepWrite
+import app.toque.core.companion.PhotoSize
 import app.toque.core.companion.OwnStepsRead
 import app.toque.core.companion.RecipeWrite
 import app.toque.core.companion.StartCommand
@@ -31,6 +38,8 @@ import app.toque.core.robot.RobotProfiles
 import app.toque.ui.Ui
 import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.RecipeEditScreen
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 /**
  * Ce que le compagnon peut demander au robot, un pour un vers MachineClient : pause, reprise sans
@@ -299,6 +308,154 @@ class RobotHost(
         val bytes = f.readBytes()
         val type = contentType(bytes) ?: return null
         return ImageData(bytes, type)
+    }
+
+    override val writesPhotos: Boolean get() = true
+
+    /**
+     * Photo envoyée par le téléphone : contrôlée (les premiers octets doivent être ceux du type annoncé, l'en-tête
+     * doit donner des dimensions plausibles), puis réduite et réencodée en JPEG ([shrink]) sur le fil du serveur,
+     * avant de toucher à la recette. L'enregistrement se fait d'un bloc sur le fil principal, comme l'éditeur du
+     * robot : refusé si l'éditeur du robot a la recette ouverte.
+     */
+    override fun writePhoto(id: String, bytes: ByteArray, contentType: String): EditError? {
+        if (id.length > MAX_ID) return EditError(404, "not_found", tr("Recette introuvable"))
+        val unreadable = EditError(422, "bad_image", tr("Image illisible : JPEG, PNG ou WebP attendu"), "data")
+        if (RobotHost.contentType(bytes) != contentType) return unreadable
+        var jpeg: ByteArray? = null
+        try {
+            jpeg = shrink(bytes)
+        } catch (e: OutOfMemoryError) {
+            // Trop lourde pour la mémoire de la tablette : refusée comme une image illisible.
+        }
+        if (jpeg == null) return unreadable
+        val dir = app.recipes.imagesDir
+        val name = "photo-" + id.replace(Regex("[^A-Za-z0-9_-]"), "_") + "-" + System.currentTimeMillis() + ".jpg"
+        val part = File(dir, "$name.part")
+        try {
+            part.writeBytes(jpeg)
+        } catch (e: java.io.IOException) {
+            part.delete()
+            return EditError(500, "storage", tr("Le robot n'a pas pu enregistrer la photo"))
+        }
+        class Out(val error: EditError?)
+        val o = HostCalls.attempt<Out>(post, timeout) { done ->
+            val repo = app.recipes
+            val stored = repo.get(id)
+            val error = when {
+                stored == null -> EditError(404, "not_found", tr("Recette introuvable"))
+                RecipeEditScreen.isEditing(id) -> EditError(409, "editing", tr("Recette ouverte dans l'éditeur du robot"))
+                !part.renameTo(File(dir, name)) -> EditError(500, "storage", tr("Le robot n'a pas pu enregistrer la photo"))
+                else -> {
+                    repo.photoSaved(name)
+                    repo.saveUser(stored.copy(image = name))
+                    // Seulement une photo que cette route a écrite : une autre peut servir aussi à la recette d'origine.
+                    val old = stored.image.substringAfterLast('/')
+                    if (old.startsWith("photo-") && old != name) {
+                        File(dir, old).delete()
+                        repo.photoRemoved(old)
+                    }
+                    repo.photosChanged()
+                    app.log.write("compagnon", "photo enregistrée depuis un téléphone : $id")
+                    null
+                }
+            }
+            done(Out(error))
+        }
+        val result = when {
+            o.done -> o.value?.error
+            o.skipped -> EditError.of(CommandResult.timeout())
+            else -> EditError.of(CommandResult.noAnswer())
+        }
+        if (result != null) part.delete()
+        return result
+    }
+
+    /**
+     * L'image décodée à taille réduite ([PhotoSize.sampleSize]), tournée selon l'orientation EXIF d'un JPEG, ramenée
+     * à [PhotoSize.MAX_SIDE] pixels sur son grand côté, posée sur du blanc si elle est transparente, puis encodée
+     * en JPEG. Null : image illisible ou démesurée.
+     */
+    private fun shrink(bytes: ByteArray): ByteArray? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (!PhotoSize.accepts(bounds.outWidth, bounds.outHeight)) return null
+        val opts = BitmapFactory.Options().apply { inSampleSize = PhotoSize.sampleSize(bounds.outWidth, bounds.outHeight) }
+        val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        var scaled: Bitmap? = null
+        var flat: Bitmap? = null
+        try {
+            val degrees = if (bounds.outMimeType == "image/jpeg") orientation(bytes) else 0
+            val sideways = degrees == 90 || degrees == 270
+            val (tw, th) = if (sideways) PhotoSize.fit(bounds.outHeight, bounds.outWidth) else PhotoSize.fit(bounds.outWidth, bounds.outHeight)
+            val m = Matrix()
+            if (degrees != 0) m.postRotate(degrees.toFloat())
+            val rw = if (sideways) decoded.height else decoded.width
+            val rh = if (sideways) decoded.width else decoded.height
+            m.postScale(tw.toFloat() / rw, th.toFloat() / rh)
+            scaled = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, m, true)
+            var out: Bitmap = scaled
+            if (out.hasAlpha()) {
+                flat = Bitmap.createBitmap(out.width, out.height, Bitmap.Config.ARGB_8888)
+                Canvas(flat).apply { drawColor(Color.WHITE); drawBitmap(out, 0f, 0f, null) }
+                out = flat
+            }
+            val jpeg = ByteArrayOutputStream()
+            if (!out.compress(Bitmap.CompressFormat.JPEG, PhotoSize.JPEG_QUALITY, jpeg)) return null
+            return jpeg.toByteArray().takeIf { it.isNotEmpty() && it.size <= MAX_IMAGE }
+        } finally {
+            if (scaled != null && scaled !== decoded) scaled.recycle()
+            flat?.recycle()
+            decoded.recycle()
+        }
+    }
+
+    /** Rotation (0, 90, 180, 270) que dit l'orientation EXIF d'un JPEG ; 0 sans EXIF ou si elle ne se lit pas. */
+    private fun orientation(bytes: ByteArray): Int {
+        val tmp = File(app.cacheDir, "photo-exif.tmp")
+        return try {
+            tmp.writeBytes(bytes)
+            when (ExifInterface(tmp.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                else -> 0
+            }
+        } catch (e: Exception) {
+            0
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    override val writesNotes: Boolean get() = true
+
+    /** Notes déjà nettoyées et bornées par le hub ; enregistrées d'un bloc sur le fil principal comme l'éditeur du robot. */
+    override fun writeNotes(id: String, notes: String): EditError? {
+        if (id.length > MAX_ID) return EditError(404, "not_found", tr("Recette introuvable"))
+        class Out(val error: EditError?)
+        val o = HostCalls.attempt<Out>(post, timeout) { done ->
+            val repo = app.recipes
+            val stored = repo.get(id)
+            done(Out(when {
+                stored == null -> EditError(404, "not_found", tr("Recette introuvable"))
+                RecipeEditScreen.isEditing(id) -> EditError(409, "editing", tr("Recette ouverte dans l'éditeur du robot"))
+                else -> {
+                    if (stored.notes != notes) {
+                        val r = stored.copy(notes = notes)
+                        repo.saveUser(r)
+                        app.site.updateIfOnline(r) { error -> if (error != null) app.log.write("site", "recette ${r.id} pas mise à jour sur toqueapp.org : $error") }
+                        app.log.write("compagnon", "notes enregistrées depuis un téléphone : $id")
+                    }
+                    null
+                }
+            }))
+        }
+        return when {
+            o.done -> o.value?.error
+            o.skipped -> EditError.of(CommandResult.timeout())
+            else -> EditError.of(CommandResult.noAnswer())
+        }
     }
 
     companion object {

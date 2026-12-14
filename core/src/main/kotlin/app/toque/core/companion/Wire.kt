@@ -879,6 +879,8 @@ data class RecipeDetail(
      * y en a un, l'auteur de ce réglage ([StepWire.own]). Écrit seulement s'il est vrai : faux chez un robot plus ancien.
      */
     val ownSettings: Boolean = false,
+    /** Notes de l'utilisateur sur sa recette perso (texte simple) ; vide, et non écrit, sinon et chez un robot plus ancien. */
+    val notes: String = "",
 ) {
     /** Recette d'un serveur Mealie, en lecture seule sur le robot (« Depuis Mealie »). */
     val mealie: Boolean get() = source == SOURCE_MEALIE
@@ -894,6 +896,7 @@ data class RecipeDetail(
         "totalGrams" to totalGrams, "bowlTooFull" to bowlTooFull, "language" to language).apply {
         if (source.isNotEmpty()) put("source", source)
         if (ownSettings) put("ownSettings", true)
+        if (notes.isNotEmpty()) put("notes", notes)
     }
 
     companion object {
@@ -908,7 +911,7 @@ data class RecipeDetail(
             W.d(m, "rating"), W.i(m, "ratingCount"), W.b(m, "hasImage"),
             W.objs(m, "ingredients").map { IngredientGroupWire.fromMap(it) }, W.objs(m, "steps").map { StepWire.fromMap(it) },
             W.i(m, "baseServings"), W.i(m, "minServings"), W.i(m, "maxServings"), W.i(m, "totalGrams"), W.b(m, "bowlTooFull"),
-            W.s(m, "language"), W.s(m, "source"), m["ownSettings"] == true)
+            W.s(m, "language"), W.s(m, "source"), m["ownSettings"] == true, W.s(m, "notes"))
     }
 }
 

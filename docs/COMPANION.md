@@ -267,6 +267,8 @@ response has `Connection: close`, `Cache-Control: no-store` (images: `private, m
 | GET | `/api/recipes/{id}/image` | yes | recipe image bytes |
 | POST | `/api/recipes/{id}/servings` | yes | number of people of a recipe, saved on the robot |
 | POST | `/api/recipes/{id}/favorite` | yes | favourite of a recipe, saved on the robot |
+| POST | `/api/recipes/{id}/image` | yes | the photo of an own recipe, sent as base64; the robot shrinks it |
+| POST | `/api/recipes/{id}/notes` | yes | the notes of an own recipe (plain text) |
 | POST | `/api/recipes` | yes | a new own recipe written on the phone; the robot names it |
 | GET | `/api/recipes/{id}/edit` | yes | an own recipe as stored, with its version, for the phone's editor |
 | POST | `/api/recipes/{id}/edit` | yes | save an own recipe written on the phone |
@@ -478,6 +480,35 @@ Any paired phone may do it, no confirmation; nothing is journaled and the revisi
 changes). Reply `{"id":"perso-veloute-de-potimarron","favorite":true}`. Errors: `404 not_found` (unknown recipe),
 `409 unsupported` (a host that cannot), `504` as for commands. A robot from before this route has no `can.favorite`:
 the phone keeps its « ★ Favori » label and never calls it.
+
+### POST /api/recipes/{id}/image, POST /api/recipes/{id}/notes
+
+Two additive routes for **own recipes only** (`perso-…`, the ones the phone can edit). Nothing existing changes: an
+older phone never calls them, and an older robot answers `404`/`405` (no `perso-…` route of this shape) or
+`409 unsupported` (a host without them).
+
+`POST /api/recipes/{id}/image`, body `{"type":"image/jpeg","data":"<base64>"}`, strictly those two fields. `type` is
+`image/jpeg`, `image/png` or `image/webp` (`400 bad_request` otherwise), `data` standard base64 with padding and no
+line breaks. At most **4 MiB of image** (`413 too_large`): this route and only this one accepts a larger request body
+(about 5.4 MiB), and only with an `Authorization` header. The robot checks that the bytes are really that type and that
+the header gives plausible dimensions (`422 bad_image`), then **shrinks it on the robot** (the tablet has 1 GB of
+memory): it decodes at a reduced size, turns it by its EXIF orientation, brings the longest side to 1280 px at most
+(never enlarges), puts a transparent image on white and keeps it as a JPEG (quality 85). The new photo replaces the
+previous one (a file sent by this route; a photo shared with a Lidl recipe is never deleted). Reply
+`{"ok":true,"revision":N}`; nothing is journaled and the revision does not move. Errors: `404 not_found`,
+`409 not_user` (not an own recipe), `409 cooking` (the recipe is being cooked), `409 editing` (open in the robot's
+editor), `409 unsupported`, `504` as for commands. The sheet's `hasImage` and the catalogue's `hasImage` turn true;
+`GET /api/recipes/{id}/image` gives the shrunk JPEG.
+
+`POST /api/recipes/{id}/notes`, body `{"notes":"text"}`, strictly that one field. **Plain text**, at most
+`2000` characters after trimming (`422 too_long`); line breaks (`\n`, `\r\n` is turned into `\n`) and tabs are
+kept, any other control character is refused (`400 bad_request`, `field: "notes"`). An empty string clears the notes.
+Same reply and same errors as the photo. The notes are stored in the recipe's own `notes` field (already part of
+the recipe file) and come back on the sheet, `GET /api/recipes/{id}`, as `notes` (written only when not empty, and
+only for own recipes). The step editor's `POST …/edit` does not touch them.
+
+Host: `writesPhotos`/`writePhoto(id, bytes, contentType)` and `writesNotes`/`writeNotes(id, notes)`, default
+unsupported. Client: `setPhoto(id, bytes, contentType)` and `setNotes(id, notes)`.
 
 ### Own recipes written on the phone (`/api/recipes`, `…/edit`, `…/copy`)
 
@@ -1279,7 +1310,8 @@ English technical message.
 | phones | 8 |
 | catalogue page | ≤ 50 items; `q` ≤ 100 characters |
 | journal | 300 lines, 60 activities kept; ≤ 300 lines per request |
-| image | ≤ 4 MiB |
+| image | ≤ 4 MiB; `POST …/image` body ≤ 5.4 MiB (base64) |
+| notes | ≤ 2000 characters |
 | client response read | ≤ 8 MiB |
 | host call | 5 s (`HOST_TIMEOUT_MS`) |
 

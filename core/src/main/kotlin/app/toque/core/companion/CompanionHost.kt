@@ -238,6 +238,28 @@ interface CompanionHost {
      */
     fun storedRecipe(id: String): Recipe? = null
 
+    /** L'hôte met la photo d'une recette perso reçue du téléphone ([writePhoto]) : route `POST /api/recipes/{id}/image`. */
+    val writesPhotos: Boolean get() = false
+
+    /**
+     * Enregistre [bytes] (déjà décodés, au plus [CompanionApi.MAX_IMAGE_BYTES], [contentType] l'un de
+     * [CompanionApi.IMAGE_TYPES]) comme photo de la recette perso [id] (déjà vérifiée : perso, pas en cours de
+     * cuisson). L'hôte contrôle que c'est bien une image, la réduit (le robot a peu de mémoire) et remplace la
+     * photo précédente. Null : fait ; sinon l'erreur à rendre. Hors du fil principal, sauf ce qui touche l'interface.
+     */
+    fun writePhoto(id: String, bytes: ByteArray, contentType: String): EditError? =
+        EditError(409, "unsupported", tr("Le robot n'enregistre pas les photos du téléphone"))
+
+    /** L'hôte enregistre les notes d'une recette perso reçues du téléphone ([writeNotes]) : route `POST /api/recipes/{id}/notes`. */
+    val writesNotes: Boolean get() = false
+
+    /**
+     * Remplace les notes de la recette perso [id] (déjà vérifiée) par [notes] : texte simple, déjà nettoyé et
+     * borné par [RecipeNotes] ; vide : les efface. Null : fait ; sinon l'erreur à rendre.
+     */
+    fun writeNotes(id: String, notes: String): EditError? =
+        EditError(409, "unsupported", tr("Le robot n'enregistre pas les notes du téléphone"))
+
     /**
      * Sur le fil principal, d'un bloc : lire la recette [id] telle qu'enregistrée (null si absente),
      * savoir si elle est ouverte dans l'éditeur de recettes du robot, appeler [decide] avec les deux,
