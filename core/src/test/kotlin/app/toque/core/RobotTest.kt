@@ -1,7 +1,10 @@
 package app.toque.core
 
+import app.toque.core.machine.ConnectPrograms
+import app.toque.core.machine.Limits
 import app.toque.core.machine.Programs
 import app.toque.core.machine.SafetyPolicy
+import app.toque.core.protocol.ConnectCodec
 import app.toque.core.protocol.Direction
 import app.toque.core.protocol.Operation
 import app.toque.core.protocol.Smart
@@ -146,5 +149,28 @@ class RobotTest {
         assertTrue(many.all { RecipeCompat.supports(it, c) })
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("$ms ms", ms < 200)
+    }
+
+    @Test fun smartProgramsAdaptWithinConnectSafetyLimits() {
+        RobotProfiles.active = RobotProfiles.MC_CONNECT
+        val specs = listOf(
+            Programs.smartProgram(SmartProgram.MIXER, 30_000L, "Mixer"),
+            Programs.smartProgram(SmartProgram.SMOOTHIE, 60_000L, "Smoothie"),
+            Programs.smartProgram(SmartProgram.EGGS, 8 * 60_000L, "Eggs"),
+            Programs.smartProgram(SmartProgram.SOUS_VIDE, Limits.MAX_MS_DEFAULT, "Sous-vide", celsius = 60),
+            Programs.smartMijoter(Limits.MAX_MS_DEFAULT, "Slow cook", celsius = 90),
+            Programs.smartFermenter(Limits.MAX_MS_DEFAULT, "Ferment", celsius = 37),
+            Programs.smartProgram(SmartProgram.RICE, 30 * 60_000L, "Rice"),
+            Programs.smartProgram(SmartProgram.KETTLE, 10 * 60_000L, "Kettle"),
+        )
+        for (raw in specs) {
+            val adapted = ConnectPrograms.forConnect(raw)
+            val violations = SafetyPolicy.checkJob(adapted, null)
+            assertTrue("${raw.label}: $violations", violations.isEmpty())
+            for (ph in adapted.phases) {
+                val st = ph.setting
+                ConnectCodec.encodeTx(st.operation, st.speed, st.temperatureLevel, st.direction, false, 60)
+            }
+        }
     }
 }

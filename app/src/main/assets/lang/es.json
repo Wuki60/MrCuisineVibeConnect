@@ -1138,5 +1138,7 @@
   "Certificat du serveur Tandoor non reconnu": "Certificado del servidor Tandoor no reconocido",
   "Source": "Origen",
   "fin %s": "fin %s",
-  "fin estimée vers %s": "fin estimado hacia las %s"
+  "fin estimée vers %s": "fin estimado hacia las %s",
+  "Émulation des programmes du Smart": "Emular programas del Smart",
+  "Ajoute les programmes automatiques du Smart, adaptés aux paliers de température du Connect.": "Añade programas automáticos compatibles del Smart, adaptados a los niveles de temperatura del Connect."
 }
