@@ -584,6 +584,11 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         bowl.addView(button, Ui.lp(Ui.WRAP, Ui.WRAP, l = 16))
         p.addView(bowl, Ui.lp(t = 2, b = 8))
 
+        // Cuisson manuelle : remettre le réglage d'ouverture après une cuisson.
+        group(p, tr("Cuisson manuelle"))
+        p.addView(toggle(tr("Réinitialiser après cuisson manuelle"), a.prefs.resetManualAfterCook) { a.prefs.resetManualAfterCook = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Après une cuisson manuelle, le bouton OK remet la durée, la température et la vitesse à leur réglage d'ouverture.")), Ui.lp(t = 4, b = 8))
+
         // Programmes affichés (#130) et leur ordre : au moins un reste visible, ▲ ▼ déplacent d'un cran.
         group(p, tr("Programmes"))
         // Le titre du groupe et, à sa droite, le bouton d'ordre d'origine (montré seulement si l'ordre a changé).
@@ -607,11 +612,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         list.clipChildren = false
         p.addView(list, Ui.lp(l = -24, r = -24))
         renderPrograms(list, reset, null)
-
-        // Cuisson manuelle : remettre le réglage d'ouverture après une cuisson.
-        group(p, tr("Cuisson manuelle"))
-        p.addView(toggle(tr("Réinitialiser après cuisson manuelle"), a.prefs.resetManualAfterCook) { a.prefs.resetManualAfterCook = it }, Ui.lp(t = 8))
-        p.addView(hint(tr("Après une cuisson manuelle, le bouton OK remet la durée, la température et la vitesse à leur réglage d'ouverture.")), Ui.lp(t = 4, b = 8))
     }
 
     /** Les lignes de la liste des programmes : ▲ ▼, le nom, l'interrupteur « affiché ». [moved] : la ligne à mettre en évidence. */
