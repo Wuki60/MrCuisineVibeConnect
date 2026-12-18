@@ -28,6 +28,7 @@ import app.toque.ui.MainActivity
 import app.toque.ui.Ui
 import app.toque.ui.screens.KnobLightScreen
 import app.toque.ui.screens.ProgramsScreen
+import app.toque.ui.screens.RecipesScreen
 import app.toque.ui.screens.SettingsScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -440,6 +441,64 @@ class KnobLightAndSettingsTest {
      * Réglages › Téléphone : les téléphones appairés sont dans la page, avec « Retirer », sans passer par
      * l'écran d'appairage ; la page suit quand un téléphone s'ajoute ou part.
      */
+    @Test fun sourceMenuKeepsTheTwoCommunitiesSeparate() {
+        val app = start()
+        app.prefs.includeMemberRecipes = true
+        app.recipes.upsertAll(listOf(
+            Recipe("web-41", "Tarte officielle"),
+            Recipe("web-42", "Tarte du membre", source = RecipeSource.LIDL_COMMUNITY),
+            Recipe("toqueapp-7", "Tarte du voisin", source = RecipeSource.COMMUNITY),
+            Recipe("perso-1", "Ma tarte", source = RecipeSource.USER),
+            Recipe("mealie-1", "Gâteau", source = RecipeSource.MEALIE),
+            Recipe("tandoor-1", "Brioche", source = RecipeSource.TANDOOR),
+        ))
+        val recipes = RecipesScreen(activity)
+        activity.push(recipes)
+        idle(4)
+        findDescribed(recipes.view, "Source").single().performClick()
+        idle(3)
+        val root = activity.window.decorView
+        for (label in listOf("Communauté", "Communauté Lidl", "Recettes Lidl officielles", "Tandoor"))
+            assertTrue(label, onScreen(root, label))
+        shot("recettes-sources")
+        click(root, "Communauté Lidl")
+        waitFor("recette du membre") { onScreen(recipes.view, "Tarte du membre") }
+        assertFalse(onScreen(recipes.view, "Tarte officielle"))
+        assertFalse(onScreen(recipes.view, "Tarte du voisin"))
+    }
+
+    @Test fun smartRecipesSwitchIsOnlyOnConnect() {
+        val app = start()
+        val label = "Inclure les recettes du Monsieur Cuisine Smart"
+        try {
+            for (robot in listOf(RobotProfiles.MC_CONNECT, RobotProfiles.MC_SMART)) {
+                app.prefs.robotId = robot.id
+                RobotProfiles.active = robot
+                val settings = SettingsScreen(activity, SettingsScreen.Family.RECIPES)
+                activity.push(settings)
+                idle(3)
+                val members = "Inclure les recettes des membres"
+                assertFalse(app.prefs.includeMemberRecipes)
+                click(settings.pane, members)
+                assertTrue(app.prefs.includeMemberRecipes)
+                click(settings.pane, members)
+                assertFalse(app.prefs.includeMemberRecipes)
+                if (robot === RobotProfiles.MC_CONNECT) {
+                    assertFalse(app.prefs.includeSmartRecipes)
+                    click(settings.pane, label)
+                    assertTrue(app.prefs.includeSmartRecipes)
+                    shot("recettes-smart-connect")
+                } else {
+                    assertTrue(findText(settings.pane, label) == null)
+                }
+                activity.back()
+            }
+        } finally {
+            app.prefs.robotId = RobotProfiles.MC_CONNECT.id
+            RobotProfiles.active = RobotProfiles.MC_CONNECT
+        }
+    }
+
     @Test fun pairedPhonesAreListedInThePhonePage() {
         val app = start()
         val pairing = app.companion!!.hub.pairing

@@ -211,6 +211,15 @@ distributions not tested yet.
   version** of a Lidl recipe with the pencil. Syncs never touch them. *Settings › Recipes › My recipes* exports
   them to, or imports them from, `Download/toque-mes-recettes.json` (to back them up or pass them to
   another robot).
+- **Lidl catalogues**. Under *Settings › Recipes › Lidl*, two options extend the official catalogue.
+  Both are off by default. On the Connect, *Include Monsieur Cuisine Smart recipes* adds compatible
+  Smart recipes. On either robot, *Include member recipes* adds contributions from members of
+  monsieur-cuisine.com for the selected catalogues. Turn on both options and sync to get Smart
+  member recipes on the Connect. Turning an option off hides the affected recipes and removes
+  them on the next successful sync.
+- **Filter by source**. In *Recipes › Source*, *Community* means toqueapp.org. When Lidl member
+  recipes are present, choose *Lidl community* to see them or *Official Lidl recipes* to see the
+  other Lidl recipes. Combine these filters with search, favourites, duration and categories.
 - **Recipes from other languages** (option in *Settings › Recipes › Lidl*): the recipes that don't
   exist in your language are added from English, French, German, Spanish…, each one only once, with
   its language on the thumbnail, and their categories take the names of your language. The language

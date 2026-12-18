@@ -17,7 +17,9 @@ import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.McCategories
 import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.UserRecipes
+import app.toque.core.robot.RecipeCompat
 import app.toque.core.robot.RobotProfiles
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -30,12 +32,18 @@ import java.util.Date
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Recettes officielles du Monsieur Cuisine connect, téléchargées directement depuis
+ * Recettes du Monsieur Cuisine, téléchargées directement depuis
  * monsieur-cuisine.com (API publique, sans compte) : la liste complète, puis seulement les
  * fiches nouvelles ou modifiées, et enfin les photos (réduites pour l'écran du robot).
  * Requêtes espacées pour ne pas charger les serveurs. Reprend où elle s'est arrêtée.
  */
-class OnlineSync(private val context: Context, private val prefs: Prefs, private val repo: RecipeRepo, private val log: Logbook) {
+class OnlineSync(
+    private val context: Context,
+    private val prefs: Prefs,
+    private val repo: RecipeRepo,
+    private val log: Logbook,
+    private val fetch: ((String, String) -> String)? = null,
+) {
     private val version = try {
         context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
     } catch (_: Exception) {
@@ -80,7 +88,28 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
     private fun run(progress: (String) -> Unit): LidlSync.Report {
         val language = McOnline.recipeLanguage(I18n.code, prefs.recipeLanguage)
         // Recettes destinées au robot choisi (Connect : MC2.0, Smart : MC3.0).
-        val device = RobotProfiles.active.lidlDevice
+        val robot = RobotProfiles.active
+        val device = robot.lidlDevice
+        val members = prefs.includeMemberRecipes
+        val supplements = robot === RobotProfiles.MC_CONNECT && prefs.includeSmartRecipes
+        // Même index sur le Connect avec ou sans supplément : seules les nouvelles fiches sont à lire.
+        // Le supplément Smart n'est qu'un complément : s'il ne vient pas, la liste du Connect [own]
+        // suffit, et les recettes Smart déjà là sont gardées (étape 3).
+        var smartFailed = false
+        fun catalogue(lang: String, own: List<McOnline.Entry>): List<McOnline.Entry> {
+            if (!supplements) return own
+            val smart = try {
+                list(lang, RobotProfiles.MC_SMART.lidlDevice, members) { page, pages ->
+                    progress(tr("Recettes Smart (%s)… %d / %d", lang.substringBefore('-'), page, pages))
+                }
+            } catch (e: IOException) {
+                log.write("synchro", "liste Smart $lang : ${e.message}")
+                smartFailed = true
+                return own
+            }
+            return McOnline.withSmartRecipes(own, smart)
+        }
+
         val indexKey = McOnline.indexKey(language, device)
         val stored = readIndex()
         // Autre langue, autre robot ou lecture des fiches améliorée depuis : toutes les fiches sont relues.
@@ -89,12 +118,13 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         // 1. Liste complète (résumés).
         progress(tr("Liste des recettes…"))
         val entries = ArrayList<McOnline.Entry>()
-        try {
-            entries += list(language, device) { page, pages -> progress(tr("Liste des recettes… %d / %d", page, pages)) }
+        val own = try {
+            list(language, device, members) { page, pages -> progress(tr("Liste des recettes… %d / %d", page, pages)) }
         } catch (e: IOException) {
             return LidlSync.Report(false, tr("Serveur de recettes injoignable : %s", e.message ?: e.toString()))
         }
-        if (entries.isEmpty()) return LidlSync.Report(false, tr("Aucune recette reçue du serveur"))
+        if (own.isEmpty()) return LidlSync.Report(false, tr("Aucune recette reçue du serveur"))
+        entries += catalogue(language, own)
 
         // 1 bis. Option : les recettes qui n'existent pas dans cette langue, prises dans une autre.
         // Si une liste ne vient pas, les recettes étrangères déjà là sont gardées telles quelles.
@@ -104,7 +134,9 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
             for (lang in McOnline.OTHER_LANGUAGES) {
                 if (lang == language) continue
                 try {
-                    others += list(lang, device) { page, pages -> progress(tr("Autres langues (%s)… %d / %d", lang.substringBefore('-'), page, pages)) }
+                    others += catalogue(lang, list(lang, device, members) { page, pages ->
+                        progress(tr("Autres langues (%s)… %d / %d", lang.substringBefore('-'), page, pages))
+                    })
                 } catch (e: IOException) {
                     log.write("synchro", "liste $lang : ${e.message}")
                     foreignFailed = true
@@ -117,7 +149,8 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         // 2. Fiches nouvelles ou modifiées ; pour les autres, seuls l'auteur et la note sont mis à jour.
         val present = repo.ids()
         val todo = entries.filter { e ->
-            McOnline.updatedOf(index[e.apiId.toString()]) != e.updated || McOnline.toqueId(e.apiId) !in present
+            val stamp = index[e.apiId.toString()]
+            stamp != e.excludedStamp && (McOnline.updatedOf(stamp) != e.revision || McOnline.toqueId(e.apiId) !in present)
         }
         val todoIds = todo.map { it.apiId }.toHashSet()
         val rescored = ArrayList<Recipe>()
@@ -127,7 +160,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                 throw Stopped()
             }
             val key = e.apiId.toString()
-            if (e.apiId in todoIds || index[key] == e.stamp) continue
+            if (e.apiId in todoIds || index[key] == e.stamp || index[key] == e.excludedStamp) continue
             val r = repo.get(McOnline.toqueId(e.apiId)) ?: continue
             rescored += McOnline.withScore(r, e)
             index[key] = e.stamp
@@ -154,9 +187,18 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
             progress(tr("Recettes : %d / %d", i + 1, todo.size))
             try {
                 val lang = e.language.ifBlank { language }
-                val r = McOnline.parseRecipe(get(McOnline.recipeUrl(e.apiId), lang), if (lang != language) categoryNames else emptyMap())
-                if (r != null) batch += if (lang != language) r.copy(language = lang) else r
-                index[e.apiId.toString()] = e.stamp
+                val r = McOnline.parseRecipe(get(McOnline.recipeUrl(e.apiId), lang),
+                    if (lang != language) categoryNames else emptyMap(), e.smartSupplement)
+                // Une fiche incompatible ne sera réévaluée qu'à sa prochaine modification.
+                if (e.smartSupplement && (r == null || !RecipeCompat.supports(r, robot, includeSmartRecipes = true))) {
+                    index[e.apiId.toString()] = e.excludedStamp
+                } else {
+                    if (r != null) batch += r.copy(
+                        language = if (lang != language) lang else r.language,
+                        source = if (e.member) RecipeSource.LIDL_COMMUNITY else r.source,
+                    )
+                    index[e.apiId.toString()] = e.stamp
+                }
                 inARow = 0
             } catch (ex: IOException) {
                 failures++
@@ -167,7 +209,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
                     return LidlSync.Report(false, tr("Serveur de recettes injoignable : %s", ex.message ?: ex.toString()))
                 }
             }
-            if (batch.size >= 25) save(batch, index, indexKey)
+            if (batch.size >= 25 || (i + 1) % 100 == 0) save(batch, index, indexKey)
             pause(250)
         }
         save(batch, index, indexKey)
@@ -177,7 +219,10 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         // ne sont jamais touchées (voir RecipeRepo.removeAllExcept).
         val kept = entries.map { it.apiId.toString() }.toHashSet()
         if (foreignFailed) kept += stored.recipes.keys
-        val keep = kept.mapNotNull { it.toLongOrNull()?.let(McOnline::toqueId) }.toHashSet()
+        // Liste Smart absente : garder les fiches Smart de l'index (même langue, même robot).
+        if (smartFailed) kept += index.filterValues(McOnline::smartStamp).keys
+        val keep = kept.filterNot { McOnline.excluded(index[it]) }
+            .mapNotNull { it.toLongOrNull()?.let(McOnline::toqueId) }.toHashSet()
         val removes = present.any { it !in keep && !UserRecipes.isUser(it) && !CommunityRecipes.isCommunity(it) && !MealieRecipes.isMealie(it) && !TandoorRecipes.isTandoor(it) }
         repo.removeAllExcept(keep, rebuild = false)
         index.keys.retainAll(kept)
@@ -190,21 +235,36 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
         photos(keep, progress)
 
         val n = repo.count
-        val foreign = entries.count { it.language.isNotBlank() && it.language != language }
-        val note = (if (foreign > 0) " " + tr("(dont %d dans d'autres langues)", foreign) else "") +
+        val foreign = entries.count { McOnline.toqueId(it.apiId) in keep && it.language.isNotBlank() && it.language != language }
+        val smart = kept.count { key ->
+            val stamp = index[key]
+            McOnline.smartStamp(stamp) && !McOnline.excluded(stamp) &&
+                key.toLongOrNull()?.let { repo.index.entry(McOnline.toqueId(it)) } != null
+        }
+        val note = (if (supplements) " " + tr("(dont %d du catalogue Smart)", smart) else "") +
+            (if (smartFailed) " " + tr("(catalogue Smart injoignable : recettes Smart gardées)") else "") +
+            (if (foreign > 0) " " + tr("(dont %d dans d'autres langues)", foreign) else "") +
             (if (failures > 0) " " + tr("(%d en échec, réessayées à la prochaine synchro)", failures) else "")
         return LidlSync.Report(true, tr("%d recettes Lidl à jour", n) + note, n)
     }
 
-    /** Liste complète des recettes officielles dans [language] (lève IOException si le site ne répond pas). */
-    private fun list(language: String, device: String, progress: (Int, Int) -> Unit): List<McOnline.Entry> {
+    /**
+     * Liste complète des recettes de [device] dans [language] ; vide si le site n'en a aucune.
+     * Lève IOException si le site ne répond pas ou si une page manque au milieu de la liste
+     * (la liste incomplète ferait retirer des recettes). Une dernière page vide est ignorée.
+     */
+    private fun list(language: String, device: String, includeMembers: Boolean, progress: (Int, Int) -> Unit): List<McOnline.Entry> {
         val out = ArrayList<McOnline.Entry>()
         var page = 1
         var pages = 1
         while (page <= pages) {
-            val p = McOnline.parsePage(get(McOnline.listUrl(page, device), language))
+            val p = McOnline.parsePage(get(McOnline.listUrl(page, device, includeMembers), language))
+            if (p.entries.isEmpty()) {
+                if (page > 1 && page < pages) throw IOException(tr("Aucune recette reçue du serveur"))
+                break
+            }
             pages = p.totalPages.coerceIn(1, 1000)
-            out += p.entries
+            out += if (includeMembers) p.entries else p.entries.filterNot { it.member }
             progress(page, pages)
             checkStop()
             page++
@@ -276,7 +336,7 @@ class OnlineSync(private val context: Context, private val prefs: Prefs, private
     }
 
     private fun get(url: String, language: String): String =
-        String(download(url, McOnline.headers(language), 4 * 1024 * 1024), Charsets.UTF_8)
+        fetch?.invoke(url, language) ?: String(download(url, McOnline.headers(language), 4 * 1024 * 1024), Charsets.UTF_8)
 
     /** GET avec reprises espacées si le serveur demande de ralentir (429) ou est indisponible (5xx). */
     private fun download(url: String, headers: Map<String, String>, maxBytes: Int): ByteArray {

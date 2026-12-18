@@ -21,14 +21,16 @@ import app.toque.core.protocol.Operation
 import app.toque.core.protocol.Smart
 import app.toque.core.protocol.SmartProgram
 import app.toque.core.robot.Feature
+import app.toque.core.robot.RobotProfile
 import app.toque.core.robot.RobotProfiles
 
 /**
- * IMPORTED : recettes Lidl (site monsieur-cuisine.com ou appli d'origine) ; USER : recettes perso ;
+ * IMPORTED : recettes Lidl officielles ou de l’appli d’origine ; LIDL_COMMUNITY : membres de monsieur-cuisine.com ;
+ * USER : recettes perso ;
  * COMMUNITY : recettes de la communauté, venues de toqueapp.org (identifiants « toqueapp-N ») ;
  * MEALIE : recettes d'un serveur Mealie auto-hébergé, en lecture seule (identifiants « mealie-<uuid> »).
  */
-enum class RecipeSource { IMPORTED, USER, COMMUNITY, MEALIE, TANDOOR }
+enum class RecipeSource { IMPORTED, USER, COMMUNITY, MEALIE, TANDOOR, LIDL_COMMUNITY }
 
 data class Ingredient(
     val qty: String = "",
@@ -144,14 +146,14 @@ data class StepMachine(
     }
 
     /** Problèmes de sécurité indépendants de l'état de la machine. */
-    fun violations(): List<Violation> {
+    fun violations(robot: RobotProfile = RobotProfiles.active): List<Violation> {
         if (program == StepProgram.TURBO) {
             val v = ArrayList<Violation>()
             if (accessory == Accessory.WHISK) v += Violation("accessory_turbo", tr("Pas de Turbo avec le fouet"))
             return v
         }
         val v = ArrayList<Violation>()
-        val caps = RobotProfiles.active.capabilities
+        val caps = robot.capabilities
         if (!caps.has(program.feature)) v += Violation("feature", tr("%s : absent de ce robot", program.label))
         if (program == StepProgram.MANUAL && tempC != 0 && tempC !in caps.temperaturesC)
             v += Violation("temp_table", tr("Température %d °C absente de la machine", tempC))
@@ -209,6 +211,8 @@ data class Recipe(
     val servingUnit: String = "",
     /** Robots auxquels le site destine la recette (« MC2.0 », « MC3.0 ») ; vide si inconnu (recettes perso). */
     val devices: List<String> = emptyList(),
+    /** Fiche supplémentaire du catalogue Smart, téléchargée sur un Connect. */
+    val smartSupplement: Boolean = false,
 ) {
     val machineSteps: Int get() = steps.count { it.machine != null }
     val allIngredients: List<Ingredient> get() = ingredients.flatMap { it.items }
@@ -251,7 +255,10 @@ object RecipeCodec {
             if (s.reviewAlone) m["reviewAlone"] = true
             m
         },
-    )
+    ).apply {
+        // Les empreintes des recettes existantes (notamment celles du Compagnon) restent identiques.
+        if (r.smartSupplement) put("smartSupplement", true)
+    }
 
     fun fromMap(m: Map<String, Any?>, fallbackSource: RecipeSource = RecipeSource.IMPORTED): Recipe? {
         val title = m.str("title")?.trim().orEmpty()
@@ -303,6 +310,7 @@ object RecipeCodec {
             ratingCount = (m.int("ratingCount") ?: 0).coerceAtLeast(0),
             language = m.str("language")?.trim().orEmpty(),
             servingUnit = m.str("servingUnit")?.trim().orEmpty(),
+            smartSupplement = m.bool("smartSupplement") ?: false,
             devices = m["devices"].list().mapNotNull { (it as? String)?.trim()?.takeIf { d -> d.isNotEmpty() } },
         )
     }
@@ -399,6 +407,8 @@ object UserRecipes {
     fun copyOf(r: Recipe, now: Long = System.currentTimeMillis()): Recipe = r.copy(
         id = newId(r.title, now),
         source = RecipeSource.USER,
+        smartSupplement = false,
+        devices = if (r.smartSupplement) emptyList() else r.devices,
         favorite = false,
         author = "",
         rating = 0.0,
@@ -411,6 +421,8 @@ object UserRecipes {
     fun imported(r: Recipe): Recipe = r.copy(
         id = if (isUser(r.id)) r.id else ID_PREFIX + RecipeCodec.slug(r.id).take(40),
         source = RecipeSource.USER,
+        smartSupplement = false,
+        devices = if (r.smartSupplement) emptyList() else r.devices,
         favorite = false,
     )
 

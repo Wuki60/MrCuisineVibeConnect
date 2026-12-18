@@ -23,6 +23,7 @@ import app.toque.core.machine.Programs
 import app.toque.core.machine.Verdict
 import app.toque.core.recipes.OwnStepSettings
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.SettingAuthor
 import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.corrected
@@ -137,7 +138,9 @@ class RobotHost(
         if (id.length > MAX_ID) null
         else app.recipes.get(id)?.takeIf { cookable(it) }?.let { it.corrected(app.recipes.adjustmentsOf(it.id)) }
 
-    private fun cookable(r: Recipe) = RecipeCompat.supports(r, RobotProfiles.active)
+    private fun cookable(r: Recipe) =
+        (r.source != RecipeSource.LIDL_COMMUNITY || app.prefs.includeMemberRecipes) &&
+            RecipeCompat.supports(r, RobotProfiles.active, app.prefs.includeSmartRecipes)
 
     override fun baseServings(recipeId: String): Int = if (recipeId.length > MAX_ID) 0 else app.recipes.get(recipeId)?.servings ?: 0
 

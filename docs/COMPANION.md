@@ -363,7 +363,7 @@ section 5.
 | param | default | values |
 |---|---|---|
 | `q` | "" | free text, ≤ 100 characters (tolerant search: accents, plurals, typos) |
-| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `mealie`, `quick`, `category` |
+| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `quick`, `category` |
 | `category` | — | with `filter=category` only (required then): a category name, 1–100 characters, no control character |
 | `offset` | 0 | 0–100000 |
 | `limit` | 20 | clamped to 1–50 (the phone asks 48) |
@@ -397,7 +397,10 @@ A category that no longer exists gives an empty page, not an error. Reply:
 its screen. Always `all`, `recent`, `frequent`, `favorites`; then `user` when the catalogue holds a
 personal recipe or `user` is the requested filter; `community` likewise, for recipes received from
 toqueapp.org (a phone that does not know this filter drops the entry: those recipes stay under `all` and
-in the search); `quick`; then up to 30 categories, alphabetical
+in the search). When the catalogue contains contributions from members of monsieur-cuisine.com,
+`lidl_community` selects those contributions and `imported` selects official Lidl recipes and
+imports from the stock app. Each is also available when selected. Older clients skip unknown
+filters. The remaining filters include `quick` and up to 30 categories, alphabetical
 (accents ignored). Each entry is exactly the `filter` (and `category`) to send back. The phone shows
 the fixed ones with its own translations (same French keys as the robot) and category names as
 they are, and skips a `filter` it does not know. Why on the first page rather than a route of its
@@ -434,7 +437,8 @@ tap; the robot's answer to `POST …/servings` then confirms it (same values). A
 this field sends none: the phone uses its own interface language.
 
 `source` says where the recipe comes from, the robot's `RecipeSource` in lower case: `imported` (Lidl),
-`user` (« Ma recette », same as `user` true), `community` (toqueapp.org) or `mealie` (a self-hosted Mealie
+`lidl_community` (members of monsieur-cuisine.com), `user` (« Ma recette », same as `user` true),
+`community` (toqueapp.org) or `mealie` (a self-hosted Mealie
 server, read-only on the robot: its page says « Depuis Mealie », and « Ma version » makes an own copy,
 `POST /api/recipes/{id}/copy`, the Mealie recipe staying as it is). Absent on a robot from before this
 field: the phone then knows only `user`. A value it does not know (a newer robot) reads as `imported`.

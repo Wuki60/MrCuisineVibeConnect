@@ -8,6 +8,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import app.toque.Logbook
+import app.toque.Prefs
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
 import app.toque.core.recipes.CommunityRecipes
@@ -46,6 +47,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * plus ancienne de Toque comprise) : une fiche absente est refaite au démarrage suivant.
  */
 class RecipeRepo(private val context: Context, private val log: Logbook? = null) {
+    private val prefs = Prefs(context)
+
     /** Table des fiches utilisable (créée sans erreur). Sinon : l'ancien chargement, recette par recette. */
     @Volatile private var summariesOk = false
 
@@ -318,12 +321,14 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     private fun robotsOf(r: Recipe): String {
         val ok = RobotProfiles.ALL.filter { p ->
             try {
-                RecipeCompat.supports(r, p)
+                RecipeCompat.supports(r, p, includeSmartRecipes = true)
             } catch (_: Exception) {
                 false
             }
         }
-        return ok.joinToString(" ", prefix = " ", postfix = " ") { it.id }
+        return ok.joinToString(" ", prefix = " ", postfix = " ") {
+            if (r.smartSupplement && it === RobotProfiles.MC_CONNECT) CONNECT_SUPPLEMENT else it.id
+        }
     }
 
     private fun writeSummary(db: SQLiteDatabase, ix: IndexedRecipe, robots: String) {
@@ -367,7 +372,10 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val out = ArrayList<IndexedRecipe>()
         val cols = "rowid, id, title, norm_title, category, tags, minutes, image, machine_steps, rating, rating_count, language, source, head, robots" +
             if (withBody) ", body" else ""
-        val robot = " " + RobotProfiles.active.id + " "
+        val active = RobotProfiles.active
+        val robot = " " + active.id + " "
+        val supplements = active === RobotProfiles.MC_CONNECT && prefs.includeSmartRecipes
+        val members = prefs.includeMemberRecipes
         var hidden = 0
         var after = -1L
         while (true) {
@@ -377,14 +385,20 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 while (c.moveToNext()) {
                     n++
                     after = c.getLong(0)
-                    if (!c.getString(14).contains(robot)) {
-                        hidden++
+                    val source = SOURCES[c.getString(12)] ?: RecipeSource.IMPORTED
+                    if (!members && source == RecipeSource.LIDL_COMMUNITY) continue
+                    val robots = c.getString(14)
+                    val supplement = " $CONNECT_SUPPLEMENT " in robots
+                    if (robot !in robots && !(supplements && supplement)) {
+                        // Supplément Smart désactivé sur le Connect : un choix, comme pour les membres,
+                        // pas une recette faite pour un autre robot.
+                        if (!(supplement && active === RobotProfiles.MC_CONNECT)) hidden++
                         continue
                     }
                     val tags = c.getString(5)
                     val e = SearchIndex.Entry(c.getString(1), c.getString(2), c.getString(4),
                         if (tags.isEmpty()) emptyList() else tags.split('\n'), false,
-                        SOURCES[c.getString(12)] ?: RecipeSource.IMPORTED,
+                        source,
                         c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11))
                     out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(15) else "")
                 }
@@ -399,6 +413,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     private fun legacyIndex(db: SQLiteDatabase): SearchIndex {
         val list = ArrayList<Recipe>()
         val robot = RobotProfiles.active
+        val supplements = prefs.includeSmartRecipes
+        val members = prefs.includeMemberRecipes
         var hidden = 0
         var after = -1L
         while (true) {
@@ -412,9 +428,12 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                     } catch (_: Exception) {
                         null
                     } ?: continue
+                    if (!members && r.source == RecipeSource.LIDL_COMMUNITY) continue
+                    // Supplément Smart désactivé sur le Connect : écarté sans être compté (voir readSummaries).
+                    if (!supplements && r.smartSupplement && robot === RobotProfiles.MC_CONNECT) continue
                     // Seulement les recettes que ce robot sait faire (programmes, températures, robots du site).
                     val ok = try {
-                        RecipeCompat.supports(r, robot)
+                        RecipeCompat.supports(r, robot, supplements)
                     } catch (_: Exception) {
                         false
                     }
@@ -1048,6 +1067,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     companion object {
+        private const val CONNECT_SUPPLEMENT = "mc-connect-smart"
+
         /** Fiches courtes et mots de recherche ; le numéro suit celui du découpage ([SearchWords.VERSION]). */
         val SUMMARIES = "summaries_v" + SearchWords.VERSION
         /** Origines par nom, pour relire les fiches (une recherche par recette). */

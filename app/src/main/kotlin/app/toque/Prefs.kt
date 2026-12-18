@@ -300,6 +300,12 @@ class Prefs(context: Context) {
     /** Dernière version proposée par l'alerte, et quand (« Plus tard » ne la repropose pas tout de suite). */
     var updateAskedVersion: String by stringPref("updateAskedVersion", "")
     var updateAskedMs: Long by longPref("updateAskedMs", 0L)
+    /** Sur le Connect, compléter le catalogue Lidl avec les recettes compatibles du Smart. */
+    var includeSmartRecipes: Boolean by boolPref("includeSmartRecipes", false)
+
+    /** Recettes publiées par les membres de monsieur-cuisine.com, pour les catalogues sélectionnés. */
+    var includeMemberRecipes: Boolean by boolPref("includeMemberRecipes", false)
+
     /** Ajouter les recettes en ligne publiées seulement dans une autre langue. */
     var foreignRecipes: Boolean by boolPref("foreignRecipes", false)
     /**

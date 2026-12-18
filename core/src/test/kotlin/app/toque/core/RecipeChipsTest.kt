@@ -6,6 +6,7 @@ import app.toque.core.companion.CatalogFilter
 import app.toque.core.companion.CatalogPageWire
 import app.toque.core.companion.CatalogQuery
 import app.toque.core.companion.CatalogSearch
+import app.toque.core.recipes.ChipSelection
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeChip
 import app.toque.core.recipes.RecipeFilter
@@ -57,6 +58,8 @@ class RecipeChipsTest {
         RecipeChip.Kind.FAVORITES -> robotBefore(q, RecipeFilter(favoritesOnly = true), "")
         RecipeChip.Kind.USER -> robotBefore(q, RecipeFilter(source = RecipeSource.USER), "")
         RecipeChip.Kind.COMMUNITY -> robotBefore(q, RecipeFilter(source = RecipeSource.COMMUNITY), "")
+        RecipeChip.Kind.LIDL_COMMUNITY -> robotBefore(q, RecipeFilter(source = RecipeSource.LIDL_COMMUNITY), "")
+        RecipeChip.Kind.IMPORTED -> robotBefore(q, RecipeFilter(source = RecipeSource.IMPORTED), "")
         RecipeChip.Kind.MEALIE -> robotBefore(q, RecipeFilter(source = RecipeSource.MEALIE), "")
         RecipeChip.Kind.TANDOOR -> robotBefore(q, RecipeFilter(source = RecipeSource.TANDOOR), "")
         RecipeChip.Kind.QUICK -> robotBefore(q, RecipeFilter(maxMinutes = 30), "")
@@ -64,6 +67,25 @@ class RecipeChipsTest {
     }
 
     private val texts = listOf("", "  ", "soupe", "riz", "lait, riz", "eau,", "pomes", "xyzzy", "Soupe de")
+
+    @Test fun lidlCommunityIsSeparateFromToqueAndOfficialRecipes() {
+        val cake = r("web-41", "Gâteau", "Desserts", 20, fav = true)
+        val mixed = SearchIndex(listOf(cake, cake.copy(id = "web-42", source = RecipeSource.LIDL_COMMUNITY),
+            cake.copy(id = "toqueapp-7", source = RecipeSource.COMMUNITY)))
+        var selected = ChipSelection(category = "Desserts", quick = true, favorites = true)
+        for ((chip, id) in listOf(RecipeChip.COMMUNITY to "toqueapp-7", RecipeChip.LIDL_COMMUNITY to "web-42",
+            RecipeChip.IMPORTED to "web-41")) {
+            assertTrue(chip in selected.chips(mixed))
+            selected = selected.tap(chip)
+            assertEquals(chip, selected.origin)
+            assertTrue(selected.favorites && selected.quick && selected.category == "Desserts")
+            assertEquals(listOf(id), selected.select(mixed, "gateau").map { it.entry.id })
+            assertEquals(chip, CatalogChipWire.of(chip).toChip())
+            assertEquals(chip, CatalogQuery(filter = CatalogFilter.of(chip)).chip)
+        }
+        assertEquals(3, selected.withOrigin(null).select(mixed, "").size)
+        assertFalse(RecipeChip.LIDL_COMMUNITY in RecipeChip.list(index))
+    }
 
     @Test fun chipListOrderAndLabels() {
         val chips = RecipeChip.list(index)

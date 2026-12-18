@@ -429,6 +429,24 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         line(p)
         p.addView(toggle(tr("Synchro automatique chaque nuit"), a.prefs.autoSync) { a.prefs.autoSync = it }, Ui.lp(t = 8, b = 8))
         line(p)
+        if (chosen === RobotProfiles.MC_CONNECT) {
+            p.addView(toggle(tr("Inclure les recettes du Monsieur Cuisine Smart"), a.prefs.includeSmartRecipes) {
+                a.prefs.includeSmartRecipes = it
+                a.app.recipes.refreshLater()
+                if (it) a.toast(tr("Pris en compte à la prochaine synchronisation"))
+            }, Ui.lp(t = 8))
+            p.addView(hint(tr("Ajoute les recettes du Smart compatibles avec votre Connect.")),
+                Ui.lp(t = 4, b = 8))
+            line(p)
+        }
+        p.addView(toggle(tr("Inclure les recettes des membres"), a.prefs.includeMemberRecipes) {
+            a.prefs.includeMemberRecipes = it
+            a.app.recipes.refreshLater()
+            if (it) a.toast(tr("Pris en compte à la prochaine synchronisation"))
+        }, Ui.lp(t = 8))
+        p.addView(hint(tr("Ajoute les recettes des membres de monsieur-cuisine.com pour les robots sélectionnés. Retrouvez-les dans le filtre « Communauté Lidl ».")),
+            Ui.lp(t = 4, b = 8))
+        line(p)
         p.addView(toggle(tr("Recettes des autres langues"), a.prefs.foreignRecipes) {
             a.prefs.foreignRecipes = it
             a.toast(tr("Pris en compte à la prochaine synchronisation"))

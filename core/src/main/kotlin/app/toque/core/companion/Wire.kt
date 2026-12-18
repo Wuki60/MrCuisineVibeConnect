@@ -868,7 +868,7 @@ data class RecipeDetail(
      */
     val language: String = "",
     /**
-     * D'où vient la recette : [SOURCE_IMPORTED] (Lidl), [SOURCE_USER], [SOURCE_COMMUNITY] ou [SOURCE_MEALIE]
+     * D'où vient la recette : [SOURCE_IMPORTED] (Lidl), [SOURCE_LIDL_COMMUNITY], [SOURCE_USER], [SOURCE_COMMUNITY] ou [SOURCE_MEALIE]
      * (le nom de [app.toque.core.recipes.RecipeSource] en minuscules). Vide chez un robot plus ancien : le
      * téléphone s'en tient alors à [user]. Une valeur inconnue (robot plus récent) se lit comme une recette Lidl.
      */
@@ -900,6 +900,7 @@ data class RecipeDetail(
         const val SOURCE_IMPORTED = "imported"
         const val SOURCE_USER = "user"
         const val SOURCE_COMMUNITY = "community"
+        const val SOURCE_LIDL_COMMUNITY = "lidl_community"
         const val SOURCE_MEALIE = "mealie"
 
         fun fromMap(m: Map<String, Any?>) = RecipeDetail(W.s(m, "id"), W.s(m, "title"), W.s(m, "category"),

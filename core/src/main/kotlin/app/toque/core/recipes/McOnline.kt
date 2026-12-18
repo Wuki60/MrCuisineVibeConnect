@@ -14,8 +14,8 @@ import app.toque.core.machine.Accessory
  * Recettes publiées sur monsieur-cuisine.com, lues directement par l'API publique du site
  * (sans compte, sans l'appli d'origine) puis converties au modèle de Toque.
  *
- * Seules les recettes officielles du robot choisi sont demandées (« MC2.0 » : Connect, « MC3.0 » :
- * Smart, voir [app.toque.core.robot.RobotProfile.lidlDevice]). Chaque étape porte son réglage
+ * Le catalogue officiel du Connect (« MC2.0 ») peut être complété par les recettes compatibles
+ * du Smart (« MC3.0 », voir [app.toque.core.robot.RobotProfile.lidlDevice]). Chaque étape porte son réglage
  * machine (mode « customized », balance, turbo, vapeur, rissoler, pétrir ; sur le Smart aussi
  * mixer, smoothie, sous-vide, mijoter, fermenter).
  */
@@ -26,6 +26,12 @@ object McOnline {
     const val PAGE_SIZE = 100
     /** Version de la lecture des fiches : à augmenter quand elle change, pour que la synchro les relise toutes. */
     const val PARSER = 4
+    /**
+     * Version des règles qui excluent une recette du supplément Smart ([app.toque.core.robot.RecipeCompat],
+     * [app.toque.core.recipes.StepMachine.violations], lecture stricte des étapes) : à augmenter quand
+     * elles changent, pour que les fiches exclues soient réexaminées sans relire tout le catalogue.
+     */
+    const val SMART_RULES = 1
     /** Préfixe des identifiants Toque des recettes du site (« mc- » : celles de l'appli d'origine). */
     const val ID_PREFIX = "web-"
 
@@ -33,8 +39,10 @@ object McOnline {
     fun headers(language: String): Map<String, String> =
         linkedMapOf("Accept" to "application/json", "Accept-Language" to language, "device-type" to "web")
 
-    fun listUrl(page: Int, device: String = DEVICE): String =
-        "$API/api/v2/recipes/page/$page/size/$PAGE_SIZE?filters%5BdeviceTypes%5D%5B%5D=$device&filters%5Bsource%5D%5B%5D=official"
+    /** Sans filtre de source, le site fournit les recettes officielles et celles de ses membres. */
+    fun listUrl(page: Int, device: String = DEVICE, includeMembers: Boolean = false): String =
+        "$API/api/v2/recipes/page/$page/size/$PAGE_SIZE?filters%5BdeviceTypes%5D%5B%5D=$device" +
+            if (includeMembers) "" else "&filters%5Bsource%5D%5B%5D=official"
 
     /**
      * Clé de l'index de synchro : changer de langue ou de robot relit toutes les fiches. Pour le
@@ -74,14 +82,16 @@ object McOnline {
      */
     fun missingTranslations(own: List<Entry>, others: List<List<Entry>>): List<Entry> {
         val seen = HashSet<Long>()
-        for (e in own) if (e.translationId > 0) seen += e.translationId
+        for (e in own) seen += e.translationIds
         val out = ArrayList<Entry>()
         for (list in others) {
             val added = HashSet<Long>()
             for (e in list) {
                 // Sans identifiant de traduction, on ne peut pas savoir si elle existe déjà : on s'abstient.
-                if (e.translationId <= 0 || e.translationId in seen || e.translationId in added) continue
-                added += e.translationId
+                // Une recette Connect connaît aussi l'identifiant de sa version Smart (et inversement).
+                val tids = e.translationIds
+                if (e.translationId <= 0 || tids.any { it in seen || it in added }) continue
+                added += tids
                 out += e
             }
             seen += added
@@ -146,7 +156,7 @@ object McOnline {
         return stored.takeIf { it != languageFor(uiCode) }
     }
 
-    class Entry(
+    data class Entry(
         val apiId: Long,
         val updated: String,
         val name: String,
@@ -157,10 +167,69 @@ object McOnline {
         val translationId: Long = 0,
         /** Langue de la fiche (« de-DE »). */
         val language: String = "",
+        val smartSupplement: Boolean = false,
+        val member: Boolean = false,
+        /**
+         * Identifiant de traduction de l'autre version (Smart) du même plat, écartée comme doublon
+         * par [withSmartRecipes] (0 : aucune). Hors de [stamp] : l'index n'en dépend pas.
+         */
+        val alsoTranslationId: Long = 0,
     ) {
+        // Si une fiche passe d'un catalogue à l'autre, la relire même à date inchangée.
+        val revision: String get() = if (smartSupplement) SMART + updated else updated
+        // Avec la version des règles : une fiche exclue est réexaminée quand elles changent.
+        val excludedStamp: String get() = "$EXCLUDED$SMART_RULES:$revision"
+        /** Identifiants de traduction connus de cette fiche (les deux versions d'un même plat). */
+        val translationIds: List<Long> get() = listOf(translationId, alsoTranslationId).filter { it > 0 }.distinct()
+
         /** Empreinte enregistrée dans l'index de synchro : fiche modifiée, ou seulement sa note. */
-        val stamp: String get() = "$updated|${ratingText(rating)}|$ratingCount|$author"
+        // Les anciennes fiches de membres portaient la source IMPORTED. Changer leur empreinte
+        // sans changer la révision permet de corriger la source sans les télécharger à nouveau.
+        val stamp: String get() = "$revision|${ratingText(rating)}|$ratingCount|$author" + if (member) "|member" else ""
     }
+
+    /**
+     * Pour une même langue, Lidl publie souvent deux versions avec des identifiants de fiche
+     * ET de traduction différents. Conserver le catalogue Connect et ne compléter que les titres
+     * manquants. Un titre vide ou un identifiant de traduction absent ne permet pas de conclure.
+     * Seules les recettes officielles écartent un doublon : une recette de membre ne masque pas
+     * une recette officielle du même nom. La version écartée laisse son identifiant de traduction
+     * à celle qui est gardée ([Entry.alsoTranslationId]), pour [missingTranslations].
+     */
+    fun withSmartRecipes(connect: List<Entry>, smart: List<Entry>): List<Entry> {
+        val ids = HashSet<Long>()
+        val byTranslation = HashMap<Long, Int>()
+        val byTitle = HashMap<String, Int>()
+        val merged = ArrayList<Entry>()
+        fun add(e: Entry, supplement: Boolean) {
+            if (!ids.add(e.apiId)) return
+            val title = TextNorm.normalize(e.name)
+            if (supplement) {
+                val twin = (if (e.translationId > 0) byTranslation[e.translationId] else null)
+                    ?: (if (title.isNotEmpty()) byTitle[title] else null)
+                if (twin != null) {
+                    val kept = merged[twin]
+                    if (kept.alsoTranslationId <= 0 && e.translationId > 0 && e.translationId != kept.translationId)
+                        merged[twin] = kept.copy(alsoTranslationId = e.translationId)
+                    return
+                }
+            }
+            if (!e.member) {
+                if (e.translationId > 0) byTranslation.putIfAbsent(e.translationId, merged.size)
+                if (title.isNotEmpty()) byTitle.putIfAbsent(title, merged.size)
+            }
+            merged += if (supplement) e.copy(smartSupplement = true) else e
+        }
+        for (e in connect) add(e, false)
+        for (e in smart) add(e, true)
+        return merged
+    }
+
+    private const val EXCLUDED = "excluded:"
+    private const val SMART = "smart:"
+    fun excluded(stamp: String?): Boolean = stamp?.startsWith(EXCLUDED) == true
+    /** Empreinte d'une fiche du supplément Smart (gardée ou exclue). */
+    fun smartStamp(stamp: String?): Boolean = stamp != null && (stamp.startsWith(SMART) || excluded(stamp))
 
     /** Date de mise à jour d'une empreinte d'index (les anciens index n'ont que la date). */
     fun updatedOf(stamp: String?): String? = stamp?.substringBefore('|')
@@ -186,6 +255,7 @@ object McOnline {
                 author = r["author"].obj().str("name")?.trim().orEmpty(),
                 rating = (r.double("rating") ?: 0.0).coerceIn(0.0, 5.0),
                 ratingCount = (r.int("totalRating") ?: 0).coerceAtLeast(0),
+                member = r.str("source") == "member",
                 translationId = r["translationId"].long() ?: 0,
                 language = r.str("language")?.trim().orEmpty(),
             )
@@ -197,8 +267,9 @@ object McOnline {
      * Fiche complète (réponse de [recipeUrl]) convertie en recette Toque ; null si inutilisable.
      * [categoryNames] : catégories de la langue des recettes (voir [McCategories]), pour nommer
      * celles d'une fiche prise dans une autre langue.
+     * [smartSupplement] refuse les programmes inconnus et les réglages qui exigeraient un arrondi.
      */
-    fun parseRecipe(json: String, categoryNames: Map<Long, String> = emptyMap()): Recipe? {
+    fun parseRecipe(json: String, categoryNames: Map<Long, String> = emptyMap(), smartSupplement: Boolean = false): Recipe? {
         val r = Json.parse(json).obj()["data"].obj()["recipe"].obj()
         val apiId = r["id"].long() ?: return null
         val title = r.str("name")?.trim().orEmpty()
@@ -225,7 +296,7 @@ object McOnline {
         plain(r.str("description"))?.let { notes += it }
         plain(r.str("hintsAndTips"))?.let { notes += it }
 
-        val steps = steps(size["steps"].list().map { it.obj() })
+        val steps = steps(size["steps"].list().map { it.obj() }, smartSupplement) ?: return null
         if (steps.isEmpty()) plain(size.str("instruction"))?.let { notes += it }
 
         val thumb = r["thumbnail"].obj().str("landscape") ?: r["detailsImage"].obj().str("landscape")
@@ -240,7 +311,7 @@ object McOnline {
             difficulty = (r.int("complexityLevel") ?: 1).coerceIn(1, 3),
             ingredients = ingredients(size),
             steps = steps,
-            source = RecipeSource.IMPORTED,
+            source = if (r.str("source") == "member") RecipeSource.LIDL_COMMUNITY else RecipeSource.IMPORTED,
             image = thumb?.trim().orEmpty(),
             notes = notes.joinToString("\n\n"),
             author = r["author"].obj().str("name")?.trim().orEmpty(),
@@ -248,12 +319,14 @@ object McOnline {
             ratingCount = (r.int("totalRating") ?: 0).coerceAtLeast(0),
             servingUnit = servingUnit,
             devices = devicesOf(r),
+            smartSupplement = smartSupplement,
         )
     }
 
-    /** Recette déjà téléchargée dont seuls l'auteur ou la note ont changé sur le site. */
+    /** Mise à jour des métadonnées à partir de la liste, sans relire la fiche. */
     fun withScore(r: Recipe, e: Entry): Recipe =
-        r.copy(author = e.author.ifEmpty { r.author }, rating = e.rating, ratingCount = e.ratingCount)
+        r.copy(author = e.author.ifEmpty { r.author }, rating = e.rating, ratingCount = e.ratingCount,
+            source = if (e.member) RecipeSource.LIDL_COMMUNITY else RecipeSource.IMPORTED)
 
     // ------------------------------------------------------------------ avis
 
@@ -326,7 +399,7 @@ object McOnline {
      * qui suit l'étape décrivant le geste : on le rattache à cette étape quand elle n'a pas déjà
      * un réglage. Tout réglage importé est à vérifier par l'utilisateur avant d'être lancé.
      */
-    private fun steps(raw: List<Map<String, Any?>>): List<Step> {
+    private fun steps(raw: List<Map<String, Any?>>, strict: Boolean): List<Step>? {
         val out = ArrayList<Step>()
         for (s in raw.sortedBy { it.int("order") ?: 0 }) {
             val description = s.str("description")?.trim().orEmpty()
@@ -350,8 +423,15 @@ object McOnline {
                     out += Step(label.ifEmpty { tr("Peser %d g", grams) }, weigh = Weigh(label.ifEmpty { name }.take(40), grams))
                     continue
                 }
+                // Ne pas rendre un réglage Smart compatible en arrondissant ou en bornant sa vitesse.
+                if (strict && (mode == "customized" || mode == "ramp")) {
+                    val speed = st.double("speedFloat") ?: st.double("speed") ?: 0.0
+                    val temp = st.double("temperature") ?: 0.0
+                    if (speed !in 0.0..10.0 || speed % 1 != 0.0 || temp < 0 || temp % 1 != 0.0) return null
+                }
                 val machine = machine(mode, st, ds.bool("reverse") ?: false, text.ifEmpty { name })
                 if (machine == null) {
+                    if (strict) return null
                     val note = tr("Programme « %s » non pris en charge : à faire à la main.", mode)
                     out += Step(if (label.isEmpty()) note else "$label\n$note")
                     continue

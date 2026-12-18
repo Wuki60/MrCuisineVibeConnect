@@ -15,6 +15,79 @@ import org.junit.Test
 class McOnlineTest {
     private fun fixture(name: String) = javaClass.getResourceAsStream("/fixtures/$name")!!.bufferedReader().use { it.readText() }
 
+    @Test fun smartCatalogueComplementsConnectBeforeLanguageSelection() {
+        val connect = McOnline.Entry(1, "today", "Soupe", translationId = 10)
+        val smart = McOnline.Entry(2, "today", "Pain", translationId = 20)
+        val merged = McOnline.withSmartRecipes(listOf(connect), listOf(connect.copy(name = "Autre"), smart, smart))
+        assertEquals(listOf("Soupe", "Pain"), merged.map { it.name })
+        assertFalse(merged.first().smartSupplement)
+        assertTrue(merged.last().smartSupplement)
+        assertFalse(smart.stamp == merged.last().stamp)
+        val foreign = McOnline.withSmartRecipes(emptyList(), listOf(smart.copy(apiId = 3), smart.copy(apiId = 4, name = "Pie", translationId = 40)))
+        val extra = McOnline.missingTranslations(merged, listOf(foreign)).single()
+        assertTrue(extra.smartSupplement)
+        assertEquals(4L, extra.apiId)
+    }
+
+    @Test fun smartVariantsWithDifferentIdsDoNotDuplicateConnectTitles() {
+        val connect = McOnline.Entry(1, "", "Hachis parmentier ", translationId = 10)
+        val sameTitle = McOnline.Entry(2, "", "HACHIS  Parmentier", translationId = 20)
+        val sameTranslation = McOnline.Entry(3, "", "Autre titre", translationId = 10)
+        val omelette = McOnline.Entry(4, "", "Omelette à la feta")
+        val merged = McOnline.withSmartRecipes(listOf(connect, connect.copy(apiId = 5)),
+            listOf(sameTitle, sameTranslation, omelette, omelette.copy(apiId = 6, name = "Omelette a la feta"),
+                McOnline.Entry(7, "", ""), McOnline.Entry(8, "", "")))
+        assertEquals(listOf(1L, 5L, 4L, 7L, 8L), merged.map { it.apiId })
+    }
+
+    @Test fun memberRecipeDoesNotHideAnOfficialSmartRecipe() {
+        val member = McOnline.Entry(1, "", "Pain de mie", translationId = 10, member = true)
+        val official = McOnline.Entry(2, "", "Pain de mie", translationId = 20)
+        val merged = McOnline.withSmartRecipes(listOf(member), listOf(official, official.copy(apiId = 3)))
+        assertEquals(listOf(1L, 2L), merged.map { it.apiId })
+        assertTrue(merged.last().smartSupplement)
+    }
+
+    @Test fun smartTwinKeepsItsTranslationSoOtherLanguagesDoNotDuplicateIt() {
+        // Français : la version Connect est gardée, la version Smart (autre identifiant de traduction) écartée.
+        val fr = McOnline.withSmartRecipes(listOf(McOnline.Entry(1, "", "Risotto", translationId = 10)),
+            listOf(McOnline.Entry(2, "", "RISOTTO", translationId = 20)))
+        assertEquals(listOf(10L, 20L), fr.single().translationIds)
+        // Allemand : seule la version Smart existe ; c'est le même plat.
+        val de = McOnline.withSmartRecipes(emptyList(), listOf(McOnline.Entry(3, "", "Risotto", translationId = 20, language = "de-DE")))
+        assertTrue(McOnline.missingTranslations(fr, listOf(de)).isEmpty())
+        // Inversement, une version Connect étrangère dont la version Smart est déjà là n'est pas reprise.
+        val frSmart = McOnline.withSmartRecipes(emptyList(), listOf(McOnline.Entry(4, "", "Risotto", translationId = 20)))
+        val en = McOnline.withSmartRecipes(listOf(McOnline.Entry(5, "", "Risotto", translationId = 10, language = "en-US")),
+            listOf(McOnline.Entry(6, "", "Risotto", translationId = 20, language = "en-US")))
+        assertTrue(McOnline.missingTranslations(frSmart, listOf(en)).isEmpty())
+    }
+
+    @Test fun excludedStampDependsOnTheSmartRules() {
+        val e = McOnline.Entry(2, "2026-01-01", "Pain", smartSupplement = true)
+        assertEquals("excluded:${McOnline.SMART_RULES}:smart:2026-01-01", e.excludedStamp)
+        assertTrue(McOnline.excluded(e.excludedStamp))
+        assertTrue(McOnline.smartStamp(e.excludedStamp))
+        assertTrue(McOnline.smartStamp(e.stamp))
+        assertFalse(McOnline.smartStamp(e.copy(smartSupplement = false).stamp))
+        // Exclue sous les règles d'avant : la fiche sera relue.
+        assertFalse("excluded:smart:2026-01-01" == e.excludedStamp)
+    }
+
+    @Test fun smartSupplementNeverSilentlyConvertsAnUnsupportedSetting() {
+        fun json(mode: String, speed: Double) = """{"data":{"recipe":{"id":2,"name":"Pain","deviceTypes":["MC3.0"],
+            "servingSizes":[{"steps":[{"deviceSetting":{"mode":"$mode","settings":[{"time":30,"speedFloat":$speed}]}}]}]}}}"""
+        assertNotNull(McOnline.parseRecipe(json("unknown", 1.0)))
+        assertNull(McOnline.parseRecipe(json("unknown", 1.0), smartSupplement = true))
+        assertNull(McOnline.parseRecipe(json("customized", 1.5), smartSupplement = true))
+        assertNull(McOnline.parseRecipe(json("customized", 11.0), smartSupplement = true))
+        val r = McOnline.parseRecipe(json("customized", 3.0), smartSupplement = true)!!
+        val decoded = RecipeCodec.decode(RecipeCodec.encode(r))!!
+        assertTrue(decoded.smartSupplement)
+        assertEquals(listOf("MC3.0"), decoded.devices)
+        assertEquals(3, decoded.steps.single().machine!!.speed)
+    }
+
     @Test fun page() {
         val p = McOnline.parsePage(fixture("mc-online-page.json"))
         assertEquals(3, p.total)

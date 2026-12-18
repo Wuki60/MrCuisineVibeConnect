@@ -19,6 +19,7 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.GridView
 import android.widget.HorizontalScrollView
+import android.widget.ScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -286,27 +287,12 @@ class RecipesScreen(
     }
 
     private fun refreshSourceBtn() {
-        val active = selection.user || selection.community || selection.mealie || selection.tandoor
+        sourceBtn.contentDescription = selection.origin?.label ?: tr("Source")
+        val active = selection.origin != null
         val r = 32f
         sourceBtn.background = if (active) Ui.pressable(Ui.round(Ui.ACCENT, r), r)
         else Ui.pressable(Ui.round(Ui.SURFACE2, r, Ui.STROKE, 1f), r)
         sourceBtn.color = if (active) Ui.ON_ACCENT else Ui.TEXT
-    }
-
-    private data class SourceOpt(val label: String, val isOn: (ChipSelection) -> Boolean, val apply: (ChipSelection) -> ChipSelection)
-
-    private fun sourceOptions(): List<SourceOpt> {
-        val out = ArrayList<SourceOpt>()
-        out += SourceOpt(tr("Toutes"), { !it.user && !it.community && !it.mealie && !it.tandoor },
-            { it.copy(user = false, community = false, mealie = false, tandoor = false) })
-        for (ch in selection.chips(a.app.recipes.index)) {
-            when (ch.kind) {
-                RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR ->
-                    out += SourceOpt(ch.label, { it.isOn(ch) }, { if (it.isOn(ch)) it else it.tap(ch) })
-                else -> {}
-            }
-        }
-        return out
     }
 
     private fun openSource(byKnob: Boolean) {
@@ -314,8 +300,11 @@ class RecipesScreen(
         val card = Ui.card(c, 28f, Ui.SURFACE2)
         card.setPadding(Ui.u(28), Ui.u(24), Ui.u(28), Ui.u(24))
         card.addView(Ui.text(c, tr("Source"), 24f, Ui.TEXT, Ui.MEDIUM), Ui.lp(b = 14))
-        val options = sourceOptions()
-        val active = options.indexOfFirst { it.isOn(selection) }.let { if (it >= 0) it else 0 }
+        val options = listOf(RecipeChip.ALL) + selection.chips(a.app.recipes.index).filter { it.filter.source != null }
+        val active = options.indexOf(selection.origin ?: RecipeChip.ALL).coerceAtLeast(0)
+        val list = Ui.vertical(c)
+        val scroll = ScrollView(c).apply { addView(list) }
+        card.addView(scroll)
         val rows = ArrayList<View>()
         for ((idx, opt) in options.withIndex()) {
             val row = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
@@ -327,24 +316,36 @@ class RecipesScreen(
             if (on) row.addView(Icon(c, Icon.Kind.CHECK, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)))
             row.isClickable = true
             row.setOnClickListener { chooseSource(opt) }
-            card.addView(row, Ui.lp(b = 10))
+            list.addView(row, Ui.lp(b = 10))
             rows += row
         }
         a.showOverlay(card, 440, spareMachineBar = true)
+        fun reveal(i: Int) {
+            val row = rows[i]
+            row.post { row.requestRectangleOnScreen(android.graphics.Rect(0, 0, row.width, row.height), true) }
+        }
+        reveal(active)
         val focus = KnobFocus(card, object : KnobFocus.Slots {
             override val size: Int get() = rows.size
             override fun start(): Int = active
             override fun usable(i: Int): Boolean = i in rows.indices
-            override fun mark(i: Int, on: Boolean) = KnobFocus.frame(rows[i], on, 32f)
+            override fun mark(i: Int, on: Boolean) {
+                KnobFocus.frame(rows[i], on, 32f)
+                if (on) reveal(i)
+            }
             override fun activate(i: Int) = chooseSource(options[i])
         })
         a.overlayKnob = MainActivity.OverlayKnob({ focus.turn(it) }, { focus.press() })
         if (byKnob) focus.turn(0)
     }
 
-    private fun chooseSource(opt: SourceOpt) {
+    private fun chooseSource(opt: RecipeChip) {
         a.closeOverlay()
-        selection = opt.apply(selection)
+        selection = when (opt) {
+            RecipeChip.ALL -> selection.withOrigin(null)
+            selection.origin -> selection
+            else -> selection.tap(opt)
+        }
         keep()
         refreshSourceBtn()
         buildChips()
@@ -403,10 +404,7 @@ class RecipesScreen(
     }
 
     private fun visibleChips(): List<RecipeChip> =
-        selection.chips(a.app.recipes.index).filter {
-            it.kind != RecipeChip.Kind.USER && it.kind != RecipeChip.Kind.COMMUNITY && it.kind != RecipeChip.Kind.MEALIE &&
-                it.kind != RecipeChip.Kind.TANDOOR
-        }
+        selection.chips(a.app.recipes.index).filter { it.filter.source == null }
 
     private fun buildChips() {
         val before = chipViews.size

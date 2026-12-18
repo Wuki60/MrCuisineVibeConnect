@@ -4,32 +4,43 @@ import app.toque.core.i18n.tr
 import app.toque.core.machine.Programs
 import app.toque.core.protocol.ConnectCodec
 import app.toque.core.protocol.SmartCodec
+import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
 
 /**
  * Une recette est-elle faisable sur un robot ? Oui si le site la destine à ce robot (quand il le
- * dit) et si chaque réglage de ses étapes passe : programme présent sur le robot, température de
- * sa table, accessoire, et trame acceptée par son protocole. Les autres
- * recettes ne sont pas montrées (seulement comptées dans les Réglages).
+ * dit), ou si elle vient du supplément Smart activé sur le Connect, et si chaque réglage passe :
+ * programme présent sur le robot, température de sa table, accessoire et trame acceptée par son
+ * protocole. Les recettes incompatibles ne sont pas montrées.
+ *
+ * Changer ces règles : augmenter [McOnline.SMART_RULES], pour que la synchro réexamine les
+ * recettes Smart qu'elles avaient exclues.
  */
 object RecipeCompat {
 
     /** Raisons pour lesquelles [r] n'est pas faisable sur [p] ; vide : faisable. */
-    fun reasons(r: Recipe, p: RobotProfile): List<String> {
+    fun reasons(r: Recipe, p: RobotProfile, includeSmartRecipes: Boolean = false): List<String> {
         val out = ArrayList<String>(1)
-        if (r.devices.isNotEmpty() && p.lidlDevice !in r.devices)
+        val supplement = r.smartSupplement && p === RobotProfiles.MC_CONNECT && McOnline.apiIdOf(r.id) != null
+        val intended = if (supplement) {
+            includeSmartRecipes && (r.devices.isEmpty() || RobotProfiles.MC_SMART.lidlDevice in r.devices)
+        } else r.devices.isEmpty() || p.lidlDevice in r.devices
+        if (!intended)
             out += tr("prévue pour un autre robot (%s)", r.devices.joinToString())
         for (s in r.steps) {
             val m = s.machine ?: continue
-            val why = stepReason(m, p) ?: continue
-            if (why !in out) out += why
+            // Pour une fiche prévue pour un autre robot, contrôler aussi les combinaisons
+            // (par exemple vitesse et chauffe) et les durées avant de la proposer.
+            val why = stepReason(m, p) ?: if (supplement) m.violations(p).firstOrNull()?.message else null
+            if (why != null && why !in out) out += why
         }
         return out
     }
 
-    fun supports(r: Recipe, p: RobotProfile): Boolean = reasons(r, p).isEmpty()
+    fun supports(r: Recipe, p: RobotProfile, includeSmartRecipes: Boolean = false): Boolean =
+        reasons(r, p, includeSmartRecipes).isEmpty()
 
     /** Pourquoi ce réglage d'étape ne passe pas sur [p] (null : il passe). */
     fun stepReason(m: StepMachine, p: RobotProfile): String? {

@@ -221,6 +221,16 @@ distributions pas encore essayées.
   manuelle), ou faites **votre version** d'une recette Lidl avec le crayon. Les synchronisations n'y
   touchent jamais. Réglages › Recettes › Mes recettes les exporte vers `Download/toque-mes-recettes.json`, ou
   les importe (pour les sauvegarder ou les passer à un autre robot).
+- **Catalogues Lidl**. Dans *Réglages › Recettes › Lidl*, deux options désactivées par défaut
+  permettent de compléter le catalogue officiel. Sur le Connect, *Inclure les recettes du Monsieur
+  Cuisine Smart* ajoute les recettes compatibles du Smart. Sur les deux robots, *Inclure les recettes
+  des membres* ajoute les publications des membres de monsieur-cuisine.com pour les catalogues choisis.
+  Activez les deux pour recevoir les recettes des membres du Smart sur le Connect, puis synchronisez.
+  La désactivation masque les recettes concernées et la prochaine synchronisation réussie les retire.
+- **Filtrer par source**. Dans *Recettes › Source*, *Communauté* désigne toqueapp.org. Quand le
+  catalogue contient des recettes de membres Lidl, *Communauté Lidl* les regroupe et *Recettes Lidl
+  officielles* permet de retrouver les autres recettes Lidl. Ces filtres se combinent avec la
+  recherche, les favoris, la durée et les catégories.
 - **Recettes des autres langues** (option dans Réglages › Recettes › Lidl) : les recettes absentes
   dans votre langue sont ajoutées en anglais, français, allemand, espagnol…, une seule fois
   chacune, avec leur langue sur la vignette, et leurs catégories prennent les noms de votre langue.

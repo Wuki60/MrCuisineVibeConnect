@@ -66,6 +66,24 @@ class RobotTest {
         assertTrue(c.tested && !s.tested)
     }
 
+    @Test fun onlyCompatibleOfficialSmartSupplementsAreOptionalOnConnect() {
+        val c = RobotProfiles.MC_CONNECT
+        val s = RobotProfiles.MC_SMART
+        val plain = recipe(StepMachine(seconds = 30, speed = 5), StepMachine(StepProgram.STEAM, 600),
+            devices = listOf("MC3.0")).copy(id = "web-2", smartSupplement = true)
+        assertFalse(RecipeCompat.supports(plain, c))
+        assertTrue(RecipeCompat.supports(plain, c, true))
+        assertTrue(RecipeCompat.supports(plain, s))
+        assertFalse(RecipeCompat.supports(plain.copy(id = "perso-test"), c, true))
+        assertFalse(RecipeCompat.supports(plain.copy(devices = listOf("MC1.0")), c, true))
+        assertFalse(RecipeCompat.supports(plain.copy(devices = emptyList()), c))
+        for (m in listOf(StepMachine(seconds = 30, speed = 1, tempC = 40), StepMachine(StepProgram.MIXER, 60),
+                StepMachine(StepProgram.SOUS_VIDE, 3600, tempC = 60), StepMachine(seconds = 30, speed = 11),
+                StepMachine(seconds = 30, speed = 9, tempC = 100))) {
+            assertFalse(RecipeCompat.supports(plain.copy(steps = plain.steps + Step("Fin", m)), c, true))
+        }
+    }
+
     @Test fun eachRobotSeesOnlyTheRecipesItCanMake() {
         val c = RobotProfiles.MC_CONNECT
         val s = RobotProfiles.MC_SMART

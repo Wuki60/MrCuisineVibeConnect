@@ -13,7 +13,8 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         /** Recettes d'un serveur Mealie (ajoutée après les autres : son rang ne déplace aucune clé). */
         MEALIE("mealie"),
         /** Recipes of a Tandoor server (added last: its rank moves no key). */
-        TANDOOR("tandoor");
+        TANDOOR("tandoor"),
+        IMPORTED("imported"), LIDL_COMMUNITY("lidl_community");
 
         companion object {
             fun of(key: String): Kind? = values().firstOrNull { it.key == key }
@@ -31,6 +32,8 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.FAVORITES -> tr("Favoris")
         Kind.USER -> tr("Mes recettes")
         Kind.COMMUNITY -> tr("Communauté")
+        Kind.IMPORTED -> tr("Recettes Lidl officielles")
+        Kind.LIDL_COMMUNITY -> tr("Communauté Lidl")
         Kind.MEALIE -> "Mealie"
         Kind.TANDOOR -> "Tandoor"
         Kind.QUICK -> tr("30 min max")
@@ -45,6 +48,8 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.FAVORITES -> RecipeFilter(favoritesOnly = true)
         Kind.USER -> RecipeFilter(source = RecipeSource.USER)
         Kind.COMMUNITY -> RecipeFilter(source = RecipeSource.COMMUNITY)
+        Kind.IMPORTED -> RecipeFilter(source = RecipeSource.IMPORTED)
+        Kind.LIDL_COMMUNITY -> RecipeFilter(source = RecipeSource.LIDL_COMMUNITY)
         Kind.MEALIE -> RecipeFilter(source = RecipeSource.MEALIE)
         Kind.TANDOOR -> RecipeFilter(source = RecipeSource.TANDOOR)
         Kind.QUICK -> RecipeFilter(maxMinutes = QUICK_MINUTES)
@@ -59,6 +64,8 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         val FAVORITES = RecipeChip(Kind.FAVORITES)
         val USER = RecipeChip(Kind.USER)
         val COMMUNITY = RecipeChip(Kind.COMMUNITY)
+        val IMPORTED = RecipeChip(Kind.IMPORTED)
+        val LIDL_COMMUNITY = RecipeChip(Kind.LIDL_COMMUNITY)
         val MEALIE = RecipeChip(Kind.MEALIE)
         val TANDOOR = RecipeChip(Kind.TANDOOR)
         val QUICK = RecipeChip(Kind.QUICK)
@@ -79,6 +86,9 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
             out += FIXED
             if (selected?.kind == Kind.USER || index.entries.any { it.source == RecipeSource.USER }) out += USER
             if (selected?.kind == Kind.COMMUNITY || index.entries.any { it.source == RecipeSource.COMMUNITY }) out += COMMUNITY
+            val members = index.entries.any { it.source == RecipeSource.LIDL_COMMUNITY }
+            if (members || selected?.kind == Kind.LIDL_COMMUNITY) out += LIDL_COMMUNITY
+            if (selected?.kind == Kind.IMPORTED || (members && index.entries.any { it.source == RecipeSource.IMPORTED })) out += IMPORTED
             if (selected?.kind == Kind.MEALIE || index.entries.any { it.source == RecipeSource.MEALIE }) out += MEALIE
             if (selected?.kind == Kind.TANDOOR || index.entries.any { it.source == RecipeSource.TANDOOR }) out += TANDOOR
             out += QUICK
