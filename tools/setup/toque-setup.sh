@@ -176,14 +176,21 @@ adb_state() {
   [ -n "$entry" ] && printf '%s' "${entry#*	}"
 }
 wait_adb_state() { # wait_adb_state <seconds> <state>...
-  local deadline st w
+  local deadline st w denied=0
   deadline=$(($(date +%s) + $1)); shift
   while [ "$(date +%s)" -lt "$deadline" ]; do
     st=$(adb_state)
     for w in "$@"; do [ "$st" = "$w" ] && { printf '%s' "$st"; return 0; }; done
+    # Normal for an instant after plugging in; if it lasts, waiting longer does not help.
+    case "$st" in "no permissions"*) denied=$((denied + 1)); [ "$denied" -lt 3 ] || break ;; esac
     sleep 3
   done
   adb_state
+}
+check_adb_access() { # check_adb_access <state>
+  case "$1" in
+    "no permissions"*) need_human "adb sees the robot but may not open its USB device (Linux USB permissions, not the cable). Log in on the computer's own screen, not only over SSH, then unplug the cable and plug it back in." ;;
+  esac
 }
 
 # Effective machine mode, read from Prefs: shared prefs "toque", key "mode" = demo, twin or
@@ -812,6 +819,7 @@ step_root() {
   local boot="$BACKUP/boot-original.img" st out patched="$WORK/boot-magisk.img"
   resolve_adb
   st=$(wait_adb_state "$WAIT_SECONDS" recovery)
+  check_adb_access "$st"
   [ "$st" = recovery ] || need_human "adb does not see TWRP (state: '$st'). The robot must show TWRP and the cable must be plugged in AFTER it started."
   check_twrp_uptime
   check_boot_image "$boot" "boot-original.img"
@@ -844,6 +852,7 @@ step_flash_root() {
   twrp_id=$(twrp_content "$twrp")
   resolve_adb
   st=$(wait_adb_state "$WAIT_SECONDS" recovery)
+  check_adb_access "$st"
   [ "$st" = recovery ] || need_human "adb does not see TWRP (state: '$st'). The robot must show TWRP and the cable must be plugged in AFTER it started."
   check_twrp_uptime
   # TWRP into recovery first, then the Magisk boot. Before: recovery is stock (or already TWRP),
@@ -860,6 +869,7 @@ step_android() {
   local st magisk_v pkgs id expected tmp local_check mib
   resolve_adb
   st=$(wait_adb_state "$WAIT_SECONDS" device unauthorized)
+  check_adb_access "$st"
   [ "$st" = unauthorized ] && need_human "The robot asks to allow USB debugging: tick 'Always allow' and tap OK on its screen."
   [ "$st" = device ] || need_human "adb does not see Android (state: '$st'). The stock app must be on screen and the cable plugged in after start-up."
   magisk_v=$(adb_run shell "magisk -v")
@@ -989,6 +999,7 @@ step_unroot() {
       sleep 10
     fi
     st=$(wait_adb_state "$WAIT_SECONDS" recovery)
+    check_adb_access "$st"
     [ "$st" = recovery ] || need_human "adb does not see TWRP (state: '$st'). If the robot shows a battery screen: switch it off, unplug the cable, switch it on, plug the cable in. If nothing boots, use 'unroot --download-mode'."
     boot_ok="$(content_of "$boot"),$twrp_ok"
     [ -f "$patched" ] && boot_ok="$boot_ok,$(content_of "$patched")"
