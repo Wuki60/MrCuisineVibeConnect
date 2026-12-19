@@ -17,23 +17,33 @@ U=$(stat -c %u /data/data/app.toque 2>/dev/null)
     [ $n -lt 25 ] && sleep 5
   done
 ) &
-# ADB over Wi-Fi (#63): off after every restart, even if an earlier setup set persist.adb.tcp.port.
-# Already off (the usual case): adbd is not restarted, a USB session is left alone.
-S=$(getprop service.adb.tcp.port)
-T=$(getprop persist.adb.tcp.port)
-if { [ -n "$T" ] && [ "$T" != -1 ]; } || { [ -n "$S" ] && [ "$S" != -1 ]; }; then
-  setprop persist.adb.tcp.port -1
-  setprop service.adb.tcp.port -1
-  stop adbd
-  start adbd
-fi
 P=/data/data/app.toque/shared_prefs/toque.xml
+R=$(sed -n 's/.*name="robotId">\([^<]*\)<.*/\1/p' $P 2>/dev/null)
+# ADB over Wi-Fi (#63): off after every restart, even if an earlier setup set persist.adb.tcp.port,
+# except on Smart C1 (Allwinner R818 / Android 10) where USB ADB is unavailable in Android and Wi-Fi ADB
+# is the sole non-disassembly recovery path (checked by hardware facts so first boot / cleared prefs stay safe).
+PLAT="$(getprop ro.board.platform) $(getprop ro.hardware) $(getprop ro.product.model)"
+SDK="$(getprop ro.build.version.sdk)"
+KEEP_ADB=0
+case "$PLAT" in *r818*|*R818*|*sun50i*|*peony*) KEEP_ADB=1 ;; esac
+[ "$R" = mc-smart-r818 ] && KEEP_ADB=1
+[ -f /data/adb/service.d/99-adb-wifi.sh ] && KEEP_ADB=1
+[ -n "$SDK" ] && [ "$SDK" -ge 29 ] 2>/dev/null && [ -e /dev/ttyS2 ] && KEEP_ADB=1
+if [ "$KEEP_ADB" = 0 ]; then
+  S=$(getprop service.adb.tcp.port)
+  T=$(getprop persist.adb.tcp.port)
+  if { [ -n "$T" ] && [ "$T" != -1 ]; } || { [ -n "$S" ] && [ "$S" != -1 ]; }; then
+    setprop persist.adb.tcp.port -1
+    setprop service.adb.tcp.port -1
+    stop adbd
+    start adbd
+  fi
+fi
 # Toque's setting "open at start" switched off: leave the stock app alone.
 grep -q 'name="bootLaunch" value="false"' $P 2>/dev/null && exit 0
 V=$(sed -n 's/.*name="vendorPackage">\([^<]*\)<.*/\1/p' $P 2>/dev/null)
 # Without a stock app set by hand: the one of the robot chosen in Toque (Smart or Connect).
-R=$(sed -n 's/.*name="robotId">\([^<]*\)<.*/\1/p' $P 2>/dev/null)
-[ -n "$V" ] || { [ "$R" = mc-smart ] && V=com.tecpal.device.mc30; }
+[ -n "$V" ] || { { [ "$R" = mc-smart ] || [ "$R" = mc-smart-r818 ]; } && V=com.tecpal.device.mc30; }
 [ -n "$V" ] || V=de.silpion.mc2
 # "[d]e.silpion.mc2": the pattern does not match the grep that carries it.
 PAT="[$(echo "$V" | cut -c1)]$(echo "$V" | cut -c2-)"

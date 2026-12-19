@@ -2,18 +2,25 @@ package app.toque.recipes
 
 import android.app.AlarmManager
 import android.app.IntentService
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.os.SystemClock
 import app.toque.Prefs
 import app.toque.TimeSync
 import app.toque.ToqueApp
 import app.toque.adb.AdbWifiJob
+import app.toque.core.i18n.tr
 import app.toque.core.recipes.AutoSync
+import app.toque.core.robot.RobotProfiles
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
+import java.io.File
 import java.util.Calendar
 import java.util.TimeZone
 
@@ -23,6 +30,20 @@ import java.util.TimeZone
  */
 @Suppress("DEPRECATION")
 class SyncService : IntentService("toque-synchro") {
+    override fun onCreate() {
+        super.onCreate()
+        if (Build.VERSION.SDK_INT >= 26) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm?.createNotificationChannel(NotificationChannel(SYNC_CHANNEL, tr("Recettes"), NotificationManager.IMPORTANCE_LOW))
+            val n = Notification.Builder(this, SYNC_CHANNEL)
+                .setContentTitle(tr("Synchronisation en cours…"))
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setOngoing(true)
+                .build()
+            startForeground(SYNC_NOTIFICATION_ID, n)
+        }
+    }
+
     override fun onHandleIntent(intent: Intent?) {
         val app = ToqueApp.of(this)
         val d = decide(this, announce = true)
@@ -69,10 +90,17 @@ class SyncService : IntentService("toque-synchro") {
             uiSeenAt = SystemClock.elapsedRealtime()
         }
 
+        private const val SYNC_CHANNEL = "toque_sync"
+        private const val SYNC_NOTIFICATION_ID = 2
+
+        internal fun startServiceCompat(c: Context, intent: Intent) {
+            if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(intent) else c.startService(intent)
+        }
+
         /** Vérification régulière (chaque minute, depuis l'écran principal) : lance la synchro si c'est le moment. */
         fun consider(c: Context) {
             if (OnlineSync.isRunning) return
-            if (decide(c, announce = false).run) c.startService(Intent(c, SyncService::class.java))
+            if (decide(c, announce = false).run) startServiceCompat(c, Intent(c, SyncService::class.java))
         }
 
         /**
@@ -104,20 +132,34 @@ class SyncService : IntentService("toque-synchro") {
 
 class SyncAlarm : BroadcastReceiver() {
     override fun onReceive(c: Context, intent: Intent) {
-        c.startService(Intent(c, SyncService::class.java))
+        SyncService.startServiceCompat(c, Intent(c, SyncService::class.java))
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
+    private fun preserveWifiAdbOnC1(c: Context): Boolean {
+        if (Prefs(c).robot === RobotProfiles.MC_SMART_R818) return true
+        val board = listOf(Build.HARDWARE, Build.MODEL, Build.BOARD, Build.DEVICE).joinToString(" ").lowercase()
+        if ("r818" in board || "sun50i" in board || "peony" in board) return true
+        if (Build.VERSION.SDK_INT >= 29) {
+            if (File("/dev/ttyS2").exists()) return true
+            val hasSmartPkg = try {
+                c.packageManager.getPackageInfo(RobotProfiles.MC_SMART_R818.vendorPackage, 0); true
+            } catch (_: Exception) { false }
+            if (hasSmartPkg) return true
+        }
+        return false
+    }
+
     override fun onReceive(c: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED && !preserveWifiAdbOnC1(c)) {
             // ADB par Wi-Fi coupé à chaque démarrage (#63), même sur un robot mis à jour sans repasser par
             // setup-root.sh (toque-su.sh le fait déjà, s'il est là). Une commande root : hors du fil principal.
             val pending: PendingResult? = goAsync()
             AdbWifiJob.resetOnBoot(ToqueApp.of(c).log) { pending?.finish() }
         }
         SyncService.schedule(c)
-        c.startService(Intent(c, MachineService::class.java))
+        SyncService.startServiceCompat(c, Intent(c, MachineService::class.java))
         if (Prefs(c).bootLaunch) {
             // Le robot n'a pas de bouton Accueil : Toque s'ouvre tout seul au démarrage, puis repasse
             // devant 20 s plus tard au cas où l'appli d'origine (écran d'accueil) se serait ouverte après lui.

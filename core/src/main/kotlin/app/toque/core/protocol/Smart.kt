@@ -307,22 +307,37 @@ object Smart {
     const val ERR_FOREIGN = 0x201
 
     /**
+     * Fonction normalisée renvoyée par la base pour une fonction envoyée :
+     * STOP (0) et TURBO (198) reviennent tels quels, toutes les autres reviennent en 1.
+     */
+    fun echoFunction(function: Int): Int =
+        if (function == FN_STOP || function == FN_TURBO) function else FN_MANUAL
+
+    /**
      * La réponse [rx] reprend-elle la commande [tx] (même séquence) ? Règles vérifiées sur toutes
      * les captures (plus de 21 000 réponses, appli d'origine et Toque) :
      *  - commande (02 réglage, 03 tare), niveau de température et vitesse en demi-pas : identiques ;
-     *  - fonction : la base renvoie 1 pour toute fonction active, 0 à l'arrêt ;
+     *  - fonction : 0 pour STOP, 198 pour Turbo, 1 pour toute autre fonction active ([echoFunction]) ;
+     *  - compte à rebours (H:M:S) pour CMD_SET : identique aux octets 25-27 envoyés ;
      *  - sens : seulement lame en marche (à l'arrêt, la base garde le dernier sens) ;
-     *  - Turbo : touche turbo à 10, vitesse et niveau à 0, fonction active.
-     * Comparaison faite comme Camybrith Cooking (Tidusneo24150, issue #59).
+     *  - Turbo : touche turbo à 10, vitesse et niveau à 0, fonction 198.
+     * Comparaison alignée sur Camybrith Cooking (Tidusneo24150, issue #59).
      */
     fun echoes(tx: ByteArray, rx: ByteArray): Boolean {
         if (u(rx, 9) != u(tx, 9)) return false
         if (tx.size == TURBO_SIZE)
-            return u(rx, 27) == TURBO_MOTOR_VALUE && u(rx, 25) == 0 && u(rx, 17) == 0 && u(rx, 28) != FN_STOP
+            return u(rx, 27) == TURBO_MOTOR_VALUE && u(rx, 25) == 0 && u(rx, 17) == 0 && u(rx, 28) == FN_TURBO
+        if (u(tx, 9) == CMD_TARE)
+            return u(rx, 17) == 0 && u(rx, 25) == 0 && u(rx, 28) == FN_STOP
         if (u(rx, 17) != u(tx, 10) || u(rx, 25) != u(tx, 16)) return false
-        if ((u(rx, 28) != FN_STOP) != (u(tx, 19) != FN_STOP)) return false
+        if (u(rx, 28) != echoFunction(u(tx, 19))) return false
+        if (u(rx, 39) != u(tx, 25) || u(rx, 40) != u(tx, 26) || u(rx, 41) != u(tx, 27)) return false
         return u(tx, 16) == 0 || u(rx, 26) == u(tx, 17)
     }
+
+    /** Vrai si [tx] est une trame STOP pure (CMD_SET, fonction 0, vitesse 0, température 0). */
+    fun isStopFrame(tx: ByteArray): Boolean =
+        tx.size == TX_SIZE && u(tx, 9) == CMD_SET && u(tx, 19) == FN_STOP && u(tx, 16) == 0 && u(tx, 10) == 0
 
     fun errorMessage(code: Int): String = when {
         code == ERR_ECHO -> tr("La base n'a pas repris la commande envoyée : tout est arrêté")
@@ -365,18 +380,51 @@ class SmartStreamParser(size: Int = Smart.RX_SIZE) : FixedFrameParser(
  *  - TURBO : trame courte fixe [Smart.buildTurbo], avec son propre compteur de séquence.
  * Toute autre combinaison est refusée (IllegalArgumentException), jamais corrigée en silence.
  */
-class SmartCodec(initialSeq: Int = 0, initialTurboSeq: Int = 0) : BoardCodec {
+class SmartCodec(
+    initialSeq: Int = 0,
+    initialTurboSeq: Int = 0,
+    /** SKMS 1200 C1 (Allwinner R818) : envoie aussi la température en °C (octet 12) en cuisson manuelle. */
+    val sendConstantTemperature: Boolean = false,
+) : BoardCodec {
     private var seq = initialSeq and 0xFF
     private var turboSeq = initialTurboSeq and 0xFF
     private var lastActive: ByteArray? = null
 
+    private class SentFrame(val txId: Long, val frame: ByteArray, var acked: Boolean = false)
+
     /** Dernières trames émises (la réponse arrive au plus 3 trames après la sienne dans les captures). */
-    private val sent = arrayOfNulls<ByteArray>(SENT_HISTORY)
+    private val sent = arrayOfNulls<SentFrame>(SENT_HISTORY)
     private var sentNext = 0
     private var sentCount = 0
     private var unknownInARow = 0
+    @Volatile private var _lastTxId = 0L
+    @Volatile private var _stopAcks = 0L
+    @Volatile private var _runAcks = 0L
+    @Volatile private var _lastAckedStopTxId = 0L
+    @Volatile private var _lastAckedRunTxId = 0L
 
     override val id: String get() = "smart"
+    override val requiresCommandAck: Boolean get() = true
+    override val stopAcks: Long get() = _stopAcks
+    override val runAcks: Long get() = _runAcks
+    override val lastTxId: Long get() = _lastTxId
+    override val lastAckedStopTxId: Long get() = _lastAckedStopTxId
+    override val lastAckedRunTxId: Long get() = _lastAckedRunTxId
+
+    @Synchronized
+    override fun resetAckState() {
+        sent.fill(null)
+        sentNext = 0
+        sentCount = 0
+        unknownInARow = 0
+        lastActive = null
+        _lastTxId = 0L
+        _stopAcks = 0L
+        _runAcks = 0L
+        _lastAckedStopTxId = 0L
+        _lastAckedRunTxId = 0L
+    }
+
     override fun newRxParser(): FrameParser = SmartStreamParser(Smart.RX_SIZE)
 
     /** Décode la réponse et vérifie qu'elle correspond à ce que Toque a envoyé ([responseError]). */
@@ -397,23 +445,37 @@ class SmartCodec(initialSeq: Int = 0, initialTurboSeq: Int = 0) : BoardCodec {
      */
     @Synchronized
     fun responseError(rx: ByteArray): Int {
-        if (rx[12].toInt() and Smart.STATUS_LID_OR_BOWL != 0) {
-            unknownInARow = 0
-            return 0
-        }
+        val interlock = rx[12].toInt() and Smart.STATUS_LID_OR_BOWL != 0
         val rc = rx[Smart.RX_RETURN_CODE].toInt() and 0xFF
-        if (rc != 0) return Smart.ERR_REFUSED + rc
         val s = rx[7]
         var known = false
         for (k in 1..sentCount) {
-            val tx = sent[(sentNext - k + SENT_HISTORY) % SENT_HISTORY] ?: continue
+            val entry = sent[(sentNext - k + SENT_HISTORY) % SENT_HISTORY] ?: continue
+            val tx = entry.frame
             if (tx[7] != s) continue
             known = true
-            if (Smart.echoes(tx, rx)) {
+            if (rc == 0 && Smart.echoes(tx, rx)) {
                 unknownInARow = 0
+                if (!entry.acked) {
+                    entry.acked = true
+                    if (Smart.isStopFrame(tx)) {
+                        if ((rx[25].toInt() and 0xFF) == 0 && (rx[17].toInt() and 0xFF) == 0 && (rx[28].toInt() and 0xFF) == Smart.FN_STOP) {
+                            _stopAcks++
+                            if (entry.txId > _lastAckedStopTxId) _lastAckedStopTxId = entry.txId
+                        }
+                    } else if (tx.size == Smart.TURBO_SIZE || ((tx[9].toInt() and 0xFF) == Smart.CMD_SET && (tx[19].toInt() and 0xFF) != Smart.FN_STOP)) {
+                        _runAcks++
+                        if (entry.txId > _lastAckedRunTxId) _lastAckedRunTxId = entry.txId
+                    }
+                }
                 return 0
             }
         }
+        if (interlock) {
+            unknownInARow = 0
+            return 0
+        }
+        if (rc != 0) return Smart.ERR_REFUSED + rc
         if (known) {
             unknownInARow = 0
             return Smart.ERR_ECHO
@@ -423,9 +485,10 @@ class SmartCodec(initialSeq: Int = 0, initialTurboSeq: Int = 0) : BoardCodec {
         return if (unknownInARow >= 3) Smart.ERR_FOREIGN else 0
     }
 
-    /** Note une trame émise (même tableau, pas de copie : la boucle ne les modifie pas). */
+    /** Note une trame émise avec un identifiant local monotone (pour la causalité des barrières). */
     private fun remember(frame: ByteArray): ByteArray {
-        sent[sentNext] = frame
+        val id = ++_lastTxId
+        sent[sentNext] = SentFrame(id, frame)
         sentNext = (sentNext + 1) % SENT_HISTORY
         if (sentCount < SENT_HISTORY) sentCount++
         return frame
@@ -500,7 +563,7 @@ class SmartCodec(initialSeq: Int = 0, initialTurboSeq: Int = 0) : BoardCodec {
             // Comme l'appli d'origine : une trame construite au début de l'appui, renvoyée telle
             // quelle jusqu'au relâchement ; compteur de séquence à part, durée fixe 5 s.
             val last = lastActive
-            if (last != null && last.size == Smart.TURBO_SIZE) return remember(last.copyOf())
+            if (last != null && last.size == Smart.TURBO_SIZE) return last.copyOf()
             turboSeq = Smart.nextSeq(turboSeq)
             val f = Smart.buildTurbo(turboSeq)
             lastActive = f.copyOf()
@@ -515,21 +578,26 @@ class SmartCodec(initialSeq: Int = 0, initialTurboSeq: Int = 0) : BoardCodec {
             reverse = program.reverse,
             function = program.function,
             hours = d / 3600, minutes = d / 60 % 60, seconds = d % 60,
-        ) else Smart.buildTx(
-            0,
-            temperatureLevel = smartLevel ?: Smart.levelForToqueLevel(temperatureLevel),
-            speedHalfSteps = speed * 2,
-            reverse = direction == Direction.COUNTER_CLOCKWISE,
-            function = when (operation) {
-                Operation.KNEAD -> Smart.FN_KNEAD
-                Operation.STEAM -> Smart.FN_STEAM
-                Operation.TOAST -> Smart.FN_TOAST
-                else -> Smart.FN_MANUAL
-            },
-            hours = d / 3600, minutes = d / 60 % 60, seconds = d % 60,
-        )
+        ) else {
+            val level = smartLevel ?: Smart.levelForToqueLevel(temperatureLevel)
+            val manualCelsius = if (sendConstantTemperature && operation == Operation.STANDARD && level > 0) Smart.celsiusForLevel(level) else 0
+            Smart.buildTx(
+                0,
+                temperatureLevel = level,
+                celsius = manualCelsius,
+                speedHalfSteps = speed * 2,
+                reverse = direction == Direction.COUNTER_CLOCKWISE,
+                function = when (operation) {
+                    Operation.KNEAD -> Smart.FN_KNEAD
+                    Operation.STEAM -> Smart.FN_STEAM
+                    Operation.TOAST -> Smart.FN_TOAST
+                    else -> Smart.FN_MANUAL
+                },
+                hours = d / 3600, minutes = d / 60 % 60, seconds = d % 60,
+            )
+        }
         val last = lastActive
-        if (last != null && last.size == Smart.TX_SIZE && samePayload(last, candidate)) return remember(last.copyOf())
+        if (last != null && last.size == Smart.TX_SIZE && samePayload(last, candidate)) return last.copyOf()
         seq = Smart.nextSeq(seq)
         candidate[7] = seq.toByte()
         candidate[Smart.TX_L] = Smart.checksum(candidate, Smart.TX_L).toByte()

@@ -196,13 +196,19 @@ class RootSerialTransport(
 ) : Transport {
     companion object {
         const val SMART_DEVICE = "/dev/ttyMT1"
+        const val SMART_R818_DEVICE = "/dev/ttyS2"
         const val SMART_BAUD = 9600
         const val SMART_VENDOR = "com.tecpal.device.mc30"
         const val SMART_FACTORY_APP = "com.tecpal.testapp.mc30"
 
-        /** Liaison du Monsieur Cuisine Smart. */
+        /** Liaison du Monsieur Cuisine Smart (A1 MediaTek). */
         fun forSmart(device: String = SMART_DEVICE, vendorPackage: String? = SMART_VENDOR) = RootSerialTransport(
             device, SMART_BAUD, vendorPackage, listOf(SMART_FACTORY_APP), SmartCodec(),
+        )
+
+        /** Liaison du Monsieur Cuisine Smart C1 (Allwinner R818). */
+        fun forSmartR818(device: String = SMART_R818_DEVICE, vendorPackage: String? = SMART_VENDOR) = RootSerialTransport(
+            device, SMART_BAUD, vendorPackage, listOf(SMART_FACTORY_APP), SmartCodec(sendConstantTemperature = true),
         )
     }
 
@@ -274,10 +280,20 @@ class RootSerialTransport(
             p.outputStream.close()
         } catch (_: IOException) {
         }
+        // Laisse le temps au pont d'émettre ses 3 trames STOP espacées de 200 ms (~650 ms) même en cas d'interruption.
+        val deadline = System.nanoTime() + 900_000_000L
+        var interrupted = false
         try {
-            Thread.sleep(150)
-        } catch (_: InterruptedException) {
+            while (p.isAlive && System.nanoTime() < deadline) {
+                try {
+                    Thread.sleep(50)
+                } catch (_: InterruptedException) {
+                    interrupted = true
+                }
+            }
+        } finally {
+            if (p.isAlive) p.destroy()
+            if (interrupted) Thread.currentThread().interrupt()
         }
-        p.destroy()
     }
 }

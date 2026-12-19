@@ -53,12 +53,18 @@
 - **Not yet**: heating without stirring (speed 0) in manual cooking; importing the stock app's
   database; the list of the base's error codes.
 
-> **SKMS 1200 C1 (Allwinner board, Android 10): not supported yet.** Newer Smarts (the C1, firmware
-> 3090, stock app V2.22) have an Allwinner R818 board instead of the MediaTek one: the root guide does
-> not apply (the PC sees it as `VID_1F3A&PID_EFE8`, Allwinner's flashing mode), its serial port is
-> `/dev/ttyS2` and its frames differ a little. Work on it has started in Camybrith Cooking
-> ([issue #1](https://github.com/Tidusneo24150/camybrith-cooking/issues/1),
-> [pull request #4](https://github.com/Tidusneo/camybrith-cooking/pull/4)); report in #59 if you have one.
+> **SKMS 1200 C1 (Allwinner R818, Android 10): in test.** Newer Smarts (C1, firmware 3090, stock app
+> V2.22, Android 10) use an Allwinner R818 board instead of MediaTek (`VID_1F3A&PID_EFE8` in Allwinner
+> FEL mode). Toque includes the dedicated `MC_SMART_R818` profile (`/dev/ttyS2` at 9600 baud, manual
+> heating Celsius byte, 4 s idle / strict 1.5 s active+paused+stopping comm-loss timeout, and C1-safe
+> Wi-Fi ADB preservation in `toque-su.sh` and `AdbWifi.disableOnBoot`, since Android puts the external USB-A port
+> in Host mode). On Android 10, a small non-destructive Magisk module is also needed on the tablet:
+> 1. Overlay `/vendor/etc/awbms_config` adding `app.toque` to `whitelist:` (Allwinner
+>    `BackgroundManagerService` has `skipService: true` and otherwise drops `app.toque:machine`).
+> 2. Overlay `/system/lib/librx_serial_port_jni.so` neutralizing `serialConfigVminVtime` so CVTE's
+>    system service does not reset `/dev/ttyS2` to `min=128 time=1` every 5 s.
+> Tested on a real C1 under SELinux `Enforcing` (manual cooking, heating, scale/lid/bowl sensors, cold
+> reboot); report results in [#59](https://github.com/Wuki60/MrCuisineVibeConnect/issues/59).
 
 ## Install
 

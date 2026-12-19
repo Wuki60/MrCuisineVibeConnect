@@ -37,6 +37,10 @@ class SmartSimBoard {
     var errorCode = 0
     /** Octet 16 : code retour (3 = la base refuse de tourner). */
     var returnCode = 0
+    /** Décalage artificiel sur la durée renvoyée en écho (test C2). */
+    var echoSecondsDelta = 0
+    /** Force une fonction brute spécifique dans la réponse (test C2), -1 = normalisé. */
+    var forceEchoFunction = -1
     /** La base répond sans reprendre la commande (écho d'un arrêt). */
     var ignoresCommands = false
     /** Décalage des séquences répondues (réponses à des commandes que Toque n'a pas envoyées). */
@@ -84,10 +88,11 @@ class SmartSimBoard {
         r[12] = st.toByte(); r[15] = errorCode.toByte(); r[Smart.RX_RETURN_CODE] = returnCode.toByte()
         r[17] = c.temperatureLevel.toByte()
         r[20] = (temperature shr 8).toByte(); r[21] = temperature.toByte()
-        r[25] = c.speedHalfSteps.toByte(); r[26] = (if (c.reverse) 1 else 0).toByte(); r[28] = c.function.toByte()
+        r[25] = c.speedHalfSteps.toByte(); r[26] = (if (c.reverse) 1 else 0).toByte()
+        r[28] = (if (forceEchoFunction >= 0) forceEchoFunction else Smart.echoFunction(c.function)).toByte()
         val w = weight - tareOffset
         r[30] = (w shr 24).toByte(); r[31] = (w shr 16).toByte(); r[32] = (w shr 8).toByte(); r[33] = w.toByte()
-        r[39] = c.hours.toByte(); r[40] = c.minutes.toByte(); r[41] = c.seconds.toByte()
+        r[39] = c.hours.toByte(); r[40] = c.minutes.toByte(); r[41] = ((c.seconds + echoSecondsDelta) and 0xFF).toByte()
         r[Smart.RX_L] = Smart.checksum(r, Smart.RX_L).toByte()
         return r
     }
@@ -102,10 +107,9 @@ fun decodeAnyTx(f: ByteArray): Smart.Command =
     ) else Smart.decodeTx(f)
 
 /** Banc : contrôleur + codec Smart + carte simulée, cadencés à 200 ms comme l'appli d'origine. */
-class SmartBench(config: ControllerConfig = ControllerConfig()) {
+class SmartBench(config: ControllerConfig = ControllerConfig(), val codec: SmartCodec = SmartCodec()) {
     val clock = FakeClock()
     val board = SmartSimBoard()
-    val codec = SmartCodec()
     val c = MachineController(clock, config)
     val events = ArrayList<MachineEvent>()
     val tx = ArrayList<Pair<Long, Smart.Command>>()
@@ -623,5 +627,219 @@ class SmartControllerTest {
         b.c.turboRelease()
         b.step(600)
         assertEquals("", b.snap.faultCode)
+    }
+
+    @Test fun r818ConstantTemperatureSentOnlyForR818ManualHeating() {
+        val level70 = Mcc.TEMPERATURE_LEVELS.indexOf(70)
+        val mtk = SmartBench(codec = SmartCodec(sendConstantTemperature = false)).ready()
+        assertTrue(mtk.c.startJob(Programs.manual(1, level70, Direction.CLOCKWISE, 60_000)).ok)
+        mtk.step(400)
+        assertEquals(0, mtk.last().celsius)
+        assertEquals("", mtk.snap.faultCode)
+
+        val r818 = SmartBench(codec = SmartCodec(sendConstantTemperature = true)).ready()
+        assertTrue(r818.c.startJob(Programs.manual(1, level70, Direction.CLOCKWISE, 60_000)).ok)
+        r818.step(400)
+        assertEquals(70, r818.last().celsius)
+        assertEquals("", r818.snap.faultCode)
+
+        // Cuisson manuelle froide sur R818 : celsius reste à 0.
+        assertTrue(r818.c.stop().ok)
+        r818.step(2_400)
+        assertTrue(r818.c.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 60_000)).ok)
+        r818.step(400)
+        assertEquals(0, r818.last().celsius)
+    }
+
+    @Test fun r818StaleIdleTimeoutAllowsRestGapsButStopsActiveAndPausedHeatingAt1500ms() {
+        val level70 = Mcc.TEMPERATURE_LEVELS.indexOf(70)
+        val cfg = ControllerConfig(staleMs = 1_500, staleIdleMs = 4_000)
+        val b = SmartBench(cfg, SmartCodec(sendConstantTemperature = true)).ready()
+
+        // Au repos : 2 400 ms de silence ne coupent pas la liaison.
+        b.board.silent = true
+        b.step(2_400)
+        assertEquals(LinkState.READY, b.c.link)
+        assertEquals("", b.snap.faultCode)
+
+        // Au-delà de 4 000 ms au repos : liaison perdue (sans fausse alerte cuisson).
+        b.step(1_800)
+        assertEquals(LinkState.LOST, b.c.link)
+
+        // Reprise et cuisson manuelle chauffante : 1 600 ms de silence coupe tout et arrête la chauffe.
+        b.board.silent = false
+        b.ready()
+        assertTrue(b.c.startJob(Programs.manual(1, level70, Direction.CLOCKWISE, 60_000)).ok)
+        b.step(400)
+        assertEquals(70, b.last().celsius)
+        b.board.silent = true
+        b.step(1_600)
+        assertEquals(LinkState.LOST, b.c.link)
+        assertEquals(FaultCode.COMM_LOST.name, b.snap.faultCode)
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
+        assertEquals("plus aucune chauffe demandée après défaut", 0, b.last().temperatureLevel)
+        assertEquals(0, b.last().celsius)
+        assertEquals(0, b.last().function)
+
+        // En pause : le délai strict de 1 500 ms s'applique aussi.
+        b.board.silent = false
+        b.ready()
+        assertTrue(b.c.acknowledgeFault().ok)
+        b.c.clearFinished()
+        assertTrue(b.c.startJob(Programs.manual(1, level70, Direction.CLOCKWISE, 60_000)).ok)
+        b.step(400)
+        assertTrue(b.c.pause().ok)
+        b.step(400)
+        assertEquals(JobState.PAUSED.name, b.snap.jobState)
+        b.board.silent = true
+        b.step(1_600)
+        assertEquals(LinkState.LOST, b.c.link)
+        assertEquals(FaultCode.COMM_LOST.name, b.snap.faultCode)
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
+        assertEquals(0, b.last().temperatureLevel)
+    }
+
+    @Test fun c1StopAckRequiredForBarrierAndStoppingUsesStrictTimeout() {
+        val b = SmartBench(
+            config = ControllerConfig(staleMs = 1_500, staleIdleMs = 4_000, stopTimeoutMs = 1_200),
+            codec = SmartCodec(sendConstantTemperature = true),
+        ).ready()
+
+        // C1 : une réponse STOP avec une séquence étrangère/ancienne ne satisfait pas la barrière STOP.
+        assertTrue(b.c.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 4_000)).ok)
+        val stopAcksBefore = b.codec.stopAcks
+        b.board.seqShift = 40 // séquence inconnue -> ne doit PAS incrémenter stopAcks
+        b.step(200)
+        assertEquals(stopAcksBefore, b.codec.stopAcks)
+        assertEquals("barrière non franchie sans accusé STOP", JobState.STARTING.name, b.snap.jobState)
+
+        // Dès que la base accuse réception du STOP envoyé, le programme peut démarrer.
+        b.board.seqShift = 0
+        b.step(200)
+        assertTrue(b.codec.stopAcks > stopAcksBefore)
+        b.step(400)
+        assertEquals(JobState.RUNNING.name, b.snap.jobState)
+
+        // M1 : en fin de programme (STOPPING), un silence > 1 500 ms coupe immédiatement (pas 4 000 ms).
+        b.step(4_000)
+        // Lance un programme court pour atteindre STOPPING puis couper la liaison avant l'accusé STOP.
+        b.c.clearFinished()
+        val b2 = SmartBench(
+            config = ControllerConfig(staleMs = 1_500, staleIdleMs = 4_000, stopTimeoutMs = 3_000),
+            codec = SmartCodec(sendConstantTemperature = true),
+        ).ready()
+        assertTrue(b2.c.startJob(Programs.manual(1, 0, Direction.CLOCKWISE, 1_000)).ok)
+        b2.step(1_200)
+        assertEquals(JobState.RUNNING.name, b2.snap.jobState)
+        b2.board.silent = true
+        b2.step(1_800)
+        assertEquals(LinkState.LOST, b2.c.link)
+        assertEquals(FaultCode.COMM_LOST.name, b2.snap.faultCode)
+    }
+
+    @Test fun c2CountdownAndNormalizedFunctionEchoesAndTimerHeldUntilAck() {
+        // C2a : mauvais compte à rebours en écho -> panne immédiate ERR_ECHO.
+        val b = SmartBench(codec = SmartCodec(sendConstantTemperature = true)).ready()
+        assertTrue(b.c.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 15_000)).ok)
+        b.step(400)
+        b.board.echoSecondsDelta = 1
+        b.step(200)
+        assertEquals(FaultCode.BOARD_ERROR.name, b.snap.faultCode)
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
+        b.step(200) // trame suivante après la panne : STOP immédiat
+        assertEquals(0, b.last().function)
+
+        // C2b : fonction non normalisée inattendue (ex. 99 au lieu de 1) -> panne immédiate ERR_ECHO.
+        val b2 = SmartBench(codec = SmartCodec(sendConstantTemperature = true)).ready()
+        assertTrue(b2.c.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 15_000)).ok)
+        b2.step(400)
+        b2.board.forceEchoFunction = 99
+        b2.step(200)
+        assertEquals(FaultCode.BOARD_ERROR.name, b2.snap.faultCode)
+        assertEquals(JobState.ABORTED.name, b2.snap.jobState)
+
+        // C2c : le minuteur ne décompte pas tant que le réglage actif n'est pas acquitté.
+        val b3 = SmartBench(codec = SmartCodec(sendConstantTemperature = true)).ready()
+        assertTrue(b3.c.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 10_000)).ok)
+        b3.step(200) // envoie le STOP barrière et reçoit son accusé
+        assertEquals(JobState.STARTING.name, b3.snap.jobState)
+        b3.board.silent = true // empêche l'accusé du premier réglage actif
+        b3.step(200) // passe en RUNNING et envoie le réglage actif, sans réponse
+        assertEquals(JobState.RUNNING.name, b3.snap.jobState)
+        b3.step(600) // toujours aucun accusé actif : le minuteur reste strictement à 0
+        assertEquals("minuteur figé avant premier accusé", 0L, b3.snap.elapsedMs)
+        b3.board.silent = false
+        b3.step(400) // accusé reçu : le minuteur commence à décompter
+        assertTrue("minuteur avance après accusé", b3.snap.elapsedMs > 0L)
+    }
+
+    @Test fun c1DelayedAndDuplicateStopRepliesCannotSatisfyBarrierAndManualStopWaitsForAck() {
+        val b = SmartBench(
+            config = ControllerConfig(staleMs = 1_500, staleIdleMs = 4_000, stopTimeoutMs = 1_000),
+            codec = SmartCodec(sendConstantTemperature = true),
+        ).ready()
+
+        // Capture une réponse STOP d'avant la barrière.
+        b.clock.now += 200
+        val preBarrierStopTx = b.c.tick()
+        val retainedStopReply = b.board.feed(preBarrierStopTx).single()
+
+        // Démarre un programme : crée une barrière avec afterTxId = preBarrierStopTx.
+        assertTrue(b.c.startJob(Programs.manual(2, 0, Direction.CLOCKWISE, 10_000)).ok)
+        assertEquals(JobState.STARTING.name, b.snap.jobState)
+
+        // Livre la réponse STOP d'avant la barrière, puis la rejoue en double : ne doit PAS ouvrir la barrière.
+        b.board.silent = true
+        b.c.onBytes(retainedStopReply)
+        b.c.onBytes(retainedStopReply)
+        b.step(200)
+        assertEquals("une réponse STOP antérieure ne franchit pas la barrière", JobState.STARTING.name, b.snap.jobState)
+
+        // Dès que la base accuse le STOP émis APRÈS la barrière, le programme démarre.
+        b.board.silent = false
+        b.step(400)
+        assertEquals(JobState.RUNNING.name, b.snap.jobState)
+
+        // Arrêt manuel : entre en STOPPING ; un deuxième stop() est idempotent et ne saute pas la confirmation.
+        b.step(600)
+        b.board.silent = true
+        assertTrue(b.c.stop().ok)
+        assertEquals(JobState.STOPPING.name, b.snap.jobState)
+        assertTrue(b.c.stop().ok)
+        assertEquals("stop() répété reste en STOPPING tant que non acquitté", JobState.STOPPING.name, b.snap.jobState)
+
+        // Sans accusé STOP avant stopTimeoutMs : faute STOP_TIMEOUT (ou COMM_LOST si silence > staleMs).
+        b.step(1_200)
+        assertTrue("un arrêt non acquitté finit en faute", b.snap.hasFault)
+        assertEquals(JobState.ABORTED.name, b.snap.jobState)
+    }
+
+    @Test fun c2DelayedPreviousPhaseRunReplyCannotReleaseNewPhaseTimer() {
+        val b = SmartBench(
+            config = ControllerConfig(staleMs = 2_000, staleIdleMs = 4_000, stopTimeoutMs = 1_500),
+            codec = SmartCodec(sendConstantTemperature = true),
+        ).ready()
+        val phase1 = app.toque.core.machine.Phase(app.toque.core.machine.Setting(app.toque.core.protocol.Operation.STANDARD, 1, 0, Direction.CLOCKWISE), 1_000)
+        val phase2 = app.toque.core.machine.Phase(app.toque.core.machine.Setting(app.toque.core.protocol.Operation.STANDARD, 3, 0, Direction.CLOCKWISE), 5_000)
+        val spec = app.toque.core.machine.JobSpec(app.toque.core.machine.JobKind.MANUAL, "Chained", listOf(phase1, phase2), 6_000, cyclic = false)
+
+        assertTrue(b.c.startJob(spec).ok)
+        b.step(1_000) // franchit la barrière STOP et avance phase 1 jusqu'à 600 ms
+        // Capture une réponse de phase 1 sans la livrer tout de suite.
+        b.clock.now += 200
+        val p1Tx = b.c.tick() // elapsed = 800 ms (phase 0)
+        val retainedP1Reply = b.board.feed(p1Tx).single()
+        b.c.onBytes(retainedP1Reply)
+
+        // Au tick suivant (elapsed = 1000 ms), advancePhase bascule en phase 2 (vitesse 3) :
+        // on coupe la réponse de la base AVANT ce tick pour que phase 2 ne soit jamais acquittée.
+        b.board.silent = true
+        b.step(200)
+        assertEquals(1, b.snap.phaseIndex)
+        val elapsedAtP2Start = b.snap.elapsedMs
+        // Livre en retard la réponse de phase 1 : ne doit PAS débloquer le minuteur de phase 2 !
+        b.c.onBytes(retainedP1Reply)
+        b.step(400)
+        assertEquals("le minuteur de phase 2 reste figé malgré un ancien écho de phase 1", elapsedAtP2Start, b.snap.elapsedMs)
     }
 }

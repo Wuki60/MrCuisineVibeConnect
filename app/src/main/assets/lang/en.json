@@ -1138,5 +1138,14 @@
   "Certificat du serveur Tandoor non reconnu": "Tandoor server certificate not recognised",
   "Source": "Source",
   "fin %s": "ends %s",
-  "fin estimée vers %s": "estimated end around %s"
+  "fin estimée vers %s": "estimated end around %s",
+  "indices contradictoires entre l'appli et la carte": "conflicting clues between stock app and board",
+  "carte R818 détectée mais port %s absent": "R818 board detected but port %s is missing",
+  "carte Allwinner R818, appli %s": "Allwinner R818 board, stock app %s",
+  "ports série ambigus (%s et %s)": "ambiguous serial ports (%s and %s)",
+  "Android 10, port %s": "Android 10, port %s",
+  "indices contradictoires entre Android et le port %s": "conflicting clues between Android and port %s",
+  "carte Smart non confirmée sur Android 10+": "Smart board not confirmed on Android 10+",
+  "Android 10, R818, port %s": "Android 10, R818, port %s",
+  "La base n'a pas confirmé la commande : tout est arrêté": "The base did not confirm the command: everything is stopped"
 }

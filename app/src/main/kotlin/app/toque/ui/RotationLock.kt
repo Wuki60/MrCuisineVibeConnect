@@ -22,7 +22,7 @@ object RotationLock {
     @Volatile private var done = false
 
     fun apply(a: Activity, prefs: Prefs, log: (String) -> Unit) {
-        if (done || RobotProfiles.active !== RobotProfiles.MC_SMART || !prefs.robotConfirmed || prefs.mode != Prefs.Mode.HARDWARE) return
+        if (done || !RobotProfiles.active.isSmart || !prefs.robotConfirmed || prefs.mode != Prefs.Mode.HARDWARE) return
         @Suppress("DEPRECATION")
         val rotation = a.windowManager.defaultDisplay.rotation
         // Pas encore en paysage (fenêtre en cours de création) : on attendra le prochain retour au premier plan.

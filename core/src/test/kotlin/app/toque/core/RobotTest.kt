@@ -147,4 +147,46 @@ class RobotTest {
         val ms = (System.nanoTime() - t0) / 1_000_000
         assertTrue("$ms ms", ms < 200)
     }
+
+    @Test fun r818ProfileAndDetectionDistinguishA1FromC1AndRefuseAmbiguous() {
+        val c1 = RobotProfiles.MC_SMART_R818
+        assertEquals("/dev/ttyS2" to 9600, c1.serialDevice to c1.baud)
+        assertEquals(200L, c1.framePeriodMs)
+        assertEquals(4_000L, c1.staleIdleMs)
+        assertEquals(1_500L, RobotProfiles.MC_SMART.staleIdleMs)
+        assertEquals("MC3.0", c1.lidlDevice)
+        assertTrue(c1.isSmart)
+        assertTrue(RobotProfiles.MC_SMART.isSmart)
+        assertFalse(RobotProfiles.MC_CONNECT.isSmart)
+        assertTrue((c1.newCodec() as SmartCodec).sendConstantTemperature)
+        assertFalse((RobotProfiles.MC_SMART.newCodec() as SmartCodec).sendConstantTemperature)
+
+        // C1 confirmé : appli mc30 + carte Allwinner R818 (peony / sun50i / SW0801K) + /dev/ttyS2.
+        assertSame(c1, RobotDetector.detect(DeviceFacts(
+            setOf("com.tecpal.device.mc30"), 29, setOf("/dev/ttyS2"),
+            boardPlatform = "peony", hardware = "sun50iw10p1", productModel = "QUAD-CORE R818 SW0801K",
+        )).profile)
+        // C1 sans appli d'origine : Android 10 + carte R818 + /dev/ttyS2.
+        assertSame(c1, RobotDetector.detect(DeviceFacts(
+            emptySet(), 29, setOf("/dev/ttyS2"), boardPlatform = "peony",
+        )).profile)
+        // A1 confirmé : appli mc30 + Android 8.1 + /dev/ttyMT1.
+        assertSame(RobotProfiles.MC_SMART, RobotDetector.detect(DeviceFacts(
+            setOf("com.tecpal.device.mc30"), 27, setOf("/dev/ttyMT1"), boardPlatform = "mt8167",
+        )).profile)
+
+        // Indices contradictoires ou ambigus : jamais de choix automatique.
+        assertNull("R818 sans /dev/ttyS2", RobotDetector.detect(DeviceFacts(
+            setOf("com.tecpal.device.mc30"), 29, setOf("/dev/ttyMT1"), boardPlatform = "peony",
+        )).profile)
+        assertNull("deux ports sans indice carte", RobotDetector.detect(DeviceFacts(
+            setOf("com.tecpal.device.mc30"), 29, setOf("/dev/ttyMT1", "/dev/ttyS2"),
+        )).profile)
+        assertNull("Android 10 sans port ni indice R818", RobotDetector.detect(DeviceFacts(
+            setOf("com.tecpal.device.mc30"), 29, emptySet(),
+        )).profile)
+        assertNull("Connect sur carte R818", RobotDetector.detect(DeviceFacts(
+            setOf("de.silpion.mc2"), 29, setOf("/dev/ttyS2"), boardPlatform = "peony",
+        )).profile)
+    }
 }

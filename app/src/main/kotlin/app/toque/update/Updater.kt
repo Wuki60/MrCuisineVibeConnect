@@ -45,7 +45,7 @@ class Updater(private val context: Context) {
      */
     private val smartApk: Boolean
         get() = context.applicationInfo.flags and ApplicationInfo.FLAG_VM_SAFE_MODE != 0 ||
-            ToqueApp.of(context).prefs.robot === RobotProfiles.MC_SMART
+            ToqueApp.of(context).prefs.robot.isSmart
 
     /** Dernière version publiée (lève [Failure] avec un message lisible). */
     fun latest(): Release {

@@ -92,6 +92,8 @@ class RobotProfile(
      * trame : à 100 ms, la commande suivante arriverait pendant sa réponse.
      */
     val framePeriodMs: Long = 100,
+    /** Silence maximal toléré au repos (sans cuisson ni Turbo) ; en marche/pause, staleMs (1,5 s) reste strict. */
+    val staleIdleMs: Long = 1_500,
 ) {
     /** Nouveau codec (avec son propre compteur de séquence) pour une liaison. */
     fun newCodec(): BoardCodec = codecFactory()
@@ -100,6 +102,7 @@ class RobotProfile(
     val validator: BoardCodec by lazy { codecFactory() }
 
     val displayName: String get() = "$brand $name"
+    val isSmart: Boolean get() = lidlDevice == "MC3.0"
 }
 
 object RobotProfiles {
@@ -155,7 +158,32 @@ object RobotProfiles {
         framePeriodMs = 200,
     )
 
-    val ALL: List<RobotProfile> = listOf(MC_CONNECT, MC_SMART)
+    /**
+     * Monsieur Cuisine Smart C1 (SKMS 1200 C1, carte Allwinner R818 / peony, Android 10) :
+     * port /dev/ttyS2 à 9600 bauds, même protocole que le Smart A1 avec température en °C en
+     * cuisson manuelle et tolérance au repos élargie (4 s) pour les micro-rebonds du bol vide.
+     */
+    val MC_SMART_R818 = RobotProfile(
+        id = "mc-smart-r818",
+        brand = "Monsieur Cuisine",
+        name = "Smart C1 (R818)",
+        models = listOf("SKMS 1200 C1"),
+        serialDevice = "/dev/ttyS2",
+        baud = 9600,
+        vendorPackage = "com.tecpal.device.mc30",
+        extraStopPackages = listOf("com.tecpal.testapp.mc30"),
+        vendorHardwareService = "SerialPortMC30Service",
+        capabilities = MC_SMART.capabilities,
+        lidlDevice = "MC3.0",
+        stockImport = false,
+        tested = false,
+        codecFactory = { SmartCodec(sendConstantTemperature = true) },
+        credit = "topes1 (R818 /dev/ttyS2), Flav974, Tidusneo24150",
+        framePeriodMs = 200,
+        staleIdleMs = 4_000,
+    )
+
+    val ALL: List<RobotProfile> = listOf(MC_CONNECT, MC_SMART, MC_SMART_R818)
 
     fun byId(id: String?): RobotProfile? = ALL.firstOrNull { it.id == id }
 
@@ -170,9 +198,18 @@ object RobotProfiles {
 data class DeviceFacts(
     val installedPackages: Set<String>,
     val sdkInt: Int,
-    /** Fichiers de périphérique présents parmi ceux des fiches (« /dev/ttyMT1 »). */
+    /** Fichiers de périphérique présents parmi ceux des fiches (« /dev/ttyMT1 », « /dev/ttyS2 »). */
     val serialDevices: Set<String> = emptySet(),
-)
+    val boardPlatform: String = "",
+    val hardware: String = "",
+    val productModel: String = "",
+) {
+    val isR818Board: Boolean
+        get() = boardPlatform.equals("peony", ignoreCase = true) ||
+            hardware.lowercase().startsWith("sun50i") ||
+            productModel.contains("R818", ignoreCase = true) ||
+            productModel.contains("SW0801K", ignoreCase = true)
+}
 
 class Detection(val profile: RobotProfile?, val reason: String) {
     val found: Boolean get() = profile != null
@@ -184,18 +221,39 @@ class Detection(val profile: RobotProfile?, val reason: String) {
  */
 object RobotDetector {
     fun detect(f: DeviceFacts): Detection {
-        val byApp = RobotProfiles.ALL.filter { p -> p.vendorPackage in f.installedPackages }
-        if (byApp.size == 1) {
-            val p = byApp[0]
-            return Detection(p, tr("appli d'origine %s installée", p.vendorPackage))
+        val hasConnect = RobotProfiles.MC_CONNECT.vendorPackage in f.installedPackages
+        val hasSmart = RobotProfiles.MC_SMART.vendorPackage in f.installedPackages
+        if (hasConnect && hasSmart) return Detection(null, tr("plusieurs applis d'origine installées"))
+        if (hasConnect) {
+            if (f.isR818Board) return Detection(null, tr("indices contradictoires entre l'appli et la carte"))
+            return Detection(RobotProfiles.MC_CONNECT, tr("appli d'origine %s installée", RobotProfiles.MC_CONNECT.vendorPackage))
         }
-        if (byApp.size > 1) return Detection(null, tr("plusieurs applis d'origine installées"))
-        // Sans appli d'origine (désinstallée) : la version d'Android de la tablette d'origine.
+        if (hasSmart) {
+            val hasMtkPort = RobotProfiles.MC_SMART.serialDevice in f.serialDevices
+            val hasR818Port = RobotProfiles.MC_SMART_R818.serialDevice in f.serialDevices
+            if (f.isR818Board) {
+                if (f.serialDevices.isNotEmpty() && !hasR818Port)
+                    return Detection(null, tr("carte R818 détectée mais port %s absent", RobotProfiles.MC_SMART_R818.serialDevice))
+                return Detection(RobotProfiles.MC_SMART_R818, tr("carte Allwinner R818, appli %s", RobotProfiles.MC_SMART_R818.vendorPackage))
+            }
+            if (hasR818Port && hasMtkPort) return Detection(null, tr("ports série ambigus (%s et %s)", RobotProfiles.MC_SMART.serialDevice, RobotProfiles.MC_SMART_R818.serialDevice))
+            if (hasR818Port && f.sdkInt >= 29)
+                return Detection(RobotProfiles.MC_SMART_R818, tr("Android 10, port %s", RobotProfiles.MC_SMART_R818.serialDevice))
+            if (hasR818Port && f.sdkInt < 29)
+                return Detection(null, tr("indices contradictoires entre Android et le port %s", RobotProfiles.MC_SMART_R818.serialDevice))
+            if (f.sdkInt >= 29 && !hasMtkPort)
+                return Detection(null, tr("carte Smart non confirmée sur Android 10+"))
+            return Detection(RobotProfiles.MC_SMART, tr("appli d'origine %s installée", RobotProfiles.MC_SMART.vendorPackage))
+        }
+        // Sans appli d'origine (désinstallée) : la version d'Android, la carte et le port de la fiche.
         return when {
-            f.sdkInt == 23 && RobotProfiles.MC_CONNECT.serialDevice in f.serialDevices ->
+            f.sdkInt == 23 && !f.isR818Board && RobotProfiles.MC_CONNECT.serialDevice in f.serialDevices ->
                 Detection(RobotProfiles.MC_CONNECT, tr("Android 6, port %s", RobotProfiles.MC_CONNECT.serialDevice))
-            f.sdkInt == 27 && RobotProfiles.MC_SMART.serialDevice in f.serialDevices ->
+            f.sdkInt == 27 && !f.isR818Board && RobotProfiles.MC_SMART.serialDevice in f.serialDevices &&
+                RobotProfiles.MC_SMART_R818.serialDevice !in f.serialDevices ->
                 Detection(RobotProfiles.MC_SMART, tr("Android 8.1, port %s", RobotProfiles.MC_SMART.serialDevice))
+            f.sdkInt == 29 && f.isR818Board && RobotProfiles.MC_SMART_R818.serialDevice in f.serialDevices ->
+                Detection(RobotProfiles.MC_SMART_R818, tr("Android 10, R818, port %s", RobotProfiles.MC_SMART_R818.serialDevice))
             else -> Detection(null, tr("aucune appli d'origine connue"))
         }
     }

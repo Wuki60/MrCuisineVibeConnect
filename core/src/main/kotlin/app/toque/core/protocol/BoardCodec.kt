@@ -81,6 +81,30 @@ interface BoardCodec {
      * lui-même, sauf en démo d'un autre robot que le Connect (`DemoCodec`).
      */
     val rules: BoardCodec get() = this
+
+    /**
+     * Vrai si le contrôleur doit exiger un accusé explicite des commandes STOP et des réglages
+     * actifs (Smart : pas de capteur de régime indépendant, l'état est un écho de commande).
+     */
+    val requiresCommandAck: Boolean get() = false
+
+    /** Nombre d'accusés STOP confirmés (séquence connue, vitesse 0, chauffe 0, fonction STOP). */
+    val stopAcks: Long get() = 0L
+
+    /** Nombre d'accusés de réglages actifs confirmés (séquence connue et écho conforme). */
+    val runAcks: Long get() = 0L
+
+    /** Identifiant monotone de la dernière trame émise (0 avant toute émission). */
+    val lastTxId: Long get() = 0L
+
+    /** Plus grand [lastTxId] d'une trame STOP effectivement acquittée. */
+    val lastAckedStopTxId: Long get() = 0L
+
+    /** Plus grand [lastTxId] d'une trame active effectivement acquittée. */
+    val lastAckedRunTxId: Long get() = 0L
+
+    /** Réinitialise le suivi d'accusés à l'ouverture d'un transport. */
+    fun resetAckState() {}
 }
 
 /** Découpage d'un flux d'octets en trames complètes et vérifiées. */

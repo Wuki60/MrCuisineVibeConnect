@@ -56,13 +56,19 @@
 - **Pas encore** : chauffe sans mélange (vitesse 0) en cuisson manuelle ; import de la base de
   l'appli d'origine ; liste des codes d'erreur de la base.
 
-> **SKMS 1200 C1 (carte Allwinner, Android 10) : pas encore pris en charge.** Les Smart plus récents
-> (le C1, firmware 3090, appli d'origine V2.22) ont une carte Allwinner R818 au lieu de la MediaTek :
-> le guide de root ne s'applique pas (le PC le voit comme `VID_1F3A&PID_EFE8`, le mode de flashage
-> d'Allwinner), son port série est `/dev/ttyS2` et ses trames diffèrent un peu. Un travail a commencé
-> dans Camybrith Cooking ([issue #1](https://github.com/Tidusneo24150/camybrith-cooking/issues/1),
-> [pull request #4](https://github.com/Tidusneo/camybrith-cooking/pull/4)) ; faites un retour dans #59
-> si vous en avez un.
+> **SKMS 1200 C1 (Allwinner R818, Android 10) : en test.** Les Smart plus récents (C1, firmware 3090,
+> appli d'origine V2.22, Android 10) ont une carte Allwinner R818 au lieu de la MediaTek
+> (`VID_1F3A&PID_EFE8` en mode FEL Allwinner). Toque inclut le profil dédié `MC_SMART_R818`
+> (`/dev/ttyS2` à 9600 bauds, octet de température en °C en cuisson manuelle, délai de perte de liaison
+> de 4 s au repos et strict de 1,5 s en marche/pause/arrêt, et préservation d'ADB par Wi-Fi sur C1 dans
+> `toque-su.sh` et `AdbWifi.disableOnBoot`, le port USB-A externe passant en mode hôte sous Android). Sur Android
+> 10, un petit module Magisk non destructif est également nécessaire sur la tablette :
+> 1. Surcharge de `/vendor/etc/awbms_config` ajoutant `app.toque` dans `whitelist:` (`BackgroundManagerService`
+>    d'Allwinner bloque sinon `app.toque:machine`).
+> 2. Surcharge de `/system/lib/librx_serial_port_jni.so` neutralisant `serialConfigVminVtime` pour éviter
+>    que le service système CVTE ne remette `/dev/ttyS2` à `min=128 time=1` toutes les 5 s.
+> Testé sur un vrai C1 sous SELinux `Enforcing` (cuisson manuelle, chauffe, balance/couvercle/bol,
+> redémarrage à froid) ; faites vos retours dans [#59](https://github.com/Wuki60/MrCuisineVibeConnect/issues/59).
 
 ## Installer
 

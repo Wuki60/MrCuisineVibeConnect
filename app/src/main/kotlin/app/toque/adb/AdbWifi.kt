@@ -92,7 +92,13 @@ object AdbWifi {
      */
     fun disableOnBoot(log: Logbook? = null) {
         if (chosenThisBoot) return
-        val r = shell("S=\$(getprop service.adb.tcp.port); P=\$(getprop persist.adb.tcp.port)\n" +
+        val r = shell("PLAT=\"\$(getprop ro.board.platform) \$(getprop ro.hardware) \$(getprop ro.product.model)\"; SDK=\$(getprop ro.build.version.sdk)\n" +
+            "KEEP=0\n" +
+            "case \"\$PLAT\" in *r818*|*R818*|*sun50i*|*peony*) KEEP=1 ;; esac\n" +
+            "[ -f /data/adb/service.d/99-adb-wifi.sh ] && KEEP=1\n" +
+            "[ -n \"\$SDK\" ] && [ \"\$SDK\" -ge 29 ] 2>/dev/null && [ -e /dev/ttyS2 ] && KEEP=1\n" +
+            "[ \"\$KEEP\" = 1 ] && exit 0\n" +
+            "S=\$(getprop service.adb.tcp.port); P=\$(getprop persist.adb.tcp.port)\n" +
             "if { [ -n \"\$P\" ] && [ \"\$P\" != -1 ]; } || { [ -n \"\$S\" ] && [ \"\$S\" != -1 ]; }; then\n" +
             "  setprop persist.adb.tcp.port -1; setprop service.adb.tcp.port -1; stop adbd; start adbd; echo RESET\n" +
             "fi", 8_000)
