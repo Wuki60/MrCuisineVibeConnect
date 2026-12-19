@@ -35,6 +35,7 @@ import app.toque.core.recipes.McOnline
 import app.toque.recipes.OnlineSync
 import app.toque.recipes.SyncProgress
 import app.toque.recipes.RecipeFiles
+import app.toque.recipes.WebEditor
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
 import app.toque.core.qr.QrCode
@@ -59,7 +60,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     enum class Family { SCREEN, KNOB_SOUNDS, RECIPES, COOKING, SAFETY, PHONE, LANGUAGE_TIME, UPDATES, ADVANCED, SUPPORT }
 
     /** D'où viennent les recettes : une pastille chacune, en haut de la famille « Recettes ». Mealie est dans « Autres ». */
-    private enum class Source { LIDL, SITE, MEALIE, TANDOOR, MINE, STOCK }
+    private enum class Source { LIDL, SITE, MEALIE, TANDOOR, WEB, MINE, STOCK }
 
     override val title = tr("Réglages")
     /** La famille ouverte. */
@@ -122,6 +123,19 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var mealieButtons: LinearLayout
     private lateinit var tandoorText: TextView
     private lateinit var tandoorButtons: LinearLayout
+    private lateinit var webEditorBox: LinearLayout
+    private lateinit var webEditorQr: QrView
+    private lateinit var webEditorStatus: TextView
+    private lateinit var webEditorKey: TextView
+    private lateinit var mqttBox: LinearLayout
+    private lateinit var mqttHostRow: LinearLayout
+    private lateinit var mqttTopicRow: LinearLayout
+    private lateinit var mqttHost: EditText
+    private lateinit var mqttPort: EditText
+    private lateinit var mqttUser: EditText
+    private lateinit var mqttPass: EditText
+    private lateinit var mqttTopic: EditText
+    private lateinit var mqttStatus: TextView
     /** Code QR de la page « Soutien » : calculé à la première ouverture de la famille seulement. */
     private lateinit var supportQr: QrView
 
@@ -367,6 +381,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Source.SITE -> communityPage(page)
                 Source.MEALIE -> mealiePage(page)
                 Source.TANDOOR -> tandoorPage(page)
+                Source.WEB -> webEditorPage(page)
                 Source.MINE -> myRecipesPage(page)
                 Source.STOCK -> stockAppPage(page)
             }
@@ -384,9 +399,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Source.SITE -> "toqueapp.org"
                 Source.MEALIE -> "Mealie"
                 Source.TANDOOR -> "Tandoor"
+                Source.WEB -> tr("Éditeur web")
                 Source.MINE -> tr("Mes recettes")
                 Source.STOCK -> tr("Appli d'origine")
-            }, source == s) { source = s; renderSources() }.apply { setPadding(Ui.u(15), Ui.u(10), Ui.u(15), Ui.u(10)) },
+            }, source == s) { source = s; renderSources(); if (s == Source.WEB) refreshWebEditor() }.apply { setPadding(Ui.u(15), Ui.u(10), Ui.u(15), Ui.u(10)) },
                 Ui.lp(Ui.WRAP, Ui.WRAP, r = if (s == Source.values().last()) 0 else 8))
             sourcePages[s.ordinal].visibility = if (source == s) View.VISIBLE else View.GONE
         }
@@ -559,6 +575,55 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 a.toast(tr("Serveur Tandoor délié"))
             }
         })
+    }
+
+    /** Éditeur web local et importateur Thermomix (URL, texte collé, data.json), accessible sur le Wi-Fi. */
+    private fun webEditorPage(p: LinearLayout) {
+        p.addView(toggle(tr("Activer l'éditeur web et l'import Thermomix"), a.prefs.webEditorEnabled) { on ->
+            a.prefs.webEditorEnabled = on
+            WebEditor.apply(a.app) { view.post { refreshWebEditor() } }
+            refreshWebEditor()
+        }, Ui.lp(t = 8))
+        p.addView(hint(tr("Créez ou importez des recettes (URL, texte Thermomix ou data.json) depuis un ordinateur ou un téléphone sur le même Wi-Fi.")),
+            Ui.lp(t = 4, b = 8))
+        webEditorBox = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        webEditorQr = QrView(c)
+        webEditorBox.addView(webEditorQr, LinearLayout.LayoutParams(Ui.u(200), Ui.u(200)).apply { rightMargin = Ui.u(20) })
+        val col = Ui.vertical(c)
+        webEditorStatus = Ui.text(c, "", 18f, Ui.TEXT, Ui.MEDIUM).apply { setLineSpacing(0f, 1.15f) }
+        col.addView(webEditorStatus)
+        webEditorKey = Ui.text(c, "", 17f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }
+        col.addView(webEditorKey, Ui.lp(t = 6, b = 12))
+        col.addView(Ui.button(c, tr("Nouvelle clé"), Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 48, textSize = 17f) {
+            a.prefs.regenerateWebEditorCode()
+            refreshWebEditor()
+            a.toast(tr("Nouvelle clé générée"), Ui.OK)
+        })
+        webEditorBox.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        p.addView(webEditorBox, Ui.lp(t = 8, b = 8))
+        refreshWebEditor()
+    }
+
+    private fun refreshWebEditor() {
+        if (!::webEditorBox.isInitialized) return
+        val enabled = a.prefs.webEditorEnabled
+        webEditorBox.visibility = if (enabled) View.VISIBLE else View.GONE
+        if (!enabled) return
+        val code = a.prefs.webEditorCode
+        val url = WebEditor.urls().firstOrNull()
+        val err = WebEditor.error
+        webEditorStatus.setTextColor(if (err.isNotEmpty()) Ui.WARN else Ui.TEXT)
+        webEditorStatus.text = when {
+            err.isNotEmpty() -> tr("Éditeur web indisponible : %s", err)
+            url == null -> tr("Connectez le robot au Wi-Fi pour obtenir l'adresse.")
+            WebEditor.running -> url
+            else -> tr("Démarrage sur %s…", url)
+        }
+        webEditorKey.text = tr("Clé d'accès : %s", code)
+        webEditorQr.visibility = if (url != null && err.isEmpty()) View.VISIBLE else View.GONE
+        if (url != null && err.isEmpty()) {
+            webEditorQr.code = try { QrCode.encode("$url/?code=$code") } catch (_: Throwable) { null }
+        }
     }
 
     /** Les recettes écrites sur ce robot : un fichier pour les sauvegarder ou les passer à un autre robot. */
@@ -764,6 +829,82 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             if (comp != null) comp.setRemoteStart(on) else a.prefs.remoteStart = on
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Un téléphone appairé peut lancer une cuisson manuelle, couvercle fermé et bol en place.")), Ui.lp(t = 4, b = 8))
+
+        group(p, "Home Assistant (MQTT)")
+        p.addView(toggle(tr("Publier l'état vers Home Assistant (MQTT)"), a.prefs.mqttEnabled) { on ->
+            a.prefs.mqttEnabled = on
+            renderMqttBox()
+            a.app.homeAssistant.restart()
+        }, Ui.lp(t = 8))
+        p.addView(hint(tr("Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.")),
+            Ui.lp(t = 4, b = 8))
+        mqttBox = Ui.vertical(c)
+        val revealMqtt: (View, Boolean) -> Unit = { _, has ->
+            if (has && a.keyboardHeight > 0) Ui.revealInScroll(pane, mqttHostRow, mqttTopicRow, 10)
+        }
+        mqttHostRow = Ui.horizontal(c)
+        mqttHost = field(a.prefs.mqttHost, tr("Adresse du serveur MQTT")).apply {
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttPort = field(a.prefs.mqttPort.toString(), "Port").apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttHostRow.addView(mqttHost, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        mqttHostRow.addView(mqttPort, LinearLayout.LayoutParams(Ui.u(120), Ui.u(52)))
+        mqttBox.addView(mqttHostRow, Ui.lp(t = 6))
+
+        val mqttAuthRow = Ui.horizontal(c)
+        mqttUser = field(a.prefs.mqttUser, tr("Utilisateur (optionnel)")).apply {
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttPass = field(a.prefs.mqttPassword, tr("Mot de passe (optionnel)")).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttAuthRow.addView(mqttUser, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        mqttAuthRow.addView(mqttPass, LinearLayout.LayoutParams(0, Ui.u(52), 1f))
+        mqttBox.addView(mqttAuthRow, Ui.lp(t = 8))
+
+        mqttTopicRow = Ui.horizontal(c)
+        mqttTopic = field(a.prefs.mqttTopic, tr("Préfixe MQTT (ex. toque)")).apply {
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, _, _ -> saveMqtt(); true }
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttTopicRow.addView(mqttTopic, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        mqttTopicRow.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 18f) { saveMqtt() })
+        mqttBox.addView(mqttTopicRow, Ui.lp(t = 8))
+
+        mqttStatus = hint("")
+        mqttBox.addView(mqttStatus, Ui.lp(t = 8, b = 8))
+        p.addView(mqttBox, Ui.lp(b = 8))
+        renderMqttBox()
+    }
+
+    private fun renderMqttBox() {
+        if (!::mqttBox.isInitialized) return
+        mqttBox.visibility = if (a.prefs.mqttEnabled) View.VISIBLE else View.GONE
+        mqttStatus.text = a.app.homeAssistant.status
+    }
+
+    private fun saveMqtt() {
+        a.hideKeyboard()
+        val p = a.prefs
+        p.mqttHost = mqttHost.text.toString().trim()
+        p.mqttPort = (mqttPort.text.toString().trim().toIntOrNull() ?: 1883).coerceIn(1, 65535)
+        p.mqttUser = mqttUser.text.toString().trim()
+        p.mqttPassword = mqttPass.text.toString()
+        p.mqttTopic = app.toque.core.mqtt.RobotStatus.sanitizeBaseTopic(mqttTopic.text.toString())
+        mqttPort.setText(p.mqttPort.toString())
+        mqttTopic.setText(p.mqttTopic)
+        a.app.homeAssistant.restart()
+        renderMqttBox()
+        a.toast(tr("Réglages MQTT enregistrés"), Ui.OK)
     }
 
     private fun languageAndTimePage(p: LinearLayout) {
@@ -1441,6 +1582,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         refreshSite()
         refreshMealie()
         refreshTandoor()
+        refreshWebEditor()
+        renderMqttBox()
+        a.app.homeAssistant.listener = { s -> if (::mqttStatus.isInitialized) mqttStatus.text = s }
         // Changement de robot : les recettes sont refiltrées, puis cet écran se met à jour.
         unsubRecipes = a.app.recipes.onChange { renderRobot(); refreshSync(); refreshSite(); refreshMealie(); refreshTandoor() }
         unsubSync = SyncProgress.onChange { refreshSync() }
@@ -1490,10 +1634,13 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubMealie = null
         unsubTandoor?.invoke()
         unsubTandoor = null
+        a.app.homeAssistant.listener = null
     }
 
     override fun onKeyboard(visible: Boolean) {
         if (visible && family == Family.ADVANCED && (host.hasFocus() || port.hasFocus())) Ui.revealInScroll(pane, twinBox, applyRow, 10)
+        if (visible && family == Family.PHONE && (mqttHost.hasFocus() || mqttPort.hasFocus() || mqttUser.hasFocus() || mqttPass.hasFocus() || mqttTopic.hasFocus()))
+            Ui.revealInScroll(pane, mqttHostRow, mqttTopicRow, 10)
     }
 
     override fun onSnapshot(s: Snapshot) {
