@@ -284,6 +284,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         lidTarePending = false
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = index
+        a.app.liveRecipe = cooked() to index
         autoTare()
         render()
     }
@@ -701,6 +702,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     override fun onShow() {
+        a.app.liveRecipe = cooked() to index
         unsubTimers?.invoke()
         unsubTimers = Timers.of(a).listen { refreshOffer() }
         refreshOffer()
@@ -920,6 +922,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun endSession(completed: Boolean, resumable: Boolean = false) {
         if (sessionEnded) return
         sessionEnded = true
+        a.app.liveRecipe = null
         try {
             a.app.companion?.hub?.endSession(completed, resumable)
         } catch (t: Throwable) {

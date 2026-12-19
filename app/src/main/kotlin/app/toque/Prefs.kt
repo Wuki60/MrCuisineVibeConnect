@@ -408,4 +408,37 @@ class Prefs(context: Context) {
     fun forgetMealie() {
         p.edit().remove("mealieUrl").remove("mealieToken").remove("mealieTokenId").remove("mealieLastResult").remove("mealieLastMs").apply()
     }
+
+    // ------------------------------------------------------------------ Home Assistant (MQTT, lecture seule)
+
+    var mqttEnabled: Boolean by boolPref("mqttEnabled", false)
+    var mqttHost: String by stringPref("mqttHost", "")
+    var mqttPort: Int by intPref("mqttPort", 1883)
+    var mqttUser: String by stringPref("mqttUser", "")
+    var mqttPassword: String by stringPref("mqttPassword", "")
+    var mqttTopic: String by stringPref("mqttTopic", app.toque.core.mqtt.RobotStatus.DEFAULT_TOPIC)
+
+    // ------------------------------------------------------------------ Éditeur web & import Thermomix
+
+    var webEditorEnabled: Boolean by boolPref("webEditorEnabled", false)
+    var webEditorCode: String
+        get() {
+            val saved = p.getString("webEditorCode", null)
+            if (!saved.isNullOrBlank()) return saved
+            val chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+            val r = java.security.SecureRandom()
+            val gen = buildString {
+                repeat(4) { append(chars[r.nextInt(chars.length)]) }
+                append('-')
+                repeat(4) { append(chars[r.nextInt(chars.length)]) }
+            }
+            p.edit().putString("webEditorCode", gen).apply()
+            return gen
+        }
+        set(v) { p.edit().putString("webEditorCode", v).apply() }
+
+    fun regenerateWebEditorCode(): String {
+        p.edit().remove("webEditorCode").apply()
+        return webEditorCode
+    }
 }

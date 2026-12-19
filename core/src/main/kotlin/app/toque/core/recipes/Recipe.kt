@@ -383,7 +383,12 @@ object UserRecipes {
     /** Nom du fichier d'échange, dans le dossier Download du robot. */
     const val FILE_NAME = "toque-mes-recettes.json"
 
+    private val SAFE_USER_ID = Regex("^perso-[A-Za-z0-9_-]{1,96}$")
+
     fun isUser(id: String): Boolean = id.startsWith(ID_PREFIX)
+
+    /** Identifiant utilisateur strictement sûr pour stockage, JSON et noms de fichiers d'images. */
+    fun isValidUserId(id: String): Boolean = SAFE_USER_ID.matches(id)
 
     fun newId(title: String, now: Long = System.currentTimeMillis()): String =
         ID_PREFIX + RecipeCodec.slug(title).take(32).trim('-') + "-" + java.lang.Long.toString(now, 36).takeLast(6)
