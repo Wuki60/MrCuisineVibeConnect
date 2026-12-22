@@ -35,7 +35,7 @@ object Portions {
     /** Nombres de personnes proposés pour une recette prévue pour [base] personnes. */
     fun range(base: Int): IntRange = if (base <= 0) IntRange.EMPTY else maxOf(1, ceil(base / 2.0).toInt())..base * 2
 
-    private val METRIC = mapOf("g" to 1.0, "mg" to 0.001, "kg" to 1000.0, "ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0)
+    internal val METRIC = mapOf("g" to 1.0, "mg" to 0.001, "kg" to 1000.0, "ml" to 1.0, "cl" to 10.0, "dl" to 100.0, "l" to 1000.0)
     private val GLYPHS = listOf(0.25 to "¼", 0.5 to "½", 0.75 to "¾")
 
     /** Poids ou volume (g ou ml) arrondi comme dans une recette écrite à la main. */
@@ -103,19 +103,19 @@ object Portions {
     /** « 500 g », « 1,5 l », « 1 000 g » ; pas « 24 cm », « 2 gousses » ni « 3 l'oignon ». */
     private val AMOUNT = Regex("(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})+|\\d+(?:[.,]\\d+)?)\\s?(kg|mg|ml|cl|dl|g|l)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
 
-    private fun separator(written: String, language: String): Boolean = when {
+    internal fun separator(written: String, language: String): Boolean = when {
         written.contains(',') -> true
         written.contains('.') -> false
         else -> !(language.ifBlank { I18n.code }).lowercase().startsWith("en")
     }
 
-    private fun decimal(v: Double, comma: Boolean): String {
+    internal fun decimal(v: Double, comma: Boolean): String {
         val r = Math.round(v * 100) / 100.0
         val s = if (r == floor(r)) r.toLong().toString() else r.toString()
         return if (comma) s.replace('.', ',') else s
     }
 
-    private fun glyphs(v: Double, comma: Boolean): String {
+    internal fun glyphs(v: Double, comma: Boolean): String {
         val whole = floor(v).toLong()
         val frac = v - whole
         if (frac < 1e-9) return whole.toString()
