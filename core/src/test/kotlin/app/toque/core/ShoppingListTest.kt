@@ -210,6 +210,12 @@ class ShoppingListTest {
         val pages = l.pages(26)
         assertEquals(listOf("1 oignon\n500 ml bouillon", "sel\nun peu muscade", "Essuie-tout"), pages)
         assertTrue(ShoppingList().pages(100).isEmpty())
+        // Les codes, collés l'un après l'autre dans une note, redonnent la liste : une ligne par article.
+        val codes = l.codes(26)
+        assertEquals(listOf("1 oignon\n500 ml bouillon\n", "sel\nun peu muscade\n", "Essuie-tout"), codes)
+        assertEquals(l.text(), codes.joinToString(""))
+        assertTrue(codes.all { it.toByteArray(Charsets.UTF_8).size <= 26 })
+        assertEquals(listOf(l.text()), l.codes(1000))
     }
 
     /** La liste que la première version a enregistrée : une ligne par sorte de quantité, l'eau comprise. */

@@ -192,6 +192,15 @@ distributions pas encore essayées.
   toutes les recettes. Recherche par ingrédients (« poulet, curry »), filtres, favoris.
   Listes **Récentes** (dernières recettes cuisinées) et **Fréquentes** (les plus cuisinées), aussi
   accessibles d'un appui sous la barre de recherche de l'accueil.
+- **Planning de la semaine et liste de courses** : le bouton calendrier d'une recette la pose sur un
+  jour, pour le nombre de personnes voulu ; le planning montre la semaine en sept colonnes (plusieurs
+  recettes par jour, un appui long pour déplacer ou retirer) et la recette du jour s'affiche sur
+  l'accueil. Un bouton met les ingrédients de la semaine dans la liste de courses, une ligne par
+  produit à acheter quelle que soit la façon dont les recettes l'écrivent (« 3 oignons », « 750 ml
+  bouillon », « 20 g + 1 c. à s. beurre »), avec les recettes qui le demandent ; l'eau du robinet et
+  les moules n'y vont pas. On coche sur le robot, on ajoute ses propres articles, et un **code QR**
+  emporte sur le téléphone ce qui reste à acheter, sans appli ni réseau : collé dans une note, il
+  devient une liste à cocher (le robot donne les étapes pour iPhone et Android). Rien n'y lance une cuisson.
 - **Cuisine pas à pas** : chaque étape se lance d'un appui, l'étape suivante s'affiche toute
   seule, pesée intégrée, reprise après coupure. Les réglages qui se suivent sans geste à faire
   entre eux (rinçage, mixages en plusieurs vitesses…) partent ensemble d'un seul appui : la lame

@@ -16,6 +16,7 @@ import app.toque.ui.Icon
 import app.toque.ui.KnobFocus
 import app.toque.ui.MachineBar
 import app.toque.ui.MainActivity
+import app.toque.ui.PlanCard
 import app.toque.ui.Screen
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
@@ -38,6 +39,14 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private lateinit var resumeText: TextView
     private lateinit var knobChip: LinearLayout
     private lateinit var shortcuts: LinearLayout
+    private lateinit var planRow: LinearLayout
+    private lateinit var weekButton: LinearLayout
+    private lateinit var todayButton: LinearLayout
+    private lateinit var todayTitle: TextView
+    private lateinit var listButton: LinearLayout
+    /** Forme de la ligne du planning déjà en place (0 : deux boutons, 1 : avec la recette du jour). */
+    private var planShape = -1
+    private var unsubPlan: (() -> Unit)? = null
     private lateinit var receivedCard: LinearLayout
     private lateinit var receivedTitle: TextView
     private lateinit var receivedLabel: TextView
@@ -102,6 +111,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         }
         shortcuts.addView(most, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         left.addView(shortcuts, Ui.lp(Ui.MATCH, Ui.WRAP, t = 14))
+        planRow = planRow()
+        left.addView(planRow, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
 
         // Recette envoyée par un téléphone : elle attend ici, rien ne démarre.
         receivedCard = receivedCard()
@@ -132,6 +143,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         knobTargets += search to 36f
         knobTargets += recent to 28f
         knobTargets += most to 28f
+        knobTargets += weekButton to 28f
+        knobTargets += todayButton to 28f
+        knobTargets += listButton to 28f
         knobTargets += receivedCard to 24f
         knobTargets += resumeCard to 24f
         left.addView(resumeCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
@@ -201,6 +215,76 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     override fun onKnobPress(): Boolean {
         knob.press()
         return true
+    }
+
+    /**
+     * Sous les raccourcis : le planning de la semaine et la liste de courses. Quand une recette est
+     * prévue aujourd'hui, elle prend le milieu de la ligne (un appui ouvre sa fiche, rien ne démarre)
+     * et les deux boutons se réduisent à leur icône.
+     */
+    private fun planRow(): LinearLayout {
+        val row = Ui.horizontal(c)
+        weekButton = Ui.button(c, tr("Semaine"), Ui.Style.SECONDARY, Icon.Kind.CALENDAR, height = 56, textSize = 18f, padH = 16) {
+            a.push(PlannerScreen(a))
+        }
+        weekButton.contentDescription = tr("Planning")
+        row.addView(weekButton)
+        todayButton = Ui.horizontal(c)
+        todayButton.minimumHeight = Ui.u(56)
+        todayButton.setPadding(Ui.u(18), 0, Ui.u(12), 0)
+        todayButton.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 28f), 28f)
+        val col = Ui.vertical(c)
+        col.addView(Ui.ellipsize(Ui.text(c, tr("Prévu aujourd'hui"), 13f, Ui.TEXT2)))
+        todayTitle = Ui.ellipsize(Ui.text(c, "", 17f, Ui.TEXT, Ui.MEDIUM))
+        col.addView(todayTitle)
+        todayButton.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        todayButton.addView(Icon(c, Icon.Kind.CHEVRON, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)).apply { leftMargin = Ui.u(8) })
+        todayButton.isClickable = true
+        todayButton.setOnClickListener { a.app.plan.todayMeal()?.let { PlanCard.open(a, it) } }
+        row.addView(todayButton)
+        listButton = Ui.button(c, tr("Courses"), Ui.Style.SECONDARY, Icon.Kind.CART, height = 56, textSize = 18f, padH = 16) {
+            a.push(ShoppingScreen(a))
+        }
+        listButton.contentDescription = tr("Liste de courses")
+        row.addView(listButton)
+        return row
+    }
+
+    private fun refreshPlan() {
+        val store = a.app.plan
+        // Recette en cours sur l'accueil : c'est elle qu'on reprend, celle du jour n'est pas proposée en plus.
+        val meal = if (WallClock.known && resumeCard.visibility != View.VISIBLE) store.todayMeal() else null
+        val open = store.shopping.open
+        val wide = meal == null
+        todayButton.visibility = if (wide) View.GONE else View.VISIBLE
+        if (meal != null) Ui.setText(todayTitle, meal.title)
+        buttonLabel(weekButton, if (wide) tr("Semaine") else "")
+        buttonLabel(listButton, when {
+            open > 0 && wide -> tr("Courses · %d", open)
+            open > 0 -> open.toString()
+            wide -> tr("Courses")
+            else -> ""
+        })
+        val shape = if (wide) 0 else 1
+        if (shape == planShape) return
+        planShape = shape
+        weekButton.layoutParams = LinearLayout.LayoutParams(if (wide) 0 else Ui.WRAP, Ui.WRAP, if (wide) 1f else 0f)
+        todayButton.layoutParams = LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(10) }
+        listButton.layoutParams = LinearLayout.LayoutParams(if (wide) 0 else Ui.WRAP, Ui.WRAP, if (wide) 1f else 0f).apply {
+            leftMargin = Ui.u(if (wide) 12 else 10)
+        }
+    }
+
+    /** Le texte d'un bouton à icône ; vide : l'icône seule. */
+    private fun buttonLabel(button: LinearLayout, text: String) {
+        val icon = button.getChildAt(0)
+        val label = button.getChildAt(1) as TextView
+        Ui.setText(label, text)
+        val shown = if (text.isEmpty()) View.GONE else View.VISIBLE
+        if (label.visibility == shown) return
+        label.visibility = shown
+        (icon.layoutParams as LinearLayout.LayoutParams).rightMargin = if (text.isEmpty()) 0 else Ui.u(10)
+        icon.requestLayout()
     }
 
     private fun receivedCard(): LinearLayout {
@@ -290,6 +374,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     override fun onSnapshot(s: Snapshot) = setCompact(MachineBar.shownFor(s))
 
     private fun refreshClock() {
+        // À minuit, la recette prévue « aujourd'hui » change.
+        refreshPlan()
         // Après une coupure de courant, la tablette se croit en 2010 : rien de faux tant que l'heure n'est pas réglée.
         if (!WallClock.known) {
             clock.text = WallClock.UNKNOWN
@@ -377,9 +463,10 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     /**
-     * Carte de la recette reçue, à la place de celle de la recette en cours. Les deux à la fois ne
-     * tiennent pas sous les raccourcis : les raccourcis « Récentes » et « Fréquentes » (aussi dans
-     * Recettes) laissent alors leur place, la recette reçue au-dessus, la recette en cours dessous.
+     * Carte de la recette reçue, au-dessus de celle de la recette en cours. Sous la recherche, il y a
+     * la place de deux lignes de boutons, ou d'une ligne et d'une carte, ou de deux cartes : dès
+     * qu'une carte est là, les raccourcis « Récentes » et « Fréquentes » (aussi dans Recettes) lui
+     * laissent leur place ; avec deux cartes, la ligne du planning et des courses aussi.
      */
     private fun refreshReceived() {
         val w = a.app.companion?.hub?.waitingRecipe
@@ -390,8 +477,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             val unit = a.app.recipes.get(w.recipeId)?.servingUnit.orEmpty()
             receivedLabel.text = if (w.servings > 0) tr("Reçue du téléphone") + " · " + Portions.label(w.servings, unit) else tr("Reçue du téléphone")
         }
-        val both = w != null && resumeCard.visibility == View.VISIBLE
-        shortcuts.visibility = if (both) View.GONE else View.VISIBLE
+        val resumed = resumeCard.visibility == View.VISIBLE
+        val both = w != null && resumed
+        shortcuts.visibility = if (w != null || resumed) View.GONE else View.VISIBLE
+        planRow.visibility = if (both) View.GONE else View.VISIBLE
+        refreshPlan()
         // Les deux cartes plus serrées, la recette en cours sur une ligne ; le rappel du bouton rotatif
         // (aussi dans Réglages › Avancé) revient dès qu'une carte s'en va.
         if (both) knobChip.visibility = View.GONE
@@ -407,6 +497,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         refreshClock()
         refresh()
         unsub = a.app.recipes.onChange { refresh() }
+        unsubPlan = a.app.plan.listen { refreshPlan() }
         unsubCompanion = a.app.companion?.onChange { ch -> if (ch == RobotCompanion.Change.WAITING) refreshReceived() }
         a.updates.onChange = { refresh() }
         view.removeCallbacks(tick)
@@ -419,6 +510,8 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         unsub?.invoke()
         unsubCompanion?.invoke()
         unsubCompanion = null
+        unsubPlan?.invoke()
+        unsubPlan = null
         a.updates.onChange = null
         view.removeCallbacks(tick)
     }

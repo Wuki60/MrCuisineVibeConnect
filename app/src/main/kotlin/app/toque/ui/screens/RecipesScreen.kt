@@ -38,6 +38,7 @@ import app.toque.ui.Icon
 import app.toque.ui.ImageLoader
 import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
+import app.toque.ui.PlanCard
 import app.toque.ui.Screen
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
@@ -55,12 +56,15 @@ class RecipesScreen(
     private val focusSearch: Boolean = false,
     private val favorites: Boolean = false,
     initialUsage: Usage = Usage.NONE,
+    /** Ouverte par le « + » d'un jour du planning : toucher une recette propose de la poser ce jour-là. */
+    private val planDay: Int? = null,
 ) : Screen(a) {
     /** Listes tirées des cuissons : dernières recettes cuisinées, ou les plus cuisinées. */
     enum class Usage { NONE, RECENT, MOST }
 
     private var recipeCount = -1
     override val title = when {
+        planDay != null -> tr("Recette pour : %s", PlanCard.day(planDay, a.app.plan.today))
         favorites -> tr("Favoris")
         initialUsage == Usage.RECENT -> tr("Récentes")
         initialUsage == Usage.MOST -> tr("Fréquentes")
@@ -782,8 +786,10 @@ class RecipesScreen(
 
     private fun open(pos: Int) {
         val hit = results.getOrNull(pos) ?: return
-        val r = a.app.recipes.get(hit.entry.id)
-        if (r != null) a.push(RecipeScreen(a, r, requestedServings = voiceSpec?.servings ?: 0))
+        val r = a.app.recipes.get(hit.entry.id) ?: return
+        // Depuis le planning : la carte « Planifier » sur ce jour, puis retour au planning.
+        if (planDay != null) PlanCard.show(a, r, planDay) { a.back() }
+        else a.push(RecipeScreen(a, r, requestedServings = voiceSpec?.servings ?: 0))
     }
 
     /** « Aujourd'hui », « Hier », « Il y a 3 jours », puis la date. */

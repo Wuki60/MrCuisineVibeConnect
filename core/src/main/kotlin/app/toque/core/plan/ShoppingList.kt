@@ -223,6 +223,16 @@ data class ShoppingList(
     }
 
     /**
+     * Les [pages] telles que les codes QR les portent : chacune sauf la dernière finit par un saut de
+     * ligne, pour que les textes de plusieurs codes, collés l'un après l'autre dans une note du
+     * téléphone, redonnent [text], un article par ligne.
+     */
+    fun codes(maxBytes: Int): List<String> {
+        val pages = pages(maxBytes)
+        return pages.mapIndexed { i, page -> if (i < pages.size - 1) page + "\n" else page }
+    }
+
+    /**
      * Les lignes pas encore cochées, refaites avec les règles d'aujourd'hui : pour une liste
      * enregistrée par une version qui regroupait moins.
      */

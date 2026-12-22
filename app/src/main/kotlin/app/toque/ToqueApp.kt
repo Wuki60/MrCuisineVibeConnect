@@ -23,6 +23,8 @@ open class ToqueApp : Application() {
         private set
     val machine: MachineClient by lazy { MachineClient(this) }
     val recipes: RecipeRepo by lazy { RecipeRepo(this, log) }
+    /** Planning de la semaine et liste de courses. */
+    val plan: app.toque.plan.PlanStore by lazy { app.toque.plan.PlanStore(this) }
     /** toqueapp.org : compte relié, recettes de la communauté. */
     val site: app.toque.site.SiteAccount by lazy { app.toque.site.SiteAccount(this) }
     /** Serveur Mealie relié (recettes auto-hébergées, en lecture seule). */

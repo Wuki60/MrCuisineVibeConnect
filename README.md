@@ -185,6 +185,14 @@ distributions not tested yet.
   (Cyrillic, Polish…), and the list shows every recipe.
   Search by ingredients (e.g. "chicken, curry"), filters, favorites. **Recent** (last cooked first)
   and **Frequent** (most cooked first) lists, also one tap away under the home search bar.
+- **Week plan and shopping list**: the calendar button of a recipe puts it on a day, for the number
+  of people you want; the plan shows the week in seven columns (several recipes a day, a long press
+  to move or remove one) and today's recipe shows on the home screen. One button puts the week's
+  ingredients on the shopping list, one line per product to buy however the recipes spell it
+  ("3 onions", "750 ml stock", "20 g + 1 tbsp butter"), with the recipes that need it; tap water and
+  cake tins stay off the list. Tick items on the robot, add your own, and a **QR code** takes what
+  is left to buy to your phone, with no app and no network: pasted into a note, it becomes a
+  checklist (the robot shows the steps for iPhone and Android). Nothing there starts cooking.
 - **Guided cooking**: each step starts with one tap, the next step shows up by itself, built-in
   weighing, resume after a power cut. Settings that follow each other with nothing to do in
   between (rinsing, blending at several speeds…) start together with a single tap: the blade goes
