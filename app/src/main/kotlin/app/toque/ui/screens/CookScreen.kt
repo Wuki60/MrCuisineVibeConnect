@@ -166,6 +166,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private var launchedCount = 1
     /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
     private var seenPhase = -1
+    /** Lancement accepté, programme pas encore vu dans l'état de la machine. */
+    private var launchPending = false
     /** « Mixer quand même » à chaud déjà accepté pendant cette recette : pas de nouvelle question. */
     private var hotBlendOk = false
     /** Message fixe de l'étape (vérification, refus), réaffiché hors cuisson. */
@@ -301,7 +303,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     fun stopRecipe() {
         if (stopped) return
         stopped = true
-        if (launchedActive(a.snapshot)) a.machine.stop()
+        // Accepté à l'instant, le programme n'est pas encore dans l'état affiché : arrêté aussi.
+        if (launchedActive(a.snapshot) || launchPending && !a.snapshot.busy) a.machine.stop()
         launchedStep = -1
         launchedCount = 1
         endSession(completed = false)
@@ -759,11 +762,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.prefs.guidedStep = first
         noteWeighed(first)
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() }) { v ->
+            if (v.ok && stopped) {
+                // Recette arrêtée pendant que la commande partait.
+                a.machine.stop()
+                return@startJob
+            }
             if (v.ok) {
                 countCooked()
                 launchedStep = first
                 launchedCount = count
                 seenPhase = 0
+                launchPending = !a.snapshot.busy
                 hotAsked.remove(first)
             }
             publish()
@@ -820,6 +829,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     override fun onSnapshot(s: Snapshot) {
+        if (s.busy) launchPending = false
         if (s.busy || s.jobActive) speech?.stop() else if (speechWaiting) speakStep()
         showSnapshot(s)
         publish()
