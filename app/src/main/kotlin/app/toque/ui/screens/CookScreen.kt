@@ -85,6 +85,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private val fromStart = index == 0
     /** « Arrêter la recette » confirmé : plus rien ne part d'ici (étape enchaînée en attente comprise). */
     private var stopped = false
+    /** Change à chaque étape choisie et à chaque lancement : le passage automatique en attente est alors abandonné. */
+    private var moves = 0
     private val reviewed = HashSet<Int>().apply {
         // Réglages importés déjà vérifiés lors d'une cuisson précédente de cette recette.
         if (!recipe.aiAssisted) {
@@ -162,6 +164,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
     private val done = HashSet<Int>()
     private var launchedStep = -1
+    /** Nom du programme lancé : un autre (cuisson à la main, téléphone) n'est pas celui de la recette. */
+    private var launchedLabel = ""
     /** Étapes couvertes par le programme lancé (plusieurs quand elles sont enchaînées). */
     private var launchedCount = 1
     /** Dernière phase de la série vue à l'écran (on ne suit que les changements de phase). */
@@ -313,6 +317,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun go(i: Int) {
         if (i < 0 || i >= recipe.steps.size) return
         if (i > index) noteWeighed(index)
+        moves++
         hotAsked.clear()
         if (recipe.aiAssisted) hotBlendOk = false
         index = i
@@ -369,7 +374,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun showFinish(s: Snapshot) {
         if (!::finish.isInitialized) return
         val n = recipe.steps.size
-        val running = launchedStep >= 0 && s.jobActive && s.state != JobState.FINISHED && s.state != JobState.ABORTED
+        val running = launchedActive(s)
         val left = if (n == 0) 0L else RecipeFinish.remainingSeconds(index, n, { machine(it)?.seconds ?: 0 }, { handSeconds[it] }, done,
             if (running) launchedStep until launchedStep + launchedCount else null, if (running) s.remainingMs / 1000 else 0)
         val minute = if (left <= 0 || !app.toque.TimeSync.plausible()) -1L else (System.currentTimeMillis() + left * 1000) / 60_000L
@@ -758,10 +763,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = first
         noteWeighed(first)
+        moves++
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() }) { v ->
             if (v.ok) {
                 countCooked()
                 launchedStep = first
+                launchedLabel = job.label
                 launchedCount = count
                 seenPhase = 0
                 hotAsked.remove(first)
@@ -843,7 +850,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 }
             }
         }
-        val running = launchedStep >= 0 && s.jobActive
+        val running = launchedShown(s)
         if (running && launchedCount > 1 && s.phaseIndex != seenPhase &&
             s.state != JobState.FINISHED && s.state != JobState.ABORTED) {
             // Série en cours : à chaque nouveau réglage, l'écran passe à l'étape correspondante.
@@ -922,9 +929,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
     }
 
+    /** Le programme affiché par la base est celui lancé depuis cette recette (terminé ou arrêté compris). */
+    private fun launchedShown(s: Snapshot): Boolean = launchedStep >= 0 && s.jobActive && s.jobLabel == launchedLabel
+
     /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */
     private fun launchedActive(s: Snapshot): Boolean =
-        launchedStep >= 0 && s.jobActive && s.state != JobState.FINISHED && s.state != JobState.ABORTED
+        launchedShown(s) && s.state != JobState.FINISHED && s.state != JobState.ABORTED
 
     /** Ce que le robot attend de la personne en ce moment. */
     private fun waitingFor(s: Snapshot): WaitingFor {
@@ -1008,9 +1018,13 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     private fun reviewKey(i: Int): String = stepKey(recipe.id, i) + (recipe.steps[i].machine?.summary ?: "")
 
+    /** Fin du programme lancé depuis cette recette (l'évènement porte le nom du programme). */
+    private fun finishesLaunched(e: MachineEvent): Boolean =
+        e.type == EventType.JOB_FINISHED && launchedStep >= 0 && e.message == launchedLabel
+
     /** Le programme qui se termine est le dernier réglage machine de la recette. */
     private fun endsRecipe(e: MachineEvent): Boolean {
-        if (e.type != EventType.JOB_FINISHED || launchedStep < 0) return false
+        if (!finishesLaunched(e)) return false
         if (index < launchedStep || index >= launchedStep + launchedCount) return false
         val finished = launchedStep + launchedCount - 1
         return (finished + 1 until recipe.steps.size).none { recipe.steps[it].machine != null }
@@ -1020,7 +1034,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     override fun onEvent(e: MachineEvent) {
         if (endsRecipe(e)) a.recipeDoneSound()
-        if (e.type == EventType.JOB_FINISHED && launchedStep >= 0 && index >= launchedStep && index < launchedStep + launchedCount) {
+        if (finishesLaunched(e) && index >= launchedStep && index < launchedStep + launchedCount) {
             val finished = launchedStep + launchedCount - 1
             for (k in launchedStep..finished) done += k
             launchedStep = -1
@@ -1028,14 +1042,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             if (index != finished) go(finished)
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = !recipe.aiAssisted && a.prefs.chainSteps && continues(finished + 1)
+            val move = moves
             view.postDelayed({
                 if (index == finished && !stopped) {
                     a.machine.clearFinished()
-                    if (index < recipe.steps.size - 1) {
+                    // Recette quittée, étape choisie ou relancée entre-temps : elle n'avance plus.
+                    if (move == moves && a.isOnStack(this) && index < recipe.steps.size - 1) {
                         // Étape enchaînée : le réglage a été vu avec la première étape de la série.
                         if (chain) reviewed += finished + 1
                         go(finished + 1)
-                        if (chain) launch()
+                        // Recouverte (écran, fenêtre, autre appli) : l'étape attend un appui.
+                        if (chain && a.isUncovered(this)) launch()
                     }
                 }
             }, if (chain) 400L else 1_500L)

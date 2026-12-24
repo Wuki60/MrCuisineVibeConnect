@@ -112,6 +112,7 @@ class MainActivity : Activity() {
     private lateinit var timerAlarm: TimerAlarm
     private var unsubscribeTimers: (() -> Unit)? = null
     private var activityStopped = false
+    private var activityResumed = false
     /** La fenêtre ouverte laisse la barre machine (et son bouton Stop) hors du voile. */
     private var overlaySparesBar = false
 
@@ -525,6 +526,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        activityResumed = true
         immersive()
         prefs.returnBubble = false
         ReturnBubble.stop(this)
@@ -533,6 +535,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         main.removeCallbacks(knobLongPressRunnable)
+        activityResumed = false
         current?.onAppPause()
         super.onPause()
     }
@@ -595,6 +598,9 @@ class MainActivity : Activity() {
 
     /** [s] est encore dans la pile (affiché ou recouvert par un autre écran). */
     fun isOnStack(s: Screen): Boolean = s in stack
+
+    /** [s] est ce que la personne a sous les yeux : ni autre écran, ni fenêtre, ni alarme du minuteur, ni autre appli dessus. */
+    fun isUncovered(s: Screen): Boolean = current === s && activityResumed && !overlayShown && !timerAlarm.shown
 
     fun push(s: Screen) {
         hideKeyboard()
