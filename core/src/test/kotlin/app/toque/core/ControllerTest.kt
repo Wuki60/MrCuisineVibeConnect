@@ -911,4 +911,24 @@ class ControllerTest {
             assertTrue(b.c.snapshot().weightValid)
         }
     }
+
+    /** Base muette pendant que la lame ralentit : le temps qui passe ne rend pas juste une pesée faite trop tôt. */
+    @Test fun aWeightMeasuredWhileTheBladeSlowsDownNeverBecomesValid() {
+        val b = Bench()
+        b.board.reportsRpm = false
+        b.board.motorBitDropsOnStop = true
+        b.ready()
+        b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))
+        b.step(3_000)
+        b.c.stop()
+        b.step(1_600)
+        b.board.silent = true
+        b.step(700)
+        assertFalse(b.c.snapshot().motorOn)
+        assertEquals("liaison pas encore perdue", LinkState.READY, b.c.snapshot().link)
+        assertFalse(b.c.snapshot().weightValid)
+        b.board.silent = false
+        b.step(500)
+        assertTrue(b.c.snapshot().weightValid)
+    }
 }

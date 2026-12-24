@@ -671,7 +671,7 @@ class CompanionHub(
     /** Température et poids inchangés depuis [a]. */
     private fun sameTelemetry(a: Snapshot?, b: Snapshot): Boolean = a != null &&
         a.actualTempC == b.actualTempC && a.targetTempC == b.targetTempC && a.weightG == b.weightG &&
-        a.scaleStable == b.scaleStable && a.speedLevel == b.speedLevel
+        a.weightValid == b.weightValid && a.scaleStable == b.scaleStable && a.speedLevel == b.speedLevel
 
     /** Nouvelle révision ; [structural] faux : télémesure seule (température, poids), sans réveiller une attente « quiet ». */
     private fun bumpLocked(structural: Boolean = true) {

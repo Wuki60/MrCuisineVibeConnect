@@ -211,6 +211,8 @@ class MachineController(
     private var lastMotionAtMs = Long.MIN_VALUE / 4
     /** La base a déjà mesuré un régime lame non nul : sinon, le bit moteur est le seul signe d'arrêt. */
     private var rpmMeasured = false
+    /** Au dernier échantillon, la lame tournait ou n'était pas arrêtée depuis [stopSettleMs] : son poids ne vaut rien. */
+    private var bladeMoving = false
 
     var txFrames = 0L
         private set
@@ -295,6 +297,7 @@ class MachineController(
         rxFrames++
         latest = t
         latestAtMs = now
+        bladeMoving = !t.motorStopped || now - lastMotionAtMs < stopSettleMs()
         bowl.onSample(t, now)
 
         val armSampleOk = if (codec.requiresCommandAck) stopAcked && t.motorStopped && !t.heaterOn && !t.errorDetected
@@ -1067,7 +1070,7 @@ class MachineController(
             bowlSenseKnown = bowl.bowlBitSeated != null,
             bowlSenseInverted = bowl.bowlBitSeated == false,
             motorOn = t?.motorOn ?: false,
-            bladeMoving = t != null && (!t.motorStopped || now - lastMotionAtMs < stopSettleMs()),
+            bladeMoving = bladeMoving,
             heaterOn = t?.heaterOn ?: false,
             boardErrorCode = if (t?.errorDetected == true) t.errorCode else 0,
             firmware = t?.firmwareVersion ?: 0,

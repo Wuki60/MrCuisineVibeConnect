@@ -83,31 +83,46 @@ class GuidedRecipeWeighingTest {
         return CookScreen(activity, app.recipes.getAdjusted(r.id)!!, 0).also { activity.push(it); idle(3) }
     }
 
-    /** La base du Connect rend 0 g tant que la lame tourne : ce n'est pas une pesée. */
-    @Test fun aRunningMotorDoesNotReplaceTheWeight() {
+    private fun armed(cook: CookScreen) =
+        CookScreen::class.java.getDeclaredField("weighArmed").apply { isAccessible = true }.getBoolean(cook)
+
+    @Suppress("UNCHECKED_CAST")
+    private fun weighed(cook: CookScreen) =
+        (CookScreen::class.java.getDeclaredField("weighed").apply { isAccessible = true }.get(cook) as Map<Int, Int>).getValue(0)
+
+    /** 310 g pesés, puis la lame tourne et la base rend 0 g, comme celle du Connect. */
+    private fun mixAfterWeighing(): CookScreen {
         val cook = start(eau)
         app.machine.simulate(weight = 310)
         waitFor("eau versée") { app.machine.snapshot.weightG >= 305 }
         idle(3)
-        fun armed() = CookScreen::class.java.getDeclaredField("weighArmed").apply { isAccessible = true }.getBoolean(cook)
-        @Suppress("UNCHECKED_CAST")
-        fun weighed() = CookScreen::class.java.getDeclaredField("weighed").apply { isAccessible = true }.get(cook) as Map<Int, Int>
-        assertFalse("bip déjà donné", armed())
+        assertFalse("bip déjà donné", armed(cook))
         assertTrue(cook.onKnobPress())
         waitFor("en cours") { app.machine.snapshot.motorOn }
-        assertTrue(weighed().getValue(0) >= 305)
+        assertTrue(weighed(cook) >= 305)
         app.machine.simulate(weight = 0)
         waitFor("0 g pendant le mélange") { app.machine.snapshot.weightG < 5 }
         idle(3)
-        assertFalse("pas de second bip à l'arrêt de la lame", armed())
-        // Arrêt, puis le vrai poids revient : toujours rien à signaler.
-        app.machine.stop()
-        waitFor("lame arrêtée") { app.machine.snapshot.weightValid.also { if (app.machine.snapshot.bladeMoving) app.machine.simulate(weight = 310) } }
-        waitFor("poids revenu") { app.machine.snapshot.weightG >= 305 }
-        idle(3)
-        assertFalse(armed())
+        return cook
+    }
+
+    @Test fun changingStepWhileMixingKeepsTheWeight() {
+        val cook = mixAfterWeighing()
         cook.onKnob(1)
         idle(2)
-        assertTrue("poids gardé : ${weighed()}", weighed().getValue(0) >= 305)
+        assertTrue("poids gardé : ${weighed(cook)}", weighed(cook) >= 305)
+    }
+
+    @Test fun mixingDoesNotRepeatTheQuantityReachedSound() {
+        val cook = mixAfterWeighing()
+        assertFalse(armed(cook))
+        // Arrêt, puis le vrai poids revient : toujours rien à signaler.
+        app.machine.stop()
+        waitFor("lame arrêtée, poids revenu") {
+            if (!app.machine.snapshot.motorOn) app.machine.simulate(weight = 310)
+            app.machine.snapshot.let { it.weightValid && it.weightG >= 305 }
+        }
+        idle(3)
+        assertFalse(armed(cook))
     }
 }
