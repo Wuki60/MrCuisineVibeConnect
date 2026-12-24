@@ -12,6 +12,7 @@ import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
+import app.toque.core.recipes.Weigh
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.screens.CookScreen
@@ -187,5 +188,43 @@ class GuidedRecipeProgramTest {
         repeat(40) { idle() }
         assertFalse(started())
         assertEquals(0, app.prefs.guidedStep)
+    }
+
+    /** La balance est ouverte par-dessus la recette quand son programme finit : l'étape est faite au retour. */
+    @Test fun aStepThatEndsUnderAnotherScreenIsDone() {
+        val cook = start(chained)
+        assertTrue(cook.onKnobPress())
+        waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        activity.push(ScaleScreen(activity))
+        waitFor("première étape finie") { app.machine.snapshot.state == JobState.FINISHED }
+        pass(3_000)
+        repeat(20) { idle() }
+        assertTrue(activity.current is ScaleScreen)
+        assertFalse("rien ne démarre sous la balance", started())
+        @Suppress("UNCHECKED_CAST")
+        val done = CookScreen::class.java.getDeclaredField("done").apply { isAccessible = true }.get(cook) as Set<Int>
+        assertEquals(setOf(0), done)
+        activity.back()
+        idle(3)
+        assertTrue(activity.current === cook)
+        assertEquals("l'étape suivante attend un appui", 0, app.prefs.guidedStep)
+    }
+
+    /** Quantité atteinte et programme fini sous la balance : le bip de la recette attend son retour à l'écran. */
+    @Test fun nothingSoundsForTheRecipeUnderAnotherScreen() {
+        val cook = start(pain.copy(steps = listOf(
+            Step("Verser et mixer.", StepMachine(StepProgram.MANUAL, 5, speed = 2), Weigh("eau", 300)), Step("Servir."))))
+        fun armed() = CookScreen::class.java.getDeclaredField("weighArmed").apply { isAccessible = true }.getBoolean(cook)
+        assertTrue("sous la quantité", armed())
+        assertTrue(cook.onKnobPress())
+        waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        idle(3)
+        activity.push(ScaleScreen(activity))
+        app.machine.simulate(weight = 320)
+        waitFor("fini, bol chargé") { app.machine.snapshot.let { it.state == JobState.FINISHED && it.weightG >= 310 } }
+        idle(5)
+        assertTrue("le bip n'a pas sonné sous la balance", armed())
+        activity.back()
+        waitFor("bip au retour") { !armed() }
     }
 }

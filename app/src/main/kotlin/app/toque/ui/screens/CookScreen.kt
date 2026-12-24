@@ -749,6 +749,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         unsubTimers?.invoke()
         unsubTimers = Timers.of(a).listen { refreshOffer() }
         refreshOffer()
+        if (renderOnShow) {
+            renderOnShow = false
+            render()
+        }
         speakStep()
     }
 
@@ -1031,6 +1035,29 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     }
 
     override fun ownsFinishSound(e: MachineEvent): Boolean = endsRecipe(e)
+
+    /** Étape finie sous un autre écran : à redessiner au retour. */
+    private var renderOnShow = false
+
+    /** Recouverte (balance, minuteurs…) : l'étape finie est notée faite, mais ni son, ni tare, ni voix, ni suite sous l'autre écran. */
+    fun onCoveredEvent(e: MachineEvent) {
+        if (!finishesLaunched(e) || index < launchedStep || index >= launchedStep + launchedCount) return
+        val finished = launchedStep + launchedCount - 1
+        for (k in launchedStep..finished) done += k
+        launchedStep = -1
+        launchedCount = 1
+        if (index != finished) {
+            index = finished
+            a.prefs.guidedStep = index
+            hotAsked.clear()
+            weighArmed = false
+            lidTarePending = false
+        }
+        moves++
+        // Redessinée au retour seulement : le dessin peut tarer ou biper.
+        renderOnShow = true
+        publish()
+    }
 
     override fun onEvent(e: MachineEvent) {
         if (endsRecipe(e)) a.recipeDoneSound()
