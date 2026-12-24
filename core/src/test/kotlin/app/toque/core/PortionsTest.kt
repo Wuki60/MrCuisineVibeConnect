@@ -144,4 +144,25 @@ class PortionsTest {
         assertEquals(listOf("½ oignon", "1 gousse d'ail", "250 g carottes", "½ pincée sel"),
             r.forServings(2).allIngredients.map { it.display })
     }
+
+    /** « 150–200 g » : les deux bornes suivent, dans le texte comme dans la liste. */
+    @Test fun bothEndsOfARangeAreScaled() {
+        assertEquals("Ajouter 300–400 g d'eau.", Portions.scaleText("Ajouter 150–200 g d'eau.", 2.0, "fr"))
+        assertEquals("Ajouter 75 - 100 ml de lait.", Portions.scaleText("Ajouter 150 - 200 ml de lait.", 0.5, "fr"))
+        assertEquals("1800-2 000 g", Portions.scaleText("900-1 000 g", 2.0, "fr"))
+        assertEquals("1–1,5 l", Portions.scaleText("0,5–0,75 l", 2.0, "fr"))
+        assertEquals("300–400", Portions.scaleQty("150–200", "g", 2.0, "fr"))
+        assertEquals("4-6", Portions.scaleQty("2-3", "", 2.0, "fr"))
+        assertEquals("0-200 g", Portions.scaleText("0-100 g", 2.0, "fr"))
+        assertEquals("0-200", Portions.scaleQty("0-100", "g", 2.0, "fr"))
+        assertEquals("2 000–3 000 g", Portions.scaleText("1 000–1 500 g", 2.0, "fr"))
+    }
+
+    /** Un tiret qui n'est pas une fourchette : seul le poids change. */
+    @Test fun aDashThatIsNotARangeIsLeftAlone() {
+        assertEquals("Farine T65-1000 g", Portions.scaleText("Farine T65-500 g", 2.0, "fr"))
+        assertEquals("Sachet n° 900-400 g", Portions.scaleText("Sachet n° 900-200 g", 2.0, "fr"))
+        assertEquals("10-15 min avec 400 g", Portions.scaleText("10-15 min avec 200 g", 2.0, "fr"))
+        assertEquals(null, Portions.scaleQty("env. - 200", "g", 2.0, "fr"))
+    }
 }
