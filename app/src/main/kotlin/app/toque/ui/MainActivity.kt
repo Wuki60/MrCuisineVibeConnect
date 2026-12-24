@@ -1091,15 +1091,23 @@ class MainActivity : Activity() {
 
     // ------------------------------------------------------------------ appli d'origine
 
+    private var endingVendorSession = false
+
     /** Retour depuis l'appli d'origine : on la coupe du moteur, on reprend la main, on importe. */
     private fun endVendorSession() {
-        prefs.vendorSession = false
+        if (endingVendorSession) return
+        endingVendorSession = true
         toast(tr("Reprise de la main sur le robot…"))
         Thread {
             val sync = LidlSync(this, prefs, app.recipes, app.log)
             sync.forceStop()
             sync.setVendorHardware(false)
-            main.post { machine.resumePort() }
+            main.post {
+                // Seulement maintenant : avant, une interface qui se connecte reprendrait le port sous l'appli d'origine.
+                prefs.vendorSession = false
+                endingVendorSession = false
+                machine.resumePort()
+            }
             // Base de l'appli d'origine : copiée seulement quand son format est connu (Connect).
             if (!prefs.robot.stockImport) return@Thread
             val r = sync.importNow()

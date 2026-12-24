@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Message
 import android.os.Messenger
 import android.os.RemoteException
+import app.toque.Prefs
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
@@ -39,6 +40,7 @@ class MachineClient(private val context: Context) {
     private var nextId = 1
     private var service: Messenger? = null
     private var bound = false
+    private var connectedOnce = false
     private val main = Handler(Looper.getMainLooper())
 
     private val incoming = Messenger(Handler(Looper.getMainLooper()) { msg ->
@@ -64,6 +66,12 @@ class MachineClient(private val context: Context) {
         override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
             service = Messenger(binder)
             sendRaw(Ipc.REGISTER, null, null)
+            if (!connectedOnce) {
+                connectedOnce = true
+                // L'interface d'avant a pu mourir pendant une mise à jour, liaison libérée ; le processus machine, lui,
+                // continue. Sauf si l'appli d'origine a encore la main : [MainActivity] la reprend à son retour.
+                if (!Prefs(context).vendorSession) resumePort()
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
