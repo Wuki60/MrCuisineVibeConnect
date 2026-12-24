@@ -12,6 +12,7 @@ import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.PauseReason
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
+import app.toque.core.protocol.Direction
 import app.toque.core.protocol.Mcc
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfile
@@ -21,6 +22,7 @@ import app.toque.core.recipes.Portions
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeRules
 import app.toque.core.recipes.StepMachine
+import app.toque.core.recipes.StepProgram
 import app.toque.core.recipes.UserRecipes
 import java.io.IOException
 import java.net.InetAddress
@@ -534,7 +536,8 @@ class CompanionHub(
                 val a = sessionActivity
                 jobActivity = a
                 jobStep = sess.running.firstOrNull() ?: sess.current
-                val summary = sess.steps.getOrNull(jobStep)?.step?.machine?.summary ?: jobSummary(s)
+                val m = sess.steps.getOrNull(jobStep)?.step?.machine
+                val summary = if (m == null || replaces(s, m)) jobSummary(s) else m.summary
                 journal.add(wall, "step_started", tr("Étape %d lancée : %s", jobStep + 1, summary),
                     activityId = a?.id ?: 0, stepIndex = jobStep)
             } else {
@@ -641,6 +644,17 @@ class CompanionHub(
     private fun pauseLabel(s: Snapshot): String = when {
         s.bowlRemoved -> tr("Bol retiré")
         else -> runCatching { PauseReason.valueOf(s.pauseReason).label }.getOrElse { s.pauseReason }
+    }
+
+    /** Cuisson manuelle lancée à la place du réglage [m] de l'étape (« Ajuster à la main ») : ses propres réglages comptent. */
+    private fun replaces(s: Snapshot, m: StepMachine): Boolean {
+        if (s.kind != JobKind.MANUAL || s.phaseCount != 1) return false
+        val phase = m.takeIf { it.program == StepProgram.MANUAL }?.toJob("")?.phases?.singleOrNull() ?: return true
+        val set = phase.setting
+        return s.totalMs != phase.durationMs || s.jobSpeed != set.speed ||
+            // En °C : 37 et 40 °C du Smart ont le même niveau.
+            s.jobTempC != (if (set.heated) set.temperatureC else 0) ||
+            s.jobReverse != (set.direction == Direction.COUNTER_CLOCKWISE)
     }
 
     private fun jobSummary(s: Snapshot): String = buildString {

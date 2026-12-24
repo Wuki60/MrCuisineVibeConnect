@@ -570,4 +570,44 @@ class CompanionHubTest {
         assertNull(lenient.job)
         assertNotNull(lenient.can)
     }
+
+    /** « Ajuster à la main » : le journal dit ce qui tourne vraiment, pas le réglage de la recette. */
+    @Test fun aStepCookedWithOtherSettingsIsReportedWithThem() {
+        fun started(job: app.toque.core.machine.JobSpec): String {
+            val b = Bench().ready()
+            val f = HubFixture(FakeHost(b.c))
+            val t = f.pair()
+            f.hub.updateMachine(b.snap)
+            val step = app.toque.core.recipes.StepMachine(seconds = 60, speed = 2)
+            val r = CompanionData.veloute.copy(steps = listOf(app.toque.core.recipes.Step("Mixer.", step)))
+            f.hub.updateSession(CookSession.of(r, 0, waitingFor = WaitingFor.LAUNCH))
+            assertTrue(b.c.startJob(job).ok)
+            b.step(200)
+            f.hub.updateMachine(b.snap)
+            return JournalPage.fromMap(f.json(f.req("GET", "/api/journal", t))).entries.first { it.kind == "step_started" }.text
+        }
+        val own = app.toque.core.recipes.StepMachine(seconds = 60, speed = 2)
+        assertEquals("Étape 1 lancée : ${own.summary}", started(own.toJob("Étape 1 · Velouté")!!))
+        val other = started(Programs.manual(3, 0, Direction.CLOCKWISE, 30_000))
+        assertTrue(other, other.contains("vitesse 3") && !other.contains(own.summary))
+    }
+
+    /** Smart : 37 et 40 °C partagent le même niveau de Toque, le journal dit quand même la température choisie. */
+    @Test fun aStepWarmedAt40InsteadOf37IsReportedAt40() {
+        val step = app.toque.core.recipes.StepMachine(seconds = 60, speed = 2, tempC = 37)
+        val phase = step.toJob("Étape 1")!!.phases.single().setting
+        fun started(tempC: Int): String {
+            val b = Bench().ready()
+            val f = HubFixture(FakeHost(b.c))
+            val t = f.pair()
+            f.hub.updateMachine(b.snap)
+            val r = CompanionData.veloute.copy(steps = listOf(app.toque.core.recipes.Step("Tiédir.", step)))
+            f.hub.updateSession(CookSession.of(r, 0, waitingFor = WaitingFor.LAUNCH))
+            f.hub.updateMachine(b.snap.copy(jobActive = true, jobKind = "MANUAL", jobLabel = "Cuisson manuelle", jobState = "RUNNING",
+                phaseCount = 1, totalMs = 60_000, remainingMs = 60_000, jobSpeed = 2, jobTempLevel = phase.temperatureLevel, jobTempC = tempC))
+            return JournalPage.fromMap(f.json(f.req("GET", "/api/journal", t))).entries.first { it.kind == "step_started" }.text
+        }
+        assertEquals("Étape 1 lancée : ${step.summary}", started(37))
+        assertTrue(started(40), started(40).contains("40 °C"))
+    }
 }
