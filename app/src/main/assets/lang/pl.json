@@ -1335,5 +1335,16 @@
   "Pas cette fois": "Nie tym razem",
   "Demander à chaque fois": "Pytaj za każdym razem",
   "Toujours": "Zawsze",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Podczas zapisywania przepisu AI jego tytuł i składniki mogą zostać wysłane do %s, aby utworzyć zdjęcie dania. Każde zdjęcie jest rozliczane z Twojego klucza API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Podczas zapisywania przepisu AI jego tytuł i składniki mogą zostać wysłane do %s, aby utworzyć zdjęcie dania. Każde zdjęcie jest rozliczane z Twojego klucza API.",
+  "Publier l'état vers Home Assistant (MQTT)": "Publikuj stan do Home Assistant (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Wysyła stan robota (temperatura, waga, gotowanie, aktywny przepis) tylko do odczytu na serwer MQTT. Nic nie może sterować robotem przez MQTT.",
+  "Adresse du serveur MQTT": "Adres serwera MQTT",
+  "Utilisateur (optionnel)": "Użytkownik (opcjonalnie)",
+  "Mot de passe (optionnel)": "Hasło (opcjonalnie)",
+  "Préfixe MQTT (ex. toque)": "Prefiks MQTT (np. toque)",
+  "Réglages MQTT enregistrés": "Zapisano ustawienia MQTT",
+  "Indiquez l'adresse du serveur MQTT": "Podaj adres serwera MQTT",
+  "Connexion à %s…": "Łączenie z %s…",
+  "Connecté à %s": "Połączono z %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Brak połączenia: %s. Ponowna próba za %d s."
 }

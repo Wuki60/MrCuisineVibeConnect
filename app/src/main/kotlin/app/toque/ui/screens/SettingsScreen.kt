@@ -123,6 +123,15 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var mealieButtons: LinearLayout
     private lateinit var tandoorText: TextView
     private lateinit var tandoorButtons: LinearLayout
+    private lateinit var mqttBox: LinearLayout
+    private lateinit var mqttHostRow: LinearLayout
+    private lateinit var mqttTopicRow: LinearLayout
+    private lateinit var mqttHost: EditText
+    private lateinit var mqttPort: EditText
+    private lateinit var mqttUser: EditText
+    private lateinit var mqttPass: EditText
+    private lateinit var mqttTopic: EditText
+    private lateinit var mqttStatus: TextView
     /** Code QR de la page « Soutien » : calculé à la première ouverture de la famille seulement. */
     private lateinit var supportQr: QrView
     private lateinit var aiKeys: LinearLayout
@@ -911,6 +920,83 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             if (comp != null) comp.setRemoteStart(on) else a.prefs.remoteStart = on
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Un téléphone appairé peut lancer une cuisson manuelle, couvercle fermé et bol en place.")), Ui.lp(t = 4, b = 8))
+
+        // Home Assistant (MQTT en lecture seule).
+        group(p, "Home Assistant (MQTT)", separated = true)
+        p.addView(toggle(tr("Publier l'état vers Home Assistant (MQTT)"), a.prefs.mqttEnabled) { on ->
+            a.prefs.mqttEnabled = on
+            renderMqttBox()
+            a.app.homeAssistant.restart()
+        }, Ui.lp(t = 8))
+        p.addView(hint(tr("Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.")),
+            Ui.lp(t = 4, b = 8))
+        mqttBox = Ui.vertical(c)
+        val revealMqtt = View.OnFocusChangeListener { _, hasFocus ->
+            if (hasFocus && a.keyboardHeight > 0) Ui.revealInScroll(pane, mqttHostRow, mqttTopicRow, 10)
+        }
+        mqttHostRow = Ui.horizontal(c)
+        mqttHost = field(a.prefs.mqttHost, tr("Adresse du serveur MQTT")).apply {
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttPort = field(a.prefs.mqttPort.toString(), "Port").apply {
+            inputType = InputType.TYPE_CLASS_NUMBER
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttHostRow.addView(mqttHost, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        mqttHostRow.addView(mqttPort, LinearLayout.LayoutParams(Ui.u(120), Ui.u(52)))
+        mqttBox.addView(mqttHostRow, Ui.lp(t = 6))
+
+        val mqttAuthRow = Ui.horizontal(c)
+        mqttUser = field(a.prefs.mqttUser, tr("Utilisateur (optionnel)")).apply {
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttPass = field(a.prefs.mqttPassword, tr("Mot de passe (optionnel)")).apply {
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_NEXT
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttAuthRow.addView(mqttUser, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        mqttAuthRow.addView(mqttPass, LinearLayout.LayoutParams(0, Ui.u(52), 1f))
+        mqttBox.addView(mqttAuthRow, Ui.lp(t = 8))
+
+        mqttTopicRow = Ui.horizontal(c)
+        mqttTopic = field(a.prefs.mqttTopic, tr("Préfixe MQTT (ex. toque)")).apply {
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+            setOnEditorActionListener { _, _, _ -> saveMqtt(); true }
+            setOnFocusChangeListener(revealMqtt)
+        }
+        mqttTopicRow.addView(mqttTopic, LinearLayout.LayoutParams(0, Ui.u(52), 1f).apply { rightMargin = Ui.u(10) })
+        mqttTopicRow.addView(Ui.button(c, tr("Enregistrer"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 52, textSize = 18f) { saveMqtt() })
+        mqttBox.addView(mqttTopicRow, Ui.lp(t = 8))
+
+        mqttStatus = hint("")
+        mqttBox.addView(mqttStatus, Ui.lp(t = 8, b = 8))
+        p.addView(mqttBox, Ui.lp(b = 8))
+        renderMqttBox()
+    }
+
+    private fun renderMqttBox() {
+        if (!::mqttBox.isInitialized) return
+        mqttBox.visibility = if (a.prefs.mqttEnabled) View.VISIBLE else View.GONE
+        mqttStatus.text = a.app.homeAssistant.status
+    }
+
+    private fun saveMqtt() {
+        a.hideKeyboard()
+        val p = a.prefs
+        p.mqttHost = mqttHost.text.toString().trim()
+        p.mqttPort = (mqttPort.text.toString().trim().toIntOrNull() ?: 1883).coerceIn(1, 65535)
+        p.mqttUser = mqttUser.text.toString().trim()
+        p.mqttPassword = mqttPass.text.toString()
+        p.mqttTopic = app.toque.core.mqtt.RobotStatus.sanitizeBaseTopic(mqttTopic.text.toString())
+        mqttPort.setText(p.mqttPort.toString())
+        mqttTopic.setText(p.mqttTopic)
+        a.app.homeAssistant.restart()
+        renderMqttBox()
+        a.toast(tr("Réglages MQTT enregistrés"), Ui.OK)
     }
 
     private fun languageAndTimePage(p: LinearLayout) {
@@ -1592,6 +1678,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         refreshSite()
         refreshMealie()
         refreshTandoor()
+        renderMqttBox()
+        a.app.homeAssistant.listener = { s -> if (::mqttStatus.isInitialized) mqttStatus.text = s }
         // Changement de robot : les recettes sont refiltrées, puis cet écran se met à jour.
         unsubRecipes = a.app.recipes.onChange { renderRobot(); refreshSync(); refreshSite(); refreshMealie(); refreshTandoor() }
         unsubSync = SyncProgress.onChange { refreshSync() }
@@ -1641,10 +1729,13 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubMealie = null
         unsubTandoor?.invoke()
         unsubTandoor = null
+        a.app.homeAssistant.listener = null
     }
 
     override fun onKeyboard(visible: Boolean) {
         if (visible && family == Family.ADVANCED && (host.hasFocus() || port.hasFocus())) Ui.revealInScroll(pane, twinBox, applyRow, 10)
+        if (visible && family == Family.PHONE && (mqttHost.hasFocus() || mqttPort.hasFocus() || mqttUser.hasFocus() || mqttPass.hasFocus() || mqttTopic.hasFocus()))
+            Ui.revealInScroll(pane, mqttHostRow, mqttTopicRow, 10)
     }
 
     override fun onSnapshot(s: Snapshot) {

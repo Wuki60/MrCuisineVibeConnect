@@ -421,4 +421,13 @@ class Prefs(context: Context) {
     fun forgetMealie() {
         p.edit().remove("mealieUrl").remove("mealieToken").remove("mealieTokenId").remove("mealieLastResult").remove("mealieLastMs").apply()
     }
+
+    // ------------------------------------------------------------------ Home Assistant (MQTT, lecture seule)
+
+    var mqttEnabled: Boolean by boolPref("mqttEnabled", false)
+    var mqttHost: String by stringPref("mqttHost", "")
+    var mqttPort: Int by intPref("mqttPort", 1883)
+    var mqttUser: String by stringPref("mqttUser", "")
+    var mqttPassword: String by stringPref("mqttPassword", "")
+    var mqttTopic: String by stringPref("mqttTopic", app.toque.core.mqtt.RobotStatus.DEFAULT_TOPIC)
 }

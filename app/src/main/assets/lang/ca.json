@@ -1335,5 +1335,16 @@
   "Pas cette fois": "Aquesta vegada no",
   "Demander à chaque fois": "Pregunta cada vegada",
   "Toujours": "Sempre",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "En desar una recepta d'IA, el títol i els ingredients es poden enviar a %s per crear una imatge del plat. Cada imatge es factura a la vostra clau API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "En desar una recepta d'IA, el títol i els ingredients es poden enviar a %s per crear una imatge del plat. Cada imatge es factura a la vostra clau API.",
+  "Publier l'état vers Home Assistant (MQTT)": "Publica l'estat a Home Assistant (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Envia l'estat del robot (temperatura, bàscula, cocció, recepta activa) només de lectura al servidor MQTT. Res no pot controlar el robot des d'MQTT.",
+  "Adresse du serveur MQTT": "Adreça del servidor MQTT",
+  "Utilisateur (optionnel)": "Usuari (opcional)",
+  "Mot de passe (optionnel)": "Contrasenya (opcional)",
+  "Préfixe MQTT (ex. toque)": "Prefix MQTT (p. ex. toque)",
+  "Réglages MQTT enregistrés": "Configuració MQTT desada",
+  "Indiquez l'adresse du serveur MQTT": "Indiqueu l'adreça del servidor MQTT",
+  "Connexion à %s…": "Connectant a %s…",
+  "Connecté à %s": "Connectat a %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Sense connexió: %s. Nou intent en %d s."
 }

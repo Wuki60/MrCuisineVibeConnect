@@ -1335,5 +1335,16 @@
   "Pas cette fois": "Не цього разу",
   "Demander à chaque fois": "Питати щоразу",
   "Toujours": "Завжди",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Під час збереження рецепта ШІ його назву та інгредієнти можна надіслати до %s, щоб створити зображення страви. Кожне зображення оплачується з вашого ключа API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Під час збереження рецепта ШІ його назву та інгредієнти можна надіслати до %s, щоб створити зображення страви. Кожне зображення оплачується з вашого ключа API.",
+  "Publier l'état vers Home Assistant (MQTT)": "Публікувати стан у Home Assistant (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Надсилає стан робота (температура, ваги, приготування, активний рецепт) лише для читання на ваш сервер MQTT. Ніщо не може керувати роботом через MQTT.",
+  "Adresse du serveur MQTT": "Адреса сервера MQTT",
+  "Utilisateur (optionnel)": "Користувач (необов'язково)",
+  "Mot de passe (optionnel)": "Пароль (необов'язково)",
+  "Préfixe MQTT (ex. toque)": "Префікс MQTT (напр. toque)",
+  "Réglages MQTT enregistrés": "Налаштування MQTT збережено",
+  "Indiquez l'adresse du serveur MQTT": "Вкажіть адресу сервера MQTT",
+  "Connexion à %s…": "Підключення до %s…",
+  "Connecté à %s": "Підключено до %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Немає з'єднання: %s. Повторна спроба через %d с."
 }

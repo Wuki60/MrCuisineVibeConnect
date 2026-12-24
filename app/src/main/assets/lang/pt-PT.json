@@ -1335,5 +1335,16 @@
   "Pas cette fois": "Desta vez não",
   "Demander à chaque fois": "Perguntar sempre",
   "Toujours": "Sempre",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Ao guardar uma receita de IA, o título e os ingredientes podem ser enviados para %s para criar uma imagem do prato. Cada imagem é cobrada na sua chave API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Ao guardar uma receita de IA, o título e os ingredientes podem ser enviados para %s para criar uma imagem do prato. Cada imagem é cobrada na sua chave API.",
+  "Publier l'état vers Home Assistant (MQTT)": "Publicar estado para o Home Assistant (MQTT)",
+  "Envoie l'état du robot (température, balance, cuisson, recette en cours) en lecture seule vers votre serveur MQTT. Rien ne peut commander le robot depuis MQTT.": "Envia o estado do robô (temperatura, balança, cozedura, receita ativa) apenas em leitura para o seu servidor MQTT. Nada pode comandar o robô a partir do MQTT.",
+  "Adresse du serveur MQTT": "Endereço do servidor MQTT",
+  "Utilisateur (optionnel)": "Utilizador (opcional)",
+  "Mot de passe (optionnel)": "Palavra-passe (opcional)",
+  "Préfixe MQTT (ex. toque)": "Prefixo MQTT (ex.: toque)",
+  "Réglages MQTT enregistrés": "Definições MQTT guardadas",
+  "Indiquez l'adresse du serveur MQTT": "Indique o endereço do servidor MQTT",
+  "Connexion à %s…": "A ligar a %s…",
+  "Connecté à %s": "Ligado a %s",
+  "Pas de connexion : %s. Nouvel essai dans %d s.": "Sem ligação: %s. Nova tentativa em %d s."
 }
