@@ -830,7 +830,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         lidTare(s, w != null)
         showFinish(s)
         if (w != null) {
-            weighValue.text = if (s.hasSample) "${s.weightG} g" else "—"
+            weighValue.text = if (s.hasSample && !s.weightMissing) "${s.weightG} g" else "—"
             weighBar.progress = if (w.grams > 0) s.weightG.toFloat() / w.grams else 0f
             weighBar.color = if (s.weightG > w.grams * 1.05f) Ui.WARN else Ui.COOL
             if (s.weightValid && w.grams > 0) {

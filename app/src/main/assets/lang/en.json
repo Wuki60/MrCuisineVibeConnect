@@ -103,6 +103,7 @@
   "BASE SIMULÉE": "SIMULATED BASE",
   "Balance": "Scale",
   "Balance : %d g": "Scale: %d g",
+  "Balance : —": "Scale: —",
   "Base absente": "No base",
   "Base de l'appli d'origine introuvable": "Stock app database not found",
   "Base illisible : %s": "Unreadable database: %s",

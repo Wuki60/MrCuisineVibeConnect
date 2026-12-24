@@ -90,6 +90,8 @@ data class Snapshot(
     /** [weightG] est une vraie pesée : la base du Connect rend 0 g tant que la lame tourne. */
     val weightValid: Boolean get() = hasSample && link == LinkState.READY && scaleState == "normal" &&
         !motorOn && !bladeMoving && !turboActive && !standby
+    /** La base ne pèse pas en ce moment : 0 g rendu lame en marche (Connect). Le Smart, qui pèse en mélangeant, garde son poids. */
+    val weightMissing: Boolean get() = weightG == 0 && (motorOn || bladeMoving || turboActive)
     val hot: Boolean get() = hasSample && actualTempC >= Limits.HOT_C
 
     /**

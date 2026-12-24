@@ -245,9 +245,17 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
         }
     }
 
+    /** Le poids en grand ; null = pas de mesure : un tiret à hauteur de l'icône, sans unité. */
+    private fun showWeight(grams: Int?) {
+        value.text = grams?.toString() ?: "—"
+        value.typeface = if (grams == null) Ui.LIGHT else Ui.THIN
+        value.translationY = if (grams == null) Ui.uf(26f) else 0f
+        unit.visibility = if (grams == null) View.INVISIBLE else View.VISIBLE
+    }
+
     override fun onSnapshot(s: Snapshot) {
         if (!s.hasSample) {
-            value.text = "—"
+            showWeight(null)
             state.visibility = View.INVISIBLE
             lastWeightG = 0
             stableSinceMs = 0L
@@ -286,9 +294,9 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
             }
         }
 
-        state.visibility = View.VISIBLE
+        state.visibility = if (s.weightMissing) View.INVISIBLE else View.VISIBLE
         lastWeightG = s.weightG
-        value.text = s.weightG.toString()
+        showWeight(if (s.weightMissing) null else s.weightG)
 
         val (txt, col, ic) = when {
             pendingTare -> Triple(tr("Mesure…"), Ui.WARN, Icon.Kind.SCALE)
