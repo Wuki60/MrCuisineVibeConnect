@@ -140,7 +140,12 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
 
     fun onSnapshot(s: Snapshot) {
         // Le poids est suivi même réglage coupé : le rallumer ne réveille pas sur un écart déjà ancien.
-        val settledMove = if (s.hasSample) scale.onWeight(s.weightG, SystemClock.uptimeMillis()) else { scale.reset(); false }
+        // Lame en marche, la base du Connect rend 0 g : ni un poids retiré, ni un poids remis à l'arrêt.
+        val settledMove = when {
+            !s.hasSample -> { scale.reset(); false }
+            s.motorOn || s.turboActive -> false
+            else -> scale.onWeight(s.weightG, SystemClock.uptimeMillis())
+        }
         val weightMoved = settledMove && a.prefs.wakeOnScale
         val lidMoved = lastLid != null && lastLid != s.lidOpen
         lastLid = s.lidOpen

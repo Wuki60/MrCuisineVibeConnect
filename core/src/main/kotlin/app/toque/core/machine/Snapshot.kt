@@ -85,6 +85,9 @@ data class Snapshot(
     val kind: JobKind? get() = if (jobKind.isEmpty()) null else JobKind.valueOf(jobKind)
     val running: Boolean get() = state == JobState.RUNNING || state == JobState.STARTING || state == JobState.STOPPING
     val busy: Boolean get() = running || state == JobState.PAUSED || turboActive
+    /** [weightG] est une vraie pesée : la base du Connect rend 0 g tant que la lame tourne. */
+    val weightValid: Boolean get() = hasSample && link == LinkState.READY && scaleState == "normal" &&
+        !motorOn && !turboActive && !standby
     val hot: Boolean get() = hasSample && actualTempC >= Limits.HOT_C
 
     /**
