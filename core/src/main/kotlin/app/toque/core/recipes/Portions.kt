@@ -75,6 +75,12 @@ object Portions {
 
     /** La quantité [qty] de [unit] multipliée par [f], écrite comme la recette l'écrivait. Null : pas un nombre. */
     fun scaleQty(qty: String, unit: String, f: Double, language: String = ""): String? {
+        RANGE.matchEntire(qty.trim())?.let { m ->
+            val (low, dash, high) = m.destructured
+            if (!ascending(low, high)) return null
+            val from = if (QuantityLinks.parse(low) == 0.0) low else scaleQty(low, unit, f, language)
+            return from + dash + scaleQty(high, unit, f, language)
+        }
         val q = QuantityLinks.parse(qty) ?: return null
         val comma = separator(qty, language)
         val u = METRIC[unit.trim().lowercase()]
@@ -88,20 +94,37 @@ object Portions {
     /** Toutes les quantités pesées ou mesurées d'un texte d'étape, multipliées par [f]. */
     fun scaleText(text: String, f: Double, language: String = ""): String =
         AMOUNT.replace(text) { m ->
-            val n = QuantityLinks.parse(m.groupValues[1]) ?: return@replace m.value
-            val u = METRIC[m.groupValues[2].lowercase()] ?: return@replace m.value
-            val comma = separator(m.groupValues[1], language)
-            val scaled = roundMass(n * u * f) / u
-            val number = if (u == 1.0 && scaled >= 1000 && THOUSANDS.containsMatchIn(m.groupValues[1])) {
-                val s = decimal(scaled, comma)
-                s.reversed().chunked(3).joinToString(m.groupValues[1].first { !it.isDigit() }.toString()).reversed()
-            } else decimal(scaled, comma)
-            number + m.value.substring(m.groupValues[1].length)
+            val (low, dash, high, unit) = m.destructured
+            val u = METRIC[unit.lowercase()] ?: return@replace m.value
+            // « 150–200 g » : les deux bornes ; un nombre qui n'est pas plus petit (« n° 900-200 g ») n'en est pas une.
+            val from = if (low.isEmpty()) "" else if (ascending(low, high)) scaleMass(low, u, f, language) + dash else low + dash
+            from + scaleMass(high, u, f, language) + m.value.substring(low.length + dash.length + high.length)
         }
 
+    /** Le nombre écrit [written], en [u] g ou ml, multiplié par [f] et écrit de la même façon. */
+    private fun scaleMass(written: String, u: Double, f: Double, language: String): String {
+        val n = QuantityLinks.parse(written)?.takeIf { it > 0 } ?: return written
+        val scaled = roundMass(n * u * f) / u
+        val s = decimal(scaled, separator(written, language))
+        return if (u == 1.0 && scaled >= 1000 && THOUSANDS.containsMatchIn(written))
+            s.reversed().chunked(3).joinToString(written.first { !it.isDigit() }.toString()).reversed()
+        else s
+    }
+
+    /** [low] et [high] sont les bornes d'une fourchette, dans l'ordre (« 0-100 g » : 0 reste 0). */
+    private fun ascending(low: String, high: String): Boolean {
+        val a = QuantityLinks.parse(low) ?: return false
+        val b = QuantityLinks.parse(high) ?: return false
+        return a < b
+    }
+
     private val THOUSANDS = Regex("\\d[ \\u00A0\\u202F]\\d{3}")
-    /** « 500 g », « 1,5 l », « 1 000 g » ; pas « 24 cm », « 2 gousses » ni « 3 l'oignon ». */
-    private val AMOUNT = Regex("(\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})+|\\d+(?:[.,]\\d+)?)\\s?(kg|mg|ml|cl|dl|g|l)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
+    private const val NUMBER = "\\d{1,3}(?:[ \\u00A0\\u202F]\\d{3})+|\\d+(?:[.,]\\d+)?"
+    private const val DASH = "\\s?[-–]\\s?"
+    /** « 2–3 », « 150 - 200 ». */
+    private val RANGE = Regex("([^-–]+?)($DASH)([^-–]+)")
+    /** « 500 g », « 1,5 l », « 1 000 g », « 150–200 g » ; pas « 24 cm », « 2 gousses » ni « 3 l'oignon ». */
+    private val AMOUNT = Regex("(?:(?<![\\p{L}\\d.,/–-])($NUMBER)($DASH))?($NUMBER)\\s?(kg|mg|ml|cl|dl|g|l)(?![\\p{L}'’])", RegexOption.IGNORE_CASE)
 
     private fun separator(written: String, language: String): Boolean = when {
         written.contains(',') -> true
