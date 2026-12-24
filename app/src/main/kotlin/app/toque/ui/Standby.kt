@@ -143,7 +143,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         // Lame en marche, la base du Connect rend 0 g : ni un poids retiré, ni un poids remis à l'arrêt.
         val settledMove = when {
             !s.hasSample -> { scale.reset(); false }
-            s.motorOn || s.turboActive -> false
+            s.motorOn || s.bladeMoving || s.turboActive -> { scale.pause(); false }
             else -> scale.onWeight(s.weightG, SystemClock.uptimeMillis())
         }
         val weightMoved = settledMove && a.prefs.wakeOnScale

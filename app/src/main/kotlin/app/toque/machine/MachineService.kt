@@ -207,7 +207,7 @@ class MachineService : Service() {
             a.scaleStable == b.scaleStable && a.scaleState == b.scaleState &&
             a.lidOpen == b.lidOpen && a.bowlDetected == b.bowlDetected &&
             a.bowlRemoved == b.bowlRemoved && a.bowlSenseKnown == b.bowlSenseKnown &&
-            a.bowlSenseInverted == b.bowlSenseInverted && a.motorOn == b.motorOn &&
+            a.bowlSenseInverted == b.bowlSenseInverted && a.motorOn == b.motorOn && a.bladeMoving == b.bladeMoving &&
             a.heaterOn == b.heaterOn && a.boardErrorCode == b.boardErrorCode &&
             a.firmware == b.firmware && a.rxHex == b.rxHex &&
             a.jobActive == b.jobActive && a.jobKind == b.jobKind && a.jobLabel == b.jobLabel &&

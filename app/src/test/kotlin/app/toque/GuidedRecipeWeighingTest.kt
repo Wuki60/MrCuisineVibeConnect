@@ -100,6 +100,12 @@ class GuidedRecipeWeighingTest {
         waitFor("0 g pendant le mélange") { app.machine.snapshot.weightG < 5 }
         idle(3)
         assertFalse("pas de second bip à l'arrêt de la lame", armed())
+        // Arrêt, puis le vrai poids revient : toujours rien à signaler.
+        app.machine.stop()
+        waitFor("lame arrêtée") { app.machine.snapshot.weightValid.also { if (app.machine.snapshot.bladeMoving) app.machine.simulate(weight = 310) } }
+        waitFor("poids revenu") { app.machine.snapshot.weightG >= 305 }
+        idle(3)
+        assertFalse(armed())
         cook.onKnob(1)
         idle(2)
         assertTrue("poids gardé : ${weighed()}", weighed().getValue(0) >= 305)

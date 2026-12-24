@@ -63,4 +63,16 @@ class ScaleWakeTest {
         s.reset()
         assertEquals(emptyList<Long>(), s.feed(repeat(0, 10), fromMs = 5000))
     }
+
+    /** Lame en marche : le temps passé sans mesure ne compte pas, mais un contenu vraiment ajouté réveille. */
+    @Test fun aPauseKeepsTheReferenceAndRestartsTheSettling() {
+        val s = ScaleWake()
+        s.feed(repeat(1200, 10))
+        assertFalse(s.onWeight(1230, 2000))
+        s.pause()
+        assertFalse(s.onWeight(1230, 10_000))
+        assertEquals(emptyList<Long>(), s.feed(repeat(1200, 10), fromMs = 10_200))
+        s.pause()
+        assertEquals(1, s.feed(repeat(1500, 10), fromMs = 20_000).size)
+    }
 }

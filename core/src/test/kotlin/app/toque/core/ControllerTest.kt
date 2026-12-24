@@ -891,4 +891,24 @@ class ControllerTest {
         }
         assertEquals(frames(Programs.steam(60_000)), frames(pre))
     }
+
+    /** La pesée ne vaut qu'une fois la lame arrêtée, même si le bit moteur tombe dès le STOP. */
+    @Test fun theWeightIsNotValidUntilTheBladeStops() {
+        for (reportsRpm in listOf(true, false)) {
+            val b = Bench()
+            b.board.reportsRpm = reportsRpm
+            b.board.motorBitDropsOnStop = true
+            b.ready()
+            assertTrue(b.c.snapshot().weightValid)
+            b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))
+            b.step(3_000)
+            assertFalse(b.c.snapshot().weightValid)
+            b.c.stop()
+            b.step(300)
+            assertFalse("moteur coupé, lame pas arrêtée", b.c.snapshot().motorOn)
+            assertFalse(b.c.snapshot().weightValid)
+            b.step(5_000)
+            assertTrue(b.c.snapshot().weightValid)
+        }
+    }
 }

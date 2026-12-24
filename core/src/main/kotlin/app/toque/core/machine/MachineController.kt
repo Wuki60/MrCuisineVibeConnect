@@ -1067,6 +1067,7 @@ class MachineController(
             bowlSenseKnown = bowl.bowlBitSeated != null,
             bowlSenseInverted = bowl.bowlBitSeated == false,
             motorOn = t?.motorOn ?: false,
+            bladeMoving = t != null && (!t.motorStopped || now - lastMotionAtMs < stopSettleMs()),
             heaterOn = t?.heaterOn ?: false,
             boardErrorCode = if (t?.errorDetected == true) t.errorCode else 0,
             firmware = t?.firmwareVersion ?: 0,
