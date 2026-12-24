@@ -891,4 +891,60 @@ class ControllerTest {
         }
         assertEquals(frames(Programs.steam(60_000)), frames(pre))
     }
+
+    /** La pesée ne vaut qu'une fois la lame arrêtée, même si le bit moteur tombe dès le STOP. */
+    @Test fun theWeightIsNotValidUntilTheBladeStops() {
+        for (reportsRpm in listOf(true, false)) {
+            val b = Bench()
+            b.board.reportsRpm = reportsRpm
+            b.board.motorBitDropsOnStop = true
+            b.ready()
+            assertTrue(b.c.snapshot().weightValid)
+            b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))
+            b.step(3_000)
+            assertFalse(b.c.snapshot().weightValid)
+            b.c.stop()
+            b.step(300)
+            assertFalse("moteur coupé, lame pas arrêtée", b.c.snapshot().motorOn)
+            assertFalse(b.c.snapshot().weightValid)
+            b.step(5_000)
+            assertTrue(b.c.snapshot().weightValid)
+        }
+    }
+
+    /** Base muette pendant que la lame ralentit : le temps qui passe ne rend pas juste une pesée faite trop tôt. */
+    @Test fun aWeightMeasuredWhileTheBladeSlowsDownNeverBecomesValid() {
+        val b = Bench()
+        b.board.reportsRpm = false
+        b.board.motorBitDropsOnStop = true
+        b.ready()
+        b.c.startJob(Programs.manual(8, 0, Direction.CLOCKWISE, 60_000))
+        b.step(3_000)
+        b.c.stop()
+        b.step(1_600)
+        b.board.silent = true
+        b.step(700)
+        assertFalse(b.c.snapshot().motorOn)
+        assertEquals("liaison pas encore perdue", LinkState.READY, b.c.snapshot().link)
+        assertFalse(b.c.snapshot().weightValid)
+        b.board.silent = false
+        b.step(500)
+        assertTrue(b.c.snapshot().weightValid)
+    }
+
+    /** Premiers échantillons après l'arrêt : la base peut rendre encore le 0 g de la lame en marche. */
+    @Test fun theWeightWaitsAMomentAfterTheBladeStops() {
+        val b = Bench()
+        b.ready()
+        b.board.contentWeightG = 0
+        b.c.startJob(Programs.manual(3, 0, Direction.CLOCKWISE, 60_000))
+        b.step(3_000)
+        b.c.stop()
+        var waited = 0
+        while (b.c.snapshot().let { it.motorOn || it.rpm > 0 } && waited < 5_000) { b.step(100); waited += 100 }
+        assertFalse(b.c.snapshot().motorOn)
+        assertFalse(b.c.snapshot().weightValid)
+        b.step(MachineController.WEIGHT_SETTLE_MS + 200)
+        assertTrue(b.c.snapshot().weightValid)
+    }
 }

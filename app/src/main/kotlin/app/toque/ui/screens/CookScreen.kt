@@ -833,7 +833,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             weighValue.text = if (s.hasSample) "${s.weightG} g" else "—"
             weighBar.progress = if (w.grams > 0) s.weightG.toFloat() / w.grams else 0f
             weighBar.color = if (s.weightG > w.grams * 1.05f) Ui.WARN else Ui.COOL
-            if (s.hasSample && w.grams > 0) {
+            if (s.weightValid && w.grams > 0) {
                 // Armé seulement après avoir vu un poids sous la quantité (pas de bip en arrivant
                 // sur l'étape avec un bol déjà chargé), réarmé après une tare.
                 if (s.weightG < w.grams * 0.9f) weighArmed = true
@@ -919,7 +919,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     private fun noteWeighed(i: Int) {
         val s = a.snapshot
-        if (recipe.steps.getOrNull(i)?.weigh != null && s.hasSample) weighed[i] = s.weightG
+        if (recipe.steps.getOrNull(i)?.weigh != null && s.weightValid) weighed[i] = s.weightG
     }
 
     /** Le programme lancé depuis cette recette est en cours (ni terminé ni arrêté). */

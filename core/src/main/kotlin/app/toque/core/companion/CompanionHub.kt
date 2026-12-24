@@ -671,7 +671,7 @@ class CompanionHub(
     /** Température et poids inchangés depuis [a]. */
     private fun sameTelemetry(a: Snapshot?, b: Snapshot): Boolean = a != null &&
         a.actualTempC == b.actualTempC && a.targetTempC == b.targetTempC && a.weightG == b.weightG &&
-        a.scaleStable == b.scaleStable && a.speedLevel == b.speedLevel
+        a.weightValid == b.weightValid && a.scaleStable == b.scaleStable && a.speedLevel == b.speedLevel
 
     /** Nouvelle révision ; [structural] faux : télémesure seule (température, poids), sans réveiller une attente « quiet ». */
     private fun bumpLocked(structural: Boolean = true) {
@@ -1308,8 +1308,7 @@ class CompanionHub(
             c.waitingFor.key, startedAt, c.steps.mapIndexed { i, st -> Wires.step(i, st.step, st.weighedG, st.hotBlendOnRobot) })
 
     /** `machine.weightValid` : une vraie pesée (base prête et éveillée, balance normale, moteur et Turbo arrêtés). */
-    private fun weightValid(s: Snapshot): Boolean = s.hasSample && s.link == LinkState.READY && s.scaleState == "normal" &&
-        !s.motorOn && !s.turboActive && !s.standby && RobotProfiles.active.capabilities.scale
+    private fun weightValid(s: Snapshot): Boolean = s.weightValid && RobotProfiles.active.capabilities.scale
 
     /** `machine.heating` : Toque fait chauffer la base (le programme en cours a une température). */
     private fun heating(s: Snapshot): Boolean = s.jobActive && s.state == JobState.RUNNING && s.jobTempC > 0 && !s.hasFault

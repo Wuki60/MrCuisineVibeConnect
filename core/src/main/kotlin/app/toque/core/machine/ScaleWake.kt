@@ -34,6 +34,11 @@ class ScaleWake {
         return before != null && abs(candidateG - before) >= WAKE_G
     }
 
+    /** Mesures suspendues (lame en marche) : un poids doit se poser à nouveau ; la référence reste. */
+    fun pause() {
+        hasCandidate = false
+    }
+
     /** Liaison perdue, base coupée : on repart de zéro, la prochaine pesée posée sert de référence sans réveiller. */
     fun reset() {
         settledG = null

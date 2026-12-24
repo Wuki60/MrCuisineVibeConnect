@@ -255,6 +255,24 @@ class StandbyDuringProgramTest {
         assertEquals(full, brightness, 0.001f)
     }
 
+    /** La base du Connect rend 0 g tant que la lame tourne : ce n'est pas un bol retiré, l'écran reste éteint. */
+    @Test fun theZeroWeightOfARunningMotorDoesNotWakeTheScreen() {
+        start()
+        app.prefs.standbyMinutes = 30
+        app.prefs.jobStandbyMinutes = 2
+        app.machine.simulate(weight = 500)
+        waitFor("bol chargé") { app.machine.snapshot.weightG >= 495 }
+        pass(2_000)
+        startCooking()
+        waitFor("lame en marche") { app.machine.snapshot.motorOn }
+        pass(150_000L)
+        assertTrue(activity.asleep)
+        app.machine.simulate(weight = 0)
+        waitFor("0 g") { app.machine.snapshot.weightG < 5 }
+        repeat(5) { pass(500); repeat(10) { idle() } }
+        assertTrue("l'écran reste en veille", activity.asleep)
+    }
+
     @Test fun theEndOfTheProgramTurnsTheScreenBackOn() {
         start()
         app.prefs.standbyMinutes = 30

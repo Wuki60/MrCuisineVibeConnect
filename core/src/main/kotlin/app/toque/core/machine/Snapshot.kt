@@ -30,6 +30,8 @@ data class Snapshot(
     /** Ce capteur se lit à l'envers : bit à 0 quand le bol est en place. Ne vaut que si [bowlSenseKnown]. */
     val bowlSenseInverted: Boolean = false,
     val motorOn: Boolean = false,
+    /** Au dernier échantillon, la lame tournait ou venait de s'arrêter : le poids n'est pas encore fiable. */
+    val bladeMoving: Boolean = false,
     val heaterOn: Boolean = false,
     val boardErrorCode: Int = 0,
     val firmware: Int = 0,
@@ -85,6 +87,9 @@ data class Snapshot(
     val kind: JobKind? get() = if (jobKind.isEmpty()) null else JobKind.valueOf(jobKind)
     val running: Boolean get() = state == JobState.RUNNING || state == JobState.STARTING || state == JobState.STOPPING
     val busy: Boolean get() = running || state == JobState.PAUSED || turboActive
+    /** [weightG] est une vraie pesée : la base du Connect rend 0 g tant que la lame tourne. */
+    val weightValid: Boolean get() = hasSample && link == LinkState.READY && scaleState == "normal" &&
+        !motorOn && !bladeMoving && !turboActive && !standby
     val hot: Boolean get() = hasSample && actualTempC >= Limits.HOT_C
 
     /**
@@ -106,7 +111,7 @@ data class Snapshot(
         "rpm" to rpm, "speedLevel" to speedLevel, "weightG" to weightG, "scaleStable" to scaleStable,
         "scaleState" to scaleState, "lidOpen" to lidOpen, "bowlDetected" to bowlDetected,
         "bowlRemoved" to bowlRemoved, "bowlSenseKnown" to bowlSenseKnown, "bowlSenseInverted" to bowlSenseInverted,
-        "motorOn" to motorOn, "heaterOn" to heaterOn, "boardErrorCode" to boardErrorCode,
+        "motorOn" to motorOn, "bladeMoving" to bladeMoving, "heaterOn" to heaterOn, "boardErrorCode" to boardErrorCode,
         "firmware" to firmware, "rxHex" to rxHex, "jobActive" to jobActive, "jobKind" to jobKind,
         "jobLabel" to jobLabel, "jobState" to jobState, "pauseReason" to pauseReason,
         "endReason" to endReason, "phaseIndex" to phaseIndex, "phaseCount" to phaseCount,
@@ -134,7 +139,7 @@ data class Snapshot(
                 rpm = i("rpm"), speedLevel = i("speedLevel"), weightG = i("weightG"), scaleStable = b("scaleStable"),
                 scaleState = s("scaleState"), lidOpen = b("lidOpen"), bowlDetected = b("bowlDetected"),
                 bowlRemoved = b("bowlRemoved"), bowlSenseKnown = b("bowlSenseKnown"), bowlSenseInverted = b("bowlSenseInverted"),
-                motorOn = b("motorOn"), heaterOn = b("heaterOn"), boardErrorCode = i("boardErrorCode"),
+                motorOn = b("motorOn"), bladeMoving = b("bladeMoving"), heaterOn = b("heaterOn"), boardErrorCode = i("boardErrorCode"),
                 firmware = i("firmware"), rxHex = s("rxHex"), jobActive = b("jobActive"), jobKind = s("jobKind"),
                 jobLabel = s("jobLabel"), jobState = s("jobState"), pauseReason = s("pauseReason"),
                 endReason = s("endReason"), phaseIndex = i("phaseIndex"), phaseCount = i("phaseCount"),

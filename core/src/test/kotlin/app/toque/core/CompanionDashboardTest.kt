@@ -207,4 +207,18 @@ class CompanionDashboardTest {
         assertEquals(200, f.req("DELETE", "/api/phones/me", t).status)
         assertEquals(401, f.req("GET", "/api/state", t).status)
     }
+
+    /** Lame enfin arrêtée, tout le reste identique : le téléphone doit apprendre que la pesée vaut de nouveau. */
+    @Test fun aWeightThatBecomesValidIsANewRevision() {
+        val f = HubFixture()
+        val t = f.pair()
+        val slowing = Snaps.idle().copy(scaleState = "normal", weightG = 250, bladeMoving = true)
+        f.hub.updateMachine(slowing)
+        assertFalse(state(f, t).machine.weightValid)
+        val rev = f.hub.currentRevision
+        f.clock.advance(5_000)
+        f.hub.updateMachine(slowing.copy(bladeMoving = false))
+        assertTrue(f.hub.currentRevision > rev)
+        assertTrue(state(f, t).machine.weightValid)
+    }
 }
