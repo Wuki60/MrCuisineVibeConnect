@@ -35,7 +35,9 @@ enum class JobState { STARTING, RUNNING, STOPPING, PAUSED, FINISHED, ABORTED }
 enum class PauseReason(private val fr: String) {
     USER(trKey("En pause")),
     LID(trKey("Couvercle ouvert")),
-    SAFETY(trKey("Interrompu par sécurité"));
+    SAFETY(trKey("Interrompu par sécurité")),
+    BLEND(trKey("Pause : prêt à mixer")),
+    TRANSFER(trKey("Pause : transférez le Varoma"));
 
     val label: String get() = tr(fr)
 }
@@ -951,6 +953,13 @@ class MachineController(
         }
         val cur = j.phase.setting
         val nxt = phases[next].setting
+        if (phases[next].waitFor != WaitFor.NONE) {
+            j.phaseIndex = next
+            j.phaseElapsed = 0
+            emit(EventType.PHASE_CHANGED, j.spec.label)
+            pauseJob(j, if (phases[next].waitFor == WaitFor.TRANSFER) PauseReason.TRANSFER else PauseReason.BLEND, now)
+            return
+        }
         // Après un repos de l'appli d'origine, on compare au sens où la lame tournait avant ce repos
         // (le repos peut déjà avoir l'autre sens : Malaxer pâte ferme).
         val restInProgram = cur.program != null && cur.speed == 0

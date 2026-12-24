@@ -13,7 +13,7 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         BACK, SEARCH, PLAY, PAUSE, STOP, THERMO, SPEED, CLOCK, REVERSE, SCALE, BOOK, STAR, STAR_FILLED,
         SETTINGS, PLUS, MINUS, CHECK, CLOSE, KNEAD, STEAM, FLAME, BOLT, SYNC, LID, WARNING, HOME, WHISK,
         CHEVRON, LINK, INFO, POT, TIMER, DROP, EDIT, TRASH, PEOPLE, DOWNLOAD, UPLOAD, GLOBE, BELL,
-        PHONE, WARNING_FILLED, SCREEN, KNOB, KEYBOARD_HIDE, COFFEE, FILTER, SORT, MIC,
+        PHONE, WARNING_FILLED, SCREEN, KNOB, KEYBOARD_HIDE, COFFEE, FILTER, SORT, MIC, BOWL, APPLE,
     }
 
     init {
@@ -275,6 +275,41 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
                 canvas.drawLine(4f, 7f, 20f, 7f, stroke)
                 canvas.drawLine(4f, 12f, 15f, 12f, stroke)
                 canvas.drawLine(4f, 17f, 10f, 17f, stroke)
+            }
+            Kind.BOWL -> {
+                // Bol de purée : surface ondulée et cuillère qui dépasse.
+                p.moveTo(4f, 11f)
+                p.cubicTo(5.5f, 9.6f, 7f, 12.4f, 9f, 11f)
+                p.cubicTo(10.5f, 9.8f, 12f, 12.2f, 13.5f, 11f)
+                p.cubicTo(15f, 9.8f, 16.5f, 12.2f, 18f, 11f)
+                p.lineTo(20f, 11f)
+                p.cubicTo(20f, 16f, 16.5f, 19.5f, 12f, 19.5f)
+                p.cubicTo(7.5f, 19.5f, 4f, 16f, 4f, 11f)
+                p.close()
+                canvas.drawPath(p, stroke)
+                canvas.drawLine(15.5f, 8f, 20f, 3f, stroke)
+            }
+            Kind.APPLE -> {
+                // Pomme pour la compote : fruit, queue et feuille.
+                p.moveTo(12f, 6.5f)
+                p.cubicTo(10.6f, 5.2f, 7.8f, 5.8f, 6.8f, 8.2f)
+                p.cubicTo(5.2f, 12f, 7f, 18.8f, 9.6f, 20.2f)
+                p.cubicTo(10.6f, 20.7f, 11.3f, 20f, 12f, 20f)
+                p.cubicTo(12.7f, 20f, 13.4f, 20.7f, 14.4f, 20.2f)
+                p.cubicTo(17f, 18.8f, 18.8f, 12f, 17.2f, 8.2f)
+                p.cubicTo(16.2f, 5.8f, 13.4f, 5.2f, 12f, 6.5f)
+                p.close()
+                canvas.drawPath(p, stroke)
+                p.reset()
+                p.moveTo(12f, 6.5f)
+                p.cubicTo(12f, 4.8f, 12.6f, 3.6f, 13.4f, 3f)
+                canvas.drawPath(p, stroke)
+                p.reset()
+                p.moveTo(13.4f, 4.8f)
+                p.cubicTo(15f, 3.2f, 17.2f, 3.4f, 18f, 4f)
+                p.cubicTo(17.2f, 5.8f, 14.8f, 6.2f, 13.4f, 5.2f)
+                p.close()
+                canvas.drawPath(p, stroke)
             }
         }
         canvas.restore()

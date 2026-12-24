@@ -1335,5 +1335,13 @@
   "Pas cette fois": "Diesmal nicht",
   "Demander à chaque fois": "Jedes Mal fragen",
   "Toujours": "Immer",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Beim Speichern eines KI-Rezepts können Titel und Zutaten an %s gesendet werden, um ein Bild des Gerichts zu erstellen. Jedes Bild wird über Ihren API-Schlüssel abgerechnet."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Beim Speichern eines KI-Rezepts können Titel und Zutaten an %s gesendet werden, um ein Bild des Gerichts zu erstellen. Jedes Bild wird über Ihren API-Schlüssel abgerechnet.",
+  "Soupe": "Suppe",
+  "Purée": "Püree",
+  "Compote": "Kompott",
+  "Légumes et eau. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.": "Gemüse und Wasser. Gart bei %d °C, Geschwindigkeit 1, dann Pause vor dem Mixen: 10 s bei Geschwindigkeit 8, 10 s bei 9, 10 s bei 10.",
+  "Varoma : légumes dans le panier, eau dans le bol. Vapeur à %d °C sans mélange, puis transfert et mixage 10 s à 8, 5 s à 9.": "Varoma: Gemüse im Korb, Wasser im Behälter. Dampf bei %d °C ohne Rühren, dann umfüllen und mixen: 10 s bei 8, 5 s bei 9.",
+  "Fruits coupés. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 5 s à 9.": "Geschnittenes Obst. Gart bei %d °C, Geschwindigkeit 1, dann Pause vor dem Mixen: 10 s bei Geschwindigkeit 8, 5 s bei 9.",
+  "Pause : prêt à mixer": "Pause: bereit zum Mixen",
+  "Pause : transférez le Varoma": "Pause: Varoma umfüllen"
 }

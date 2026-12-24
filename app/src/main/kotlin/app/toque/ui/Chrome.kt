@@ -564,6 +564,8 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             JobState.PAUSED -> when (s.pauseReason) {
                 "LID" -> tr("Pause : couvercle ouvert")
                 "SAFETY" -> tr("Interrompu par sécurité")
+                "BLEND" -> tr("Pause : prêt à mixer")
+                "TRANSFER" -> tr("Pause : transférez le Varoma")
                 else -> tr("En pause")
             }
             JobState.FINISHED -> tr("Terminé")

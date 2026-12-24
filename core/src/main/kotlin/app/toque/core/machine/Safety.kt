@@ -80,6 +80,9 @@ sealed class PhaseTimer {
     data class Fixed(val seconds: Int) : PhaseTimer()
 }
 
+/** Phase qui attend l'utilisateur avant de démarrer (pause avec message dédié). */
+enum class WaitFor { NONE, BLEND, TRANSFER }
+
 data class Phase(
     val setting: Setting,
     val durationMs: Long,
@@ -100,6 +103,8 @@ data class Phase(
      * de cuisson part de sa fin, anticipée ou non) et peut être passé (MachineController.skipPreheat).
      */
     val preheat: Boolean = false,
+    /** Attend l'utilisateur avant cette phase (pause ; reprise = confirmation du mixage à chaud). */
+    val waitFor: WaitFor = WaitFor.NONE,
 )
 
 /**
@@ -291,9 +296,10 @@ object SafetyPolicy {
     fun maxDurationMs(spec: JobSpec): Long {
         if (spec.ferment) return Limits.MAX_MS_FERMENT
         val fastest = spec.phases.maxOfOrNull { it.setting.speed } ?: 0
-        // Programme à étapes non cyclique (nettoyage long : 1 min 45 à vitesse 10 sur 17 min) : on
+        // Programme à étapes non cyclique (nettoyage long : 1 min 45 à vitesse 10 sur 17 min ;
+        // soupe/purée/compote : 30 s ou 15 s de mixage rapide après une longue cuisson douce) : on
         // compte le seul temps passé au-dessus de la vitesse 6.
-        val highMs = if (spec.capturedSteps && !spec.cyclic)
+        val highMs = if (!spec.cyclic)
             spec.phases.filter { it.setting.speed > 6 }.sumOf { minOf(it.durationMs, spec.totalMs) } else spec.totalMs
         val base = if (fastest > 6 && highMs > Limits.MAX_MS_HIGH_SPEED) Limits.MAX_MS_HIGH_SPEED else Limits.MAX_MS_DEFAULT
         return when (spec.kind) {
@@ -486,6 +492,75 @@ object Programs {
             label = tr("Nettoyage"),
             phases = speeds.map { Phase(Setting(Operation.STANDARD, it, 0, CW), each) },
             totalMs = each * speeds.size,
+            cyclic = false,
+        )
+    }
+
+    /** Température de cuisson de la soupe (Connect). */
+    const val SOUP_C = 95
+
+    /** Température de la vapeur pour la purée au Varoma (Connect), comme le programme Vapeur. */
+    const val PUREE_C = 120
+
+    /** Température de cuisson de la compote (Connect). */
+    const val COMPOTE_C = 95
+
+    /**
+     * Soupe (Connect) : cuisson à [SOUP_C] °C, vitesse 1 pendant [durationMs], puis pause
+     * (confirmation à chaud avant mixage) et mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.
+     */
+    fun soup(durationMs: Long = 35 * 60_000L): JobSpec {
+        val blendMs = 30_000L
+        return JobSpec(
+            kind = JobKind.MANUAL,
+            label = tr("Soupe"),
+            phases = listOf(
+                Phase(Setting(Operation.STANDARD, 1, Mcc.levelForCelsius(SOUP_C), CW), durationMs),
+                Phase(Setting(Operation.STANDARD, 8, 0, CW), 10_000L, waitFor = WaitFor.BLEND),
+                Phase(Setting(Operation.STANDARD, 9, 0, CW), 10_000L),
+                Phase(Setting(Operation.STANDARD, 10, 0, CW), 10_000L),
+            ),
+            totalMs = durationMs + blendMs,
+            cyclic = false,
+        )
+    }
+
+    /**
+     * Purée au Varoma (Connect) : vapeur à [PUREE_C] °C, lame arrêtée (opération vapeur, comme le
+     * programme Vapeur), pendant [durationMs], puis pause pour transférer le Varoma dans le bol
+     * (confirmation à chaud) et mixage 10 s à vitesse 8, 5 s à 9. JobKind.MANUAL : la cuisson
+     * manuelle sans mélange utilise déjà l'opération vapeur, SafetyPolicy reste inchangée.
+     */
+    fun puree(durationMs: Long = 20 * 60_000L): JobSpec {
+        val blendMs = 15_000L
+        return JobSpec(
+            kind = JobKind.MANUAL,
+            label = tr("Purée"),
+            phases = listOf(
+                Phase(Setting(Operation.STEAM, 0, Mcc.levelForCelsius(PUREE_C), CW), durationMs),
+                Phase(Setting(Operation.STANDARD, 8, 0, CW), 10_000L, waitFor = WaitFor.TRANSFER),
+                Phase(Setting(Operation.STANDARD, 9, 0, CW), 5_000L),
+            ),
+            totalMs = durationMs + blendMs,
+            cyclic = false,
+        )
+    }
+
+    /**
+     * Compote (Connect) : cuisson à [COMPOTE_C] °C, vitesse 1 pendant [durationMs], puis pause
+     * (confirmation à chaud avant mixage) et mixage 10 s à vitesse 8, 5 s à 9.
+     */
+    fun compote(durationMs: Long = 10 * 60_000L): JobSpec {
+        val blendMs = 15_000L
+        return JobSpec(
+            kind = JobKind.MANUAL,
+            label = tr("Compote"),
+            phases = listOf(
+                Phase(Setting(Operation.STANDARD, 1, Mcc.levelForCelsius(COMPOTE_C), CW), durationMs),
+                Phase(Setting(Operation.STANDARD, 8, 0, CW), 10_000L, waitFor = WaitFor.BLEND),
+                Phase(Setting(Operation.STANDARD, 9, 0, CW), 5_000L),
+            ),
+            totalMs = durationMs + blendMs,
             cyclic = false,
         )
     }

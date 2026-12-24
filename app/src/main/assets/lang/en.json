@@ -1335,5 +1335,13 @@
   "Pas cette fois": "Not this time",
   "Demander à chaque fois": "Ask every time",
   "Toujours": "Always",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "When an AI recipe is saved, its title and ingredients can be sent to %s to create a picture of the dish. Each picture is billed to your API key."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "When an AI recipe is saved, its title and ingredients can be sent to %s to create a picture of the dish. Each picture is billed to your API key.",
+  "Soupe": "Soup",
+  "Purée": "Purée",
+  "Compote": "Compote",
+  "Légumes et eau. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.": "Vegetables and water. Cooks at %d °C, speed 1, then a pause before blending 10 s at speed 8, 10 s at 9, 10 s at 10.",
+  "Varoma : légumes dans le panier, eau dans le bol. Vapeur à %d °C sans mélange, puis transfert et mixage 10 s à 8, 5 s à 9.": "Varoma: vegetables in the basket, water in the bowl. Steam at %d °C without stirring, then transfer and blend 10 s at 8, 5 s at 9.",
+  "Fruits coupés. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 5 s à 9.": "Chopped fruit. Cooks at %d °C, speed 1, then a pause before blending 10 s at speed 8, 5 s at 9.",
+  "Pause : prêt à mixer": "Pause: ready to blend",
+  "Pause : transférez le Varoma": "Pause: transfer the Varoma"
 }

@@ -31,6 +31,12 @@ enum class Feature(private val fr: String) {
     FERMENT(trKey("Fermenter")),
     /** Connect : yaourt, chauffe douce sans mélange pendant des heures (Programs.yogurt). */
     YOGURT(trKey("Yaourt")),
+    /** Connect : soupe, cuisson puis pause avant mixage (Programs.soup). */
+    SOUP(trKey("Soupe")),
+    /** Connect : purée au Varoma, vapeur puis pause et mixage (Programs.puree). */
+    PUREE(trKey("Purée")),
+    /** Connect : compote, cuisson puis pause avant mixage (Programs.compote). */
+    COMPOTE(trKey("Compote")),
     RICE(trKey("Cuire du riz")),
     KETTLE(trKey("Chauffer l'eau")),
     PREWASH(trKey("Prélaver")),
@@ -117,7 +123,7 @@ object RobotProfiles {
         vendorHardwareService = "HardwareMachineService",
         capabilities = Capabilities(
             features = setOf(Feature.MANUAL, Feature.HEAT_NO_STIR, Feature.KNEAD, Feature.STEAM, Feature.TOAST,
-                Feature.TURBO, Feature.CLEANING, Feature.YOGURT),
+                Feature.TURBO, Feature.CLEANING, Feature.YOGURT, Feature.SOUP, Feature.PUREE, Feature.COMPOTE),
             temperaturesC = Mcc.TEMPERATURE_LEVELS.filter { it > 0 },
         ),
         lidlDevice = "MC2.0",

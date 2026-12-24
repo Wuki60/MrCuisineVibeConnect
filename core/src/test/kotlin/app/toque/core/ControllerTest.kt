@@ -12,7 +12,9 @@ import app.toque.core.machine.Limits
 import app.toque.core.machine.LinkState
 import app.toque.core.machine.MachineController
 import app.toque.core.machine.MachineEvent
+import app.toque.core.machine.PauseReason
 import app.toque.core.machine.Phase
+import app.toque.core.machine.WaitFor
 import app.toque.core.machine.Programs
 import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Setting
@@ -872,6 +874,37 @@ class ControllerTest {
         assertEquals(1, b.snap.phaseCount)
         assertTrue(b.snap.remainingMs < 60_000L)
         b.step(60_000)
+        assertEquals(JobState.FINISHED.name, b.snap.jobState)
+    }
+
+    @Test fun waitForPhasePausesUntilResumed() {
+        val spec = JobSpec(
+            kind = JobKind.MANUAL,
+            label = "Transfert",
+            phases = listOf(
+                Phase(Setting(Operation.STANDARD, 1, 0, Direction.CLOCKWISE), 2_000),
+                Phase(Setting(Operation.STANDARD, 8, 0, Direction.CLOCKWISE), 2_000, waitFor = WaitFor.TRANSFER),
+            ),
+            totalMs = 4_000,
+            cyclic = false,
+            hotBlendConfirmed = true,
+        )
+        val b = Bench().ready()
+        assertTrue(b.c.startJob(spec).ok)
+        b.step(300)
+        assertEquals(JobState.RUNNING.name, b.snap.jobState)
+        b.step(2_200)
+        assertEquals(JobState.PAUSED.name, b.snap.jobState)
+        assertEquals(PauseReason.TRANSFER.name, b.snap.pauseReason)
+        assertEquals(1, b.snap.phaseIndex)
+        assertEquals(Operation.STOP.wire, b.lastOp())
+        b.step(500)
+        assertTrue(b.c.resume(true).ok)
+        b.step(500)
+        assertEquals(JobState.RUNNING.name, b.snap.jobState)
+        b.step(3_000)
+        assertTrue(b.snap.jobState == JobState.STOPPING.name || b.snap.jobState == JobState.FINISHED.name)
+        b.step(2_000)
         assertEquals(JobState.FINISHED.name, b.snap.jobState)
     }
 

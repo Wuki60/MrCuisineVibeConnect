@@ -1335,5 +1335,13 @@
   "Pas cette fois": "Nie tym razem",
   "Demander à chaque fois": "Pytaj za każdym razem",
   "Toujours": "Zawsze",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Podczas zapisywania przepisu AI jego tytuł i składniki mogą zostać wysłane do %s, aby utworzyć zdjęcie dania. Każde zdjęcie jest rozliczane z Twojego klucza API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Podczas zapisywania przepisu AI jego tytuł i składniki mogą zostać wysłane do %s, aby utworzyć zdjęcie dania. Każde zdjęcie jest rozliczane z Twojego klucza API.",
+  "Soupe": "Zupa",
+  "Purée": "Purée",
+  "Compote": "Kompot",
+  "Légumes et eau. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.": "Warzywa i woda. Gotuje w temperaturze %d °C, prędkość 1, potem pauza przed miksowaniem: 10 s z prędkością 8, 10 s z 9, 10 s z 10.",
+  "Varoma : légumes dans le panier, eau dans le bol. Vapeur à %d °C sans mélange, puis transfert et mixage 10 s à 8, 5 s à 9.": "Varoma: warzywa w koszyku, woda w naczyniu. Para w temperaturze %d °C bez mieszania, potem przełożyć i miksować: 10 s z 8, 5 s z 9.",
+  "Fruits coupés. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 5 s à 9.": "Pokrojone owoce. Gotuje w temperaturze %d °C, prędkość 1, potem pauza przed miksowaniem: 10 s z prędkością 8, 5 s z 9.",
+  "Pause : prêt à mixer": "Pauza: gotowe do miksowania",
+  "Pause : transférez le Varoma": "Pauza: przełóż Varoma"
 }

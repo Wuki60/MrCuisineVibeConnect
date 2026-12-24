@@ -60,6 +60,15 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         Prog(Feature.YOGURT, Icon.Kind.TIMER, Feature.YOGURT.label,
             tr("Lait tiède ensemencé, couvercle fermé. Garde %d °C sans remuer : la lame reste immobile.", Programs.YOGURT_C),
             8 * 3600, 6 * 3600, Limits.MAX_MS_FERMENT.toInt() / 1000, 15 * 60) { ms, _ -> Programs.yogurt(ms) },
+        Prog(Feature.SOUP, Icon.Kind.POT, Feature.SOUP.label,
+            tr("Légumes et eau. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.", Programs.SOUP_C),
+            35 * 60, 10 * 60, 45 * 60, 60) { ms, _ -> Programs.soup(ms) },
+        Prog(Feature.PUREE, Icon.Kind.BOWL, Feature.PUREE.label,
+            tr("Varoma : légumes dans le panier, eau dans le bol. Vapeur à %d °C sans mélange, puis transfert et mixage 10 s à 8, 5 s à 9.", Programs.PUREE_C),
+            20 * 60, 10 * 60, 45 * 60, 60) { ms, _ -> Programs.puree(ms) },
+        Prog(Feature.COMPOTE, Icon.Kind.APPLE, Feature.COMPOTE.label,
+            tr("Fruits coupés. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 5 s à 9.", Programs.COMPOTE_C),
+            10 * 60, 5 * 60, 30 * 60, 60) { ms, _ -> Programs.compote(ms) },
         Prog(Feature.CLEANING, Icon.Kind.DROP, tr("Nettoyage"), tr("1 L d'eau chaude et une goutte de liquide vaisselle. La vitesse monte de 4 à 10."),
             90, 60, 180, 15) { ms, _ -> Programs.clean(ms) },
         // Programmes du Monsieur Cuisine Smart, avec les trames de son appli d'origine.
@@ -122,9 +131,9 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     companion object {
         /** Programmes de l'écran, dans son ordre, pour le robot choisi (Réglages › Cuisson). */
         private val ORDER = listOf(
-            Feature.KNEAD, Feature.STEAM, Feature.TOAST, Feature.YOGURT, Feature.CLEANING, Feature.MIXER,
-            Feature.SMOOTHIE, Feature.EGGS, Feature.SOUS_VIDE, Feature.SLOW_COOK, Feature.FERMENT, Feature.RICE,
-            Feature.KETTLE, Feature.PREWASH, Feature.LONG_CLEAN,
+            Feature.KNEAD, Feature.STEAM, Feature.TOAST, Feature.YOGURT, Feature.SOUP, Feature.PUREE, Feature.COMPOTE,
+            Feature.CLEANING, Feature.MIXER, Feature.SMOOTHIE, Feature.EGGS, Feature.SOUS_VIDE, Feature.SLOW_COOK,
+            Feature.FERMENT, Feature.RICE, Feature.KETTLE, Feature.PREWASH, Feature.LONG_CLEAN,
         )
 
         /** Smart programs that fit within existing [SafetyPolicy] limits on Connect (excluding high-speed heated cleaning). */

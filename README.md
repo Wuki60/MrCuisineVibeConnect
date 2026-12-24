@@ -227,8 +227,11 @@ distributions not tested yet.
 - **Sounds**: a bell rings when the weight to add is reached (sound to choose in *Settings*), and a
   loud tune plays when the recipe's last program ends. A setting you confirmed ("I checked this
   setting") is remembered for the next time you cook the recipe.
-- **Manual cooking**, **Knead / Steam / Sauté / Cleaning** programs, **Turbo**, **scale**. Cleaning:
-  1 L of hot water and a drop of washing-up liquid, speed rising from 4 to 10, no heat. Manual
+- **Manual cooking**, **Knead / Steam / Sauté / Cleaning / Soup / Varoma Purée / Compote** programs, **Turbo**, **scale**. Cleaning:
+  1 L of hot water and a drop of washing-up liquid, speed rising from 4 to 10, no heat.
+  Soup: 35 min at 95 °C, speed 1, then pause and confirmation before blending (10 s at speed 8, 10 s at 9, 10 s at 10).
+  Varoma Purée: steam 20 min at 120 °C without stirring, then pause to transfer into the bowl, confirmation and blending (10 s at 8, 5 s at 9).
+  Compote: 10 min at 95 °C, speed 1, then pause and confirmation before blending (10 s at 8, 5 s at 9). Manual
   cooking can also **heat without stirring**: with a temperature set (120 °C at most), the speed
   goes down to 0. The knob's time step follows Toque (5 s, 30 s, 1 min), the stock app (1 s, 10 s,
   30 s, 1 min) or a fine one (*Settings › Knob and sounds › Time step*). Toque can open straight on

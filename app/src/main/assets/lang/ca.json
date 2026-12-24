@@ -1335,5 +1335,13 @@
   "Pas cette fois": "Aquesta vegada no",
   "Demander à chaque fois": "Pregunta cada vegada",
   "Toujours": "Sempre",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "En desar una recepta d'IA, el títol i els ingredients es poden enviar a %s per crear una imatge del plat. Cada imatge es factura a la vostra clau API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "En desar una recepta d'IA, el títol i els ingredients es poden enviar a %s per crear una imatge del plat. Cada imatge es factura a la vostra clau API.",
+  "Soupe": "Sopa",
+  "Purée": "Puré",
+  "Compote": "Compota",
+  "Légumes et eau. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.": "Verdures i aigua. Cou a %d °C, velocitat 1, després pausa abans de triturar: 10 s a velocitat 8, 10 s a 9, 10 s a 10.",
+  "Varoma : légumes dans le panier, eau dans le bol. Vapeur à %d °C sans mélange, puis transfert et mixage 10 s à 8, 5 s à 9.": "Varoma: verdures al cistell, aigua al bol. Vapor a %d °C sense remenar, després transferir i triturar: 10 s a 8, 5 s a 9.",
+  "Fruits coupés. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 5 s à 9.": "Fruita tallada. Cou a %d °C, velocitat 1, després pausa abans de triturar: 10 s a velocitat 8, 5 s a 9.",
+  "Pause : prêt à mixer": "Pausa: preparat per triturar",
+  "Pause : transférez le Varoma": "Pausa: traspassa el Varoma"
 }

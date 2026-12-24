@@ -239,8 +239,11 @@ distributions pas encore essayées.
 - **Sons** : une cloche sonne quand la quantité à peser est atteinte (son au choix dans les
   Réglages), et une mélodie forte retentit à la fin du dernier programme de la recette. Un réglage
   vérifié (« J'ai vérifié ce réglage ») est mémorisé pour les prochaines fois.
-- **Cuisson manuelle**, programmes **Pétrir / Vapeur / Rissoler / Nettoyage**, **Turbo**, **balance**.
+- **Cuisson manuelle**, programmes **Pétrir / Vapeur / Rissoler / Nettoyage / Soupe / Purée au Varoma / Compote**, **Turbo**, **balance**.
   Nettoyage : 1 L d'eau chaude et une goutte de liquide vaisselle, vitesse de 4 à 10, sans chauffe.
+  Soupe : 35 min à 95 °C, vitesse 1, puis pause et confirmation avant le mixage (10 s à vitesse 8, 10 s à 9, 10 s à 10).
+  Purée au Varoma : vapeur 20 min à 120 °C sans mélange, puis pause pour transférer dans le bol, confirmation et mixage (10 s à 8, 5 s à 9).
+  Compote : 10 min à 95 °C, vitesse 1, puis pause et confirmation avant le mixage (10 s à 8, 5 s à 9).
   La cuisson manuelle peut aussi **chauffer sans mélanger** : avec une température réglée (120 °C
   au plus), la vitesse descend jusqu'à 0. Le pas de la durée à la molette suit Toque (5 s, 30 s,
   1 min), l'appli d'origine (1 s, 10 s, 30 s, 1 min) ou un pas fin (*Réglages › Molette et sons › Pas

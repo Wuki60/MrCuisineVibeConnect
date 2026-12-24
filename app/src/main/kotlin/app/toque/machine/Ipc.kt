@@ -8,6 +8,7 @@ import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Phase
 import app.toque.core.machine.PhaseTimer
 import app.toque.core.machine.Setting
+import app.toque.core.machine.WaitFor
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
 import app.toque.core.machine.Violation
@@ -89,6 +90,7 @@ object Ipc {
         // Connect, préchauffage de la vapeur : fin à cette température mesurée (-1 sans seuil), hors durée totale.
         b.putIntArray("untilC", j.phases.map { it.untilMeasuredC ?: -1 }.toIntArray())
         b.putBooleanArray("preheat", j.phases.map { it.preheat }.toBooleanArray())
+        b.putStringArray("waitFor", j.phases.map { it.waitFor.name }.toTypedArray())
         return b
     }
 
@@ -107,8 +109,9 @@ object Ipc {
         val untilTemp = b.getBooleanArray("untilTemp") ?: BooleanArray(n)
         val untilC = b.getIntArray("untilC") ?: IntArray(n) { -1 }
         val preheat = b.getBooleanArray("preheat") ?: BooleanArray(n)
+        val waitFor = b.getStringArray("waitFor") ?: Array(n) { WaitFor.NONE.name }
         if (programs.size != n || smartLevels.size != n || programCelsius.size != n || timers.size != n || untilTemp.size != n ||
-            untilC.size != n || preheat.size != n) return null
+            untilC.size != n || preheat.size != n || waitFor.size != n) return null
         val phases = (0 until n).map { i ->
             val op = Operation.values().firstOrNull { it.wire == ops[i] } ?: return null
             val dir = if (dirs[i] == 0) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE
@@ -123,7 +126,8 @@ object Ipc {
             }
             val celsius = if (programCelsius[i] < 0) null else programCelsius[i]
             Phase(Setting(op, speeds[i], temps[i], dir, program = program, smartLevel = smartLevel, programCelsius = celsius),
-                durations[i], timer, untilTemp[i], if (untilC[i] < 0) null else untilC[i], preheat[i])
+                durations[i], timer, untilTemp[i], if (untilC[i] < 0) null else untilC[i], preheat[i],
+                waitFor = try { WaitFor.valueOf(waitFor[i]) } catch (_: Exception) { WaitFor.NONE })
         }
         return JobSpec(
             kind = try { JobKind.valueOf(b.getString("kind") ?: "") } catch (_: Exception) { return null },

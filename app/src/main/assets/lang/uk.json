@@ -1335,5 +1335,13 @@
   "Pas cette fois": "Не цього разу",
   "Demander à chaque fois": "Питати щоразу",
   "Toujours": "Завжди",
-  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Під час збереження рецепта ШІ його назву та інгредієнти можна надіслати до %s, щоб створити зображення страви. Кожне зображення оплачується з вашого ключа API."
+  "À l'enregistrement d'une recette IA, son titre et ses ingrédients peuvent être envoyés à %s pour créer une image du plat. Chaque image est facturée sur votre clé API.": "Під час збереження рецепта ШІ його назву та інгредієнти можна надіслати до %s, щоб створити зображення страви. Кожне зображення оплачується з вашого ключа API.",
+  "Soupe": "Суп",
+  "Purée": "Пюре",
+  "Compote": "Компот",
+  "Légumes et eau. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 10 s à 9, 10 s à 10.": "Овочі та вода. Готує при %d °C, швидкість 1, потім пауза перед подрібненням: 10 с на швидкості 8, 10 с на 9, 10 с на 10.",
+  "Varoma : légumes dans le panier, eau dans le bol. Vapeur à %d °C sans mélange, puis transfert et mixage 10 s à 8, 5 s à 9.": "Varoma: овочі в кошику, вода в чаші. Пара при %d °C без перемішування, потім перекласти і подрібнювати: 10 с на 8, 5 с на 9.",
+  "Fruits coupés. Cuit à %d °C, vitesse 1, puis pause avant mixage 10 s à vitesse 8, 5 s à 9.": "Нарізані фрукти. Готує при %d °C, швидкість 1, потім пауза перед подрібненням: 10 с на швидкості 8, 5 с на 9.",
+  "Pause : prêt à mixer": "Пауза: готово до збивання",
+  "Pause : transférez le Varoma": "Пауза: перекладіть Varoma"
 }
