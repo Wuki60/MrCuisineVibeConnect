@@ -1041,11 +1041,13 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             view.postDelayed({
                 if (index == finished && !stopped) {
                     a.machine.clearFinished()
-                    if (index < recipe.steps.size - 1) {
+                    // Recette quittée entre-temps : elle n'avance plus.
+                    if (a.isOnStack(this) && index < recipe.steps.size - 1) {
                         // Étape enchaînée : le réglage a été vu avec la première étape de la série.
                         if (chain) reviewed += finished + 1
                         go(finished + 1)
-                        if (chain) launch()
+                        // Recouverte par un autre écran : l'étape attend un appui.
+                        if (chain && a.current === this) launch()
                     }
                 }
             }, if (chain) 400L else 1_500L)

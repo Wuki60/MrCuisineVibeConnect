@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
 import app.toque.core.protocol.Direction
+import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobState
 import app.toque.core.machine.Programs
 import app.toque.core.recipes.Recipe
@@ -14,8 +15,10 @@ import app.toque.core.recipes.StepProgram
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.screens.CookScreen
+import app.toque.ui.screens.ScaleScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -28,7 +31,10 @@ import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import java.time.Duration
 
-/** La recette guidée ne suit que le programme qu'elle a lancé : une fois arrêté, un autre ne valide pas ses étapes. */
+/**
+ * La recette guidée ne suit que le programme qu'elle a lancé : une fois arrêté, un autre ne valide pas ses
+ * étapes. Quittée ou recouverte juste avant l'étape enchaînée, elle ne la lance pas.
+ */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "fr-rFR-w1024dp-h600dp-land-mdpi", application = ScreenshotApp::class)
 class GuidedRecipeProgramTest {
@@ -112,5 +118,45 @@ class GuidedRecipeProgramTest {
         idle(3)
         pass(3_000)
         assertEquals(1, app.prefs.guidedStep)
+    }
+
+    /** Lame puis fouet : pas réunissables, la seconde étape part seule un instant après la fin de la première. */
+    private val chained = pain.copy(steps = listOf(
+        Step("Mixer.", StepMachine(StepProgram.MANUAL, 5, speed = 2)),
+        Step("", StepMachine(StepProgram.MANUAL, 60, speed = 2, accessory = Accessory.WHISK)),
+    ))
+
+    /** La première étape cuisinée jusqu'au bout ; l'étape enchaînée n'est pas encore partie. */
+    private fun finishFirstStep(): CookScreen {
+        val cook = start(chained)
+        assertTrue(cook.onKnobPress())
+        waitFor("première étape finie") { app.machine.snapshot.state == JobState.FINISHED }
+        idle(3)
+        return cook
+    }
+
+    private fun started() = app.machine.snapshot.let { it.jobActive && it.accessory == Accessory.WHISK.name }
+
+    @Test fun aChainedStepStartsByItself() {
+        finishFirstStep()
+        pass(1_000)
+        waitFor("étape enchaînée") { started() }
+    }
+
+    @Test fun leavingTheRecipeCancelsTheChainedStep() {
+        finishFirstStep()
+        activity.home()
+        pass(1_000)
+        repeat(40) { idle() }
+        assertFalse("rien ne démarre après avoir quitté la recette", started())
+    }
+
+    @Test fun aChainedStepDoesNotStartUnderAnotherScreen() {
+        finishFirstStep()
+        activity.push(ScaleScreen(activity))
+        pass(1_000)
+        repeat(40) { idle() }
+        assertFalse(started())
+        assertEquals("l'étape attend un appui", 1, app.prefs.guidedStep)
     }
 }
