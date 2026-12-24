@@ -6,6 +6,7 @@ import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -294,9 +295,22 @@ class MachineLoop(
      * Libère le port série (pour laisser l'appli d'origine se synchroniser). Refusé si un
      * programme est en cours. Renvoie vrai si le port est libéré.
      */
-    fun suspendPort(): Boolean = call { c ->
-        if (c.busy) return@call false
-        suspended = true
+    fun suspendPort(): Boolean {
+        val decided = AtomicBoolean(false)
+        return try {
+            call { c -> releasePort(c, decided) }
+        } catch (e: TimeoutException) {
+            if (decided.compareAndSet(false, true)) throw e
+            true // released just as the wait ended
+        }
+    }
+
+    /**
+     * [decided] is set by the first of the two: the port is released, or the caller stopped waiting. A release
+     * that comes too late does not suspend the port, since that caller will never resume it.
+     */
+    private fun releasePort(c: MachineController, decided: AtomicBoolean): Boolean {
+        if (decided.get() || c.busy) return false
         val t = transport
         if (t != null) {
             repeat(3) {
@@ -313,7 +327,9 @@ class MachineLoop(
             }
             c.onTransportDown(tr("port libéré"))
         }
-        true
+        if (!decided.compareAndSet(false, true)) return false
+        suspended = true
+        return true
     }
 
     fun resumePort() {
