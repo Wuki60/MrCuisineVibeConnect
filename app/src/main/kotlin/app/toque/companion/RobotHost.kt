@@ -36,6 +36,7 @@ import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.corrected
 import app.toque.core.robot.RecipeCompat
 import app.toque.core.robot.RobotProfiles
+import app.toque.recipes.RecipeRepo
 import app.toque.ui.Ui
 import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.RecipeEditScreen
@@ -333,7 +334,7 @@ class RobotHost(
         }
         if (jpeg == null) return unreadable
         val dir = app.recipes.imagesDir
-        val name = "photo-" + id.replace(Regex("[^A-Za-z0-9_-]"), "_") + "-" + System.currentTimeMillis() + ".jpg"
+        val name = RecipeRepo.PHONE_PHOTO + id.replace(Regex("[^A-Za-z0-9_-]"), "_") + "-" + System.currentTimeMillis() + ".jpg"
         val part = File(dir, "$name.part")
         try {
             part.writeBytes(jpeg)
@@ -354,10 +355,7 @@ class RobotHost(
                     repo.saveUser(stored.copy(image = name))
                     // Seulement une photo que cette route a écrite : une autre peut servir aussi à la recette d'origine.
                     val old = stored.image.substringAfterLast('/')
-                    if (old.startsWith("photo-") && old != name) {
-                        File(dir, old).delete()
-                        repo.photoRemoved(old)
-                    }
+                    if (old.startsWith(RecipeRepo.PHONE_PHOTO) && old != name) repo.removeUnusedImage(old)
                     repo.photosChanged()
                     app.log.write("compagnon", "photo enregistrée depuis un téléphone : $id")
                     null

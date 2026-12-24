@@ -53,10 +53,7 @@ internal object AiImages {
                 repo.photoSaved(name)
                 repo.saveUser(current.copy(image = name))
                 // L'image d'avant (une autre création) ne sert plus ; une photo d'une autre source n'est pas touchée.
-                if (old != name && AiRecipes.isImage(old)) {
-                    repo.photoRemoved(old)
-                    repo.runInBackground { File(repo.imagesDir, old).delete() }
-                }
+                if (old != name && AiRecipes.isImage(old)) repo.removeUnusedImage(old)
                 repo.photosChanged()
             } else if (name != null) {
                 // Recette supprimée entre-temps : son image ne reste pas.

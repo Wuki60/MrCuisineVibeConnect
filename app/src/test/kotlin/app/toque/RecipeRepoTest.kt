@@ -382,6 +382,41 @@ class RecipeRepoTest {
         assertEquals("à refaire", third.adjustmentsOf(id).note)
     }
 
+    /** La photo envoyée d'un téléphone part avec sa recette, sauf si une copie (« Ma version ») la montre encore. */
+    @Test fun aPhonePhotoLeavesWithTheLastRecipeThatShowsIt() {
+        val repo = newRepo()
+        val photo = "photo-perso-tarte-1766600000000.jpg"
+        val file = java.io.File(repo.imagesDir, photo).apply { writeText("jpeg") }
+        repo.photoSaved(photo)
+        val tarte = Recipe(id = "perso-tarte", title = "Tarte", image = photo, source = RecipeSource.USER, steps = listOf(Step("Cuire.")))
+        val copy = tarte.copy(id = "perso-tarte-2", title = "Ma tarte")
+        repo.saveUser(tarte)
+        // Copie puis suppression sans attendre : l'index ne connaît pas encore la copie.
+        repo.saveUser(copy)
+        repo.deleteUser(tarte.id)
+        assertEquals(setOf(copy.id), repo.ids())
+        assertTrue("la copie garde la photo", file.exists())
+
+        repo.deleteUser(copy.id)
+        assertEquals(emptySet<String>(), repo.ids())
+        assertFalse(file.exists())
+    }
+
+    /** Deux recettes à la même photo supprimées coup sur coup : la photo part. Une image d'une autre source reste. */
+    @Test fun imagesLeaveWithTheirRecipesAndNoOthers() {
+        val repo = newRepo()
+        fun file(name: String) = java.io.File(repo.imagesDir, name).apply { writeText("jpeg") }
+        fun mine(id: String, image: String) = Recipe(id = id, title = id, image = image, source = RecipeSource.USER, steps = listOf(Step("Cuire.")))
+        val photo = file("photo-perso-tarte-1766600000000.jpg")
+        val site = file("photo-123.jpg")
+        repo.upsertAll(listOf(Recipe(id = "web-1", title = "Du site", image = "https://exemple.invalid/photo-123.jpg", steps = listOf(Step("Cuire.")))))
+        for (r in listOf(mine("perso-a", photo.name), mine("perso-b", photo.name), mine("perso-c", site.name))) repo.saveUser(r)
+        for (id in listOf("perso-a", "perso-b", "perso-c")) repo.deleteUser(id)
+        assertEquals(setOf("web-1"), repo.ids())
+        assertFalse(photo.exists())
+        assertTrue(site.exists())
+    }
+
     @Test fun savingOwnRecipeNeverWaitsForTheIndex() {
         val list = catalogue(60)
         oldDatabase(list, emptyList(), emptyMap(), emptyMap())
