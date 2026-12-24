@@ -460,4 +460,25 @@ class StandbyDuringProgramTest {
         knobPress()
         waitFor("lancé par l'appui suivant") { app.machine.snapshot.jobActive }
     }
+
+    /** Deux touches d'appui qui se chevauchent au réveil : le relâchement de l'une ne libère pas l'autre. */
+    @Test fun overlappingPressKeysThatWakeTheScreenStartNothing() {
+        start()
+        app.prefs.standbyMinutes = 2
+        activity.push(ProgramsScreen(activity))
+        idle(3)
+        knobPress()
+        pass(150_000L)
+        assertTrue(activity.asleep)
+
+        val t = SystemClock.uptimeMillis()
+        fun key(action: Int, code: Int) = activity.dispatchKeyEvent(KeyEvent(t, t, action, code, 0))
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER)
+        key(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
+        key(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER)
+        pass(1_000)
+        settle()
+        assertFalse(app.machine.snapshot.jobActive)
+    }
 }
