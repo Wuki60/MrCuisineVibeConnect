@@ -5,6 +5,7 @@ import android.content.ContentValues
 import android.database.sqlite.SQLiteDatabase
 import android.os.Looper
 import app.toque.core.mealie.MealieRecipes
+import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Recipe
@@ -17,8 +18,10 @@ import app.toque.core.recipes.SearchIndex
 import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 import app.toque.core.recipes.StepProgram
+import app.toque.core.recipes.UserRecipes
 import app.toque.core.recipes.SearchWords
 import app.toque.core.robot.RobotProfiles
+import app.toque.core.tandoor.TandoorRecipes
 import app.toque.recipes.RecipeRepo
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -598,5 +601,25 @@ class RecipeRepoTest {
         // Persistance confirmée après réouverture.
         val again = newRepo()
         assertEquals("nouvelle note", again.adjustmentsOf("r0").note)
+    }
+
+    /**
+     * L'import de la base de l'appli d'origine remplace le catalogue Lidl, et lui seul : les recettes perso,
+     * celles de la communauté, de Mealie et de Tandoor restent, avec les favoris.
+     */
+    @Test fun importingTheOriginalCatalogueKeepsEveryOtherSource() {
+        fun recipe(id: String, title: String) = Recipe(id = id, title = title, steps = listOf(Step("Mixer.")))
+        val others = listOf(UserRecipes.ID_PREFIX, CommunityRecipes.ID_PREFIX, MealieRecipes.ID_PREFIX, TandoorRecipes.ID_PREFIX)
+            .map { it + "essai" }
+        val repo = newRepo()
+        repo.upsertAll(listOf(recipe("ancienne", "Soupe d'avant")) + others.map { recipe(it, "Recette $it") })
+        repo.setFavorites(mapOf(others.last() to true))
+
+        repo.replaceAll(listOf(recipe("nouvelle", "Soupe du jour").copy(favorite = true)))
+
+        assertEquals(others.toSet() + "nouvelle", repo.ids())
+        assertTrue(repo.isFavorite("nouvelle"))
+        assertTrue(repo.isFavorite(others.last()))
+        assertNull(repo.get("ancienne"))
     }
 }
