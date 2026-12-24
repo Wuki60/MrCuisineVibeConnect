@@ -109,6 +109,8 @@ class MainActivity : Activity() {
     }
     /** Appui de molette pris par une fenêtre (fermée à l'appui) : son relâchement ne va pas à l'écran dessous (#150). */
     private var swallowKnobPress = false
+    /** Touches d'appui de molette enfoncées pour rallumer l'écran : chacune ignorée jusqu'à son relâchement, répétitions comprises. */
+    private val wakeKnobKeys = HashSet<Int>()
     private lateinit var timerAlarm: TimerAlarm
     private var unsubscribeTimers: (() -> Unit)? = null
     private var activityStopped = false
@@ -673,7 +675,16 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && standby.onKnob()) return true
+        if (event.action == KeyEvent.ACTION_DOWN && standby.onKnob()) {
+            if (knobKind(event.keyCode) == PRESS) wakeKnobKeys += event.keyCode
+            return true
+        }
+        // Programmes et Recettes agissent au relâchement : celui de l'appui qui réveille ne lance rien non plus.
+        if (event.keyCode in wakeKnobKeys) {
+            val again = event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0
+            if (again || event.action == KeyEvent.ACTION_UP) wakeKnobKeys -= event.keyCode
+            if (!again) return true
+        }
         // Écran de démarrage : ni la molette ni Retour n'agissent sur les écrans qu'il couvre.
         if (splash.shown) return true
         // Retour reste Retour (tablettes et émulateur) : jamais un cran du bouton, même appris par erreur.
