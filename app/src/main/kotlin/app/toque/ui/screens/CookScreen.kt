@@ -85,6 +85,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private val fromStart = index == 0
     /** « Arrêter la recette » confirmé : plus rien ne part d'ici (étape enchaînée en attente comprise). */
     private var stopped = false
+    /** Change à chaque étape choisie et à chaque lancement : le passage automatique en attente est alors abandonné. */
+    private var moves = 0
     private val reviewed = HashSet<Int>().apply {
         // Réglages importés déjà vérifiés lors d'une cuisson précédente de cette recette.
         if (!recipe.aiAssisted) {
@@ -315,6 +317,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun go(i: Int) {
         if (i < 0 || i >= recipe.steps.size) return
         if (i > index) noteWeighed(index)
+        moves++
         hotAsked.clear()
         if (recipe.aiAssisted) hotBlendOk = false
         index = i
@@ -760,6 +763,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         a.prefs.guidedRecipe = recipe.id
         a.prefs.guidedStep = first
         noteWeighed(first)
+        moves++
         a.startJob(job, onHotConfirmed = { hotBlendOk = true }, onHotAsked = { hotAsked += first; publish() }) { v ->
             if (v.ok) {
                 countCooked()
@@ -1038,16 +1042,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             if (index != finished) go(finished)
             // Étapes non réunissables en un programme (vapeur puis réglage…) : la suivante part seule.
             val chain = !recipe.aiAssisted && a.prefs.chainSteps && continues(finished + 1)
+            val move = moves
             view.postDelayed({
                 if (index == finished && !stopped) {
                     a.machine.clearFinished()
-                    // Recette quittée entre-temps : elle n'avance plus.
-                    if (a.isOnStack(this) && index < recipe.steps.size - 1) {
+                    // Recette quittée, étape choisie ou relancée entre-temps : elle n'avance plus.
+                    if (move == moves && a.isOnStack(this) && index < recipe.steps.size - 1) {
                         // Étape enchaînée : le réglage a été vu avec la première étape de la série.
                         if (chain) reviewed += finished + 1
                         go(finished + 1)
-                        // Recouverte par un autre écran : l'étape attend un appui.
-                        if (chain && a.current === this) launch()
+                        // Recouverte (écran, fenêtre, autre appli) : l'étape attend un appui.
+                        if (chain && a.isUncovered(this)) launch()
                     }
                 }
             }, if (chain) 400L else 1_500L)

@@ -159,4 +159,33 @@ class GuidedRecipeProgramTest {
         assertFalse(started())
         assertEquals("l'étape attend un appui", 1, app.prefs.guidedStep)
     }
+
+    @Test fun aChainedStepDoesNotStartBehindTheStopQuestion() {
+        val cook = finishFirstStep()
+        CookScreen::class.java.getDeclaredMethod("askStop").apply { isAccessible = true }.invoke(cook)
+        assertTrue(activity.overlayShown)
+        pass(1_000)
+        repeat(40) { idle() }
+        assertFalse("rien ne démarre pendant la question", started())
+    }
+
+    @Test fun aChainedStepDoesNotStartWhenToqueIsHidden() {
+        finishFirstStep()
+        activityController!!.pause()
+        pass(1_000)
+        repeat(40) { idle() }
+        assertFalse(started())
+        activityController!!.resume()
+    }
+
+    /** Suivant puis Précédent pendant l'attente : la personne a choisi son étape, la recette n'avance plus seule. */
+    @Test fun choosingAStepCancelsTheChainedStep() {
+        val cook = finishFirstStep()
+        cook.onKnob(1)
+        cook.onKnob(-1)
+        pass(1_000)
+        repeat(40) { idle() }
+        assertFalse(started())
+        assertEquals(0, app.prefs.guidedStep)
+    }
 }
