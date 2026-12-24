@@ -30,7 +30,7 @@ data class Snapshot(
     /** Ce capteur se lit à l'envers : bit à 0 quand le bol est en place. Ne vaut que si [bowlSenseKnown]. */
     val bowlSenseInverted: Boolean = false,
     val motorOn: Boolean = false,
-    /** Au dernier échantillon, la lame tournait, ou ralentissait peut-être encore après l'arrêt du moteur. */
+    /** Au dernier échantillon, la lame tournait ou venait de s'arrêter : le poids n'est pas encore fiable. */
     val bladeMoving: Boolean = false,
     val heaterOn: Boolean = false,
     val boardErrorCode: Int = 0,

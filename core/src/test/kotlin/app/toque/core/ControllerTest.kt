@@ -931,4 +931,20 @@ class ControllerTest {
         b.step(500)
         assertTrue(b.c.snapshot().weightValid)
     }
+
+    /** Premiers échantillons après l'arrêt : la base peut rendre encore le 0 g de la lame en marche. */
+    @Test fun theWeightWaitsAMomentAfterTheBladeStops() {
+        val b = Bench()
+        b.ready()
+        b.board.contentWeightG = 0
+        b.c.startJob(Programs.manual(3, 0, Direction.CLOCKWISE, 60_000))
+        b.step(3_000)
+        b.c.stop()
+        var waited = 0
+        while (b.c.snapshot().let { it.motorOn || it.rpm > 0 } && waited < 5_000) { b.step(100); waited += 100 }
+        assertFalse(b.c.snapshot().motorOn)
+        assertFalse(b.c.snapshot().weightValid)
+        b.step(MachineController.WEIGHT_SETTLE_MS + 200)
+        assertTrue(b.c.snapshot().weightValid)
+    }
 }

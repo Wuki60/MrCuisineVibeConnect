@@ -211,7 +211,7 @@ class MachineController(
     private var lastMotionAtMs = Long.MIN_VALUE / 4
     /** La base a déjà mesuré un régime lame non nul : sinon, le bit moteur est le seul signe d'arrêt. */
     private var rpmMeasured = false
-    /** Au dernier échantillon, la lame tournait ou n'était pas arrêtée depuis [stopSettleMs] : son poids ne vaut rien. */
+    /** Au dernier échantillon, la lame tournait ou venait de s'arrêter ([stopSettleMs], [WEIGHT_SETTLE_MS]) : son poids ne vaut rien. */
     private var bladeMoving = false
 
     var txFrames = 0L
@@ -297,7 +297,7 @@ class MachineController(
         rxFrames++
         latest = t
         latestAtMs = now
-        bladeMoving = !t.motorStopped || now - lastMotionAtMs < stopSettleMs()
+        bladeMoving = !t.motorStopped || now - lastMotionAtMs < maxOf(stopSettleMs(), WEIGHT_SETTLE_MS)
         bowl.onSample(t, now)
 
         val armSampleOk = if (codec.requiresCommandAck) stopAcked && t.motorStopped && !t.heaterOn && !t.errorDetected
@@ -1033,6 +1033,8 @@ class MachineController(
         const val KNEAD_COUNTS_MS = 30_000L
         /** Attente après arrêt quand la base n'a jamais mesuré de régime lame (comme le Smart). */
         const val NO_RPM_STOP_SETTLE_MS = 2_000L
+        /** Lame arrêtée, le poids peut mettre un instant à revenir du 0 g : pas de pesée avant ce délai. */
+        const val WEIGHT_SETTLE_MS = 1_000L
     }
 
     fun snapshot(): Snapshot {

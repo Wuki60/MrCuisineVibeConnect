@@ -3,6 +3,8 @@ package app.toque
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
+import app.toque.core.machine.Programs
+import app.toque.core.protocol.Direction
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.Step
@@ -12,7 +14,9 @@ import app.toque.core.recipes.Weigh
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.screens.CookScreen
+import app.toque.ui.screens.ScaleScreen
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,6 +48,7 @@ class GuidedRecipeWeighingTest {
     )
 
     @After fun tearDown() {
+        ScaleScreen.history.clear()
         try { app.machine.stop() } catch (_: Throwable) {}
         try { activityController?.pause()?.stop()?.destroy() } catch (_: Throwable) {}
         try { serviceController?.destroy() } catch (_: Throwable) {}
@@ -119,10 +124,38 @@ class GuidedRecipeWeighingTest {
         // Arrêt, puis le vrai poids revient : toujours rien à signaler.
         app.machine.stop()
         waitFor("lame arrêtée, poids revenu") {
+            assertFalse("le bip se prépare à sonner une seconde fois", armed(cook))
             if (!app.machine.snapshot.motorOn) app.machine.simulate(weight = 310)
             app.machine.snapshot.let { it.weightValid && it.weightG >= 305 }
         }
         idle(3)
         assertFalse(armed(cook))
+    }
+
+    /** Balance ouverte pendant un programme : le même contenu n'est pas enregistré à nouveau après chaque arrêt de la lame. */
+    @Test fun mixingDoesNotRecordTheSameContentTwice() {
+        start(eau)
+        ScaleScreen.history.clear()
+        activity.push(ScaleScreen(activity))
+        app.machine.simulate(weight = 310)
+        waitFor("pesée enregistrée") { ScaleScreen.history.size == 1 }
+        app.machine.start(Programs.manual(3, 0, Direction.CLOCKWISE, 60_000)) { v -> assertTrue(v.ok) }
+        waitFor("en cours") { app.machine.snapshot.motorOn }
+        app.machine.simulate(weight = 0)
+        waitFor("0 g pendant le mélange") { app.machine.snapshot.weightG < 5 }
+        idle(3)
+        app.machine.pause {}
+        waitFor("lame arrêtée, poids revenu") {
+            if (!app.machine.snapshot.motorOn) app.machine.simulate(weight = 310)
+            app.machine.snapshot.let { it.weightValid && it.weightG >= 305 }
+        }
+        // Plus que les 5 s de repos qui enregistrent une pesée.
+        val end = System.currentTimeMillis() + 6_500
+        while (System.currentTimeMillis() < end) idle()
+        assertEquals("une seule pesée", 1, ScaleScreen.history.size)
+
+        // Un ajout, lui, est bien enregistré.
+        app.machine.simulate(weight = 400)
+        waitFor("ajout enregistré") { ScaleScreen.history.size == 2 }
     }
 }
