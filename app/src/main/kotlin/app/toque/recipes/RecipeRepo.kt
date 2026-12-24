@@ -913,15 +913,27 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }
     }
 
+    /**
+     * Efface l'image [name] d'une recette perso (créée par l'IA ou envoyée d'un téléphone) si plus aucune recette ne
+     * la montre : « Ma version » garde celle de l'originale. À appeler après [saveUser] ou [deleteUser] : lu dans la
+     * base derrière leur écriture, recettes masquées comprises.
+     */
+    fun removeUnusedImage(name: String) {
+        if (!app.toque.core.ai.AiRecipes.isImage(name) && !PHONE_IMAGE.matches(name)) return
+        exec.execute {
+            val shown = helper.readableDatabase.rawQuery("SELECT 1 FROM recipes WHERE instr(json, ?) > 0 LIMIT 1", arrayOf(name))
+                .use { it.moveToFirst() }
+            if (shown) return@execute
+            imageNames -= name
+            File(imagesDir, name).delete()
+        }
+    }
+
     /** Supprime une recette perso, avec sa note, ses corrections, son favori et ses cuissons. */
     fun deleteUser(id: String) {
         if (!UserRecipes.isUser(id)) return
-        // L'image créée par l'IA pour cette recette part avec elle (les photos des autres sources ont leur propre ménage).
-        val aiImage = try { get(id)?.image.orEmpty() } catch (_: Exception) { "" }
-        if (app.toque.core.ai.AiRecipes.isImage(aiImage)) {
-            imageNames -= aiImage
-            exec.execute { File(imagesDir, aiImage).delete() }
-        }
+        // Son image créée par l'IA ou envoyée d'un téléphone part avec elle (les photos des autres sources ont leur propre ménage).
+        val image = try { get(id)?.image.orEmpty() } catch (_: Exception) { "" }
         cacheVersion.incrementAndGet()
         recipeCache.remove(id)
         adjustmentsTouched += id
@@ -937,6 +949,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 db.endTransaction()
             }
         }
+        removeUnusedImage(image)
     }
 
     /** Un changement de recette perso : noté en attente, appliqué à l'index en mémoire, puis écrit par [write]. */
@@ -1140,6 +1153,9 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     companion object {
+        /** Début du nom d'une photo envoyée d'un téléphone. */
+        const val PHONE_PHOTO = "photo-"
+        private val PHONE_IMAGE = Regex(PHONE_PHOTO + UserRecipes.ID_PREFIX + "[A-Za-z0-9_-]*-\\d+\\.jpg")
         private const val CONNECT_SUPPLEMENT = "mc-connect-smart"
 
         /** Fiches courtes et mots de recherche ; le numéro suit celui du découpage ([SearchWords.VERSION]). */
