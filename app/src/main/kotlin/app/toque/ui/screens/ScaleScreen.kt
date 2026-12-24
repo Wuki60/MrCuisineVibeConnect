@@ -303,8 +303,12 @@ class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null)
         textView.text = txt
         textView.setTextColor(col)
 
-        // Enregistrement automatique après stabilisation > 5s
-        if (!pendingTare && s.scaleStable && s.weightG >= 10) {
+        // Enregistrement automatique après stabilisation > 5s. Lame en marche, la base peut rendre 0 g : le
+        // contenu n'a pas quitté le bol, le dernier poids enregistré reste.
+        if (!s.weightValid) {
+            stableSinceMs = 0L
+            pendingAutoWeight = 0
+        } else if (!pendingTare && s.scaleStable && s.weightG >= 10) {
             if (kotlin.math.abs(s.weightG - pendingAutoWeight) > 5) {
                 pendingAutoWeight = s.weightG
                 stableSinceMs = now
