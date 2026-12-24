@@ -1,0 +1,116 @@
+package app.toque
+
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Looper
+import app.toque.core.protocol.Direction
+import app.toque.core.machine.JobState
+import app.toque.core.machine.Programs
+import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.RecipeSource
+import app.toque.core.recipes.Step
+import app.toque.core.recipes.StepMachine
+import app.toque.core.recipes.StepProgram
+import app.toque.machine.MachineService
+import app.toque.ui.MainActivity
+import app.toque.ui.screens.CookScreen
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/** La recette guidée ne suit que le programme qu'elle a lancé : une fois arrêté, un autre ne valide pas ses étapes. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "fr-rFR-w1024dp-h600dp-land-mdpi", application = ScreenshotApp::class)
+class GuidedRecipeProgramTest {
+    private lateinit var activity: MainActivity
+    private var activityController: ActivityController<MainActivity>? = null
+    private var serviceController: ServiceController<MachineService>? = null
+    private val app get() = RuntimeEnvironment.getApplication() as ScreenshotApp
+
+    private val pain = Recipe(
+        id = "perso-programme-essai", title = "Pain d'essai", servings = 4, source = RecipeSource.USER,
+        steps = listOf(
+            Step("Pétrir.", StepMachine(StepProgram.KNEAD, 120)),
+            Step("Laisser reposer."),
+            Step("Façonner."),
+        ),
+    )
+
+    @After fun tearDown() {
+        try { app.machine.stop() } catch (_: Throwable) {}
+        try { activityController?.pause()?.stop()?.destroy() } catch (_: Throwable) {}
+        try { serviceController?.destroy() } catch (_: Throwable) {}
+        idle(2)
+    }
+
+    private fun idle(rounds: Int = 1) {
+        repeat(rounds) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    private fun pass(ms: Long) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+        idle(2)
+    }
+
+    private fun waitFor(what: String, timeoutMs: Long = 15_000, cond: () -> Boolean) {
+        val end = System.currentTimeMillis() + timeoutMs
+        while (!cond()) {
+            assertTrue("attente trop longue : $what", System.currentTimeMillis() < end)
+            idle()
+            Thread.sleep(30)
+        }
+    }
+
+    private fun start(r: Recipe): CookScreen {
+        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
+        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
+            service.onBind(Intent(app, MachineService::class.java)))
+        activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
+        waitFor("base simulée prête") { app.machine.snapshot.ready }
+        app.recipes.saveUser(r)
+        pass(1_000)
+        return CookScreen(activity, app.recipes.getAdjusted(r.id)!!, 0).also { activity.push(it); idle(3) }
+    }
+
+    @Test fun anotherProgramDoesNotFinishTheStepThatWasStopped() {
+        val cook = start(pain)
+        assertTrue(cook.onKnobPress())
+        waitFor("pétrissage en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        app.machine.stop()
+        waitFor("pétrissage arrêté") { app.machine.snapshot.state == JobState.ABORTED }
+        idle(3)
+
+        // Une cuisson à la main, sans rapport avec l'étape.
+        app.machine.clearFinished()
+        waitFor("arrêt effacé") { !app.machine.snapshot.jobActive }
+        app.machine.start(Programs.manual(2, 0, Direction.CLOCKWISE, 5_000)) { v -> assertTrue(v.ok) }
+        waitFor("cuisson à la main en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        waitFor("cuisson à la main finie") { app.machine.snapshot.state == JobState.FINISHED }
+        idle(3)
+        pass(3_000)
+        assertEquals("la recette attend toujours le pétrissage", 0, app.prefs.guidedStep)
+    }
+
+    @Test fun theStepsOwnProgramStillMovesOn() {
+        val cook = start(pain.copy(steps = listOf(Step("Mixer.", StepMachine(StepProgram.MANUAL, 5, speed = 2))) + pain.steps.drop(1)))
+        assertTrue(cook.onKnobPress())
+        waitFor("étape finie") { app.machine.snapshot.state == JobState.FINISHED }
+        idle(3)
+        pass(3_000)
+        assertEquals(1, app.prefs.guidedStep)
+    }
+}
