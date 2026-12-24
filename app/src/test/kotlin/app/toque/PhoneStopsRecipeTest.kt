@@ -3,10 +3,14 @@ package app.toque
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.widget.TextView
 import app.toque.core.companion.JournalPage
 import app.toque.core.companion.client.CompanionClient
 import app.toque.core.companion.client.CompanionException
 import app.toque.core.machine.JobState
+import app.toque.core.machine.SimBoard
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.Step
@@ -189,5 +193,58 @@ class PhoneStopsRecipeTest {
         } catch (e: CompanionException) {
             assertEquals(404, e.status)
         }
+    }
+
+    /** « Contenu chaud » attend sur le robot quand le téléphone arrête la recette : la question part avec elle. */
+    @Test fun stoppingTheRecipeClosesItsHotBlendQuestion() {
+        val phone = start()
+        val app = app()
+        askHotBlend()
+
+        assertTrue(offMain { phone.stopRecipe() }.ok)
+        idle(3)
+        assertFalse(activity.current is CookScreen)
+        val asked = activity.overlayShown
+        button(activity.window.decorView, "Mixer quand même")?.performClick()
+        repeat(20) { idle() }
+        assertFalse("rien ne démarre pour une recette arrêtée", app.machine.snapshot.jobActive)
+        assertFalse("la question part avec la recette", asked)
+    }
+
+    /** Sans arrêt de la recette, la confirmation lance toujours l'étape. */
+    @Test fun theHotBlendQuestionStillStartsTheStep() {
+        start()
+        val app = app()
+        askHotBlend()
+        button(activity.window.decorView, "Mixer quand même")!!.performClick()
+        waitFor("mixage lancé") { app.machine.snapshot.jobActive }
+    }
+
+    /** Une étape à mixer lancée bol à 80 °C : le robot pose sa question. */
+    private fun askHotBlend() {
+        val app = app()
+        val soupe = pain.copy(id = "perso-soupe-essai", title = "Soupe d'essai",
+            steps = listOf(Step("Mixer.", StepMachine(StepProgram.MANUAL, 60, speed = 6)), Step("Servir.")))
+        app.recipes.saveUser(soupe)
+        waitFor("recette enregistrée") { app.recipes.index.entries.any { it.id == soupe.id } }
+        val board = MachineService::class.java.getDeclaredField("sim").apply { isAccessible = true }.get(serviceController!!.get()) as SimBoard
+        board.measuredC = 80
+        waitFor("bol chaud") { app.machine.snapshot.actualTempC == 80 }
+        val cook = CookScreen(activity, app.recipes.getAdjusted(soupe.id)!!, 0)
+        activity.push(cook)
+        idle(3)
+        assertTrue(cook.onKnobPress())
+        waitFor("question posée") { activity.overlayShown }
+    }
+
+    /** Le bouton (vue cliquable) qui porte [text]. */
+    private fun button(v: View, text: String): View? {
+        if (v is TextView && v.text.toString() == text) {
+            var p: View? = v
+            while (p != null && !p.hasOnClickListeners()) p = p.parent as? View
+            return p
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) button(v.getChildAt(i), text)?.let { return it }
+        return null
     }
 }
