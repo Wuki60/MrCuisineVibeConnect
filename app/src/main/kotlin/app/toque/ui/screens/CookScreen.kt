@@ -348,7 +348,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         lastLidOpen = s.lidOpen
         if (!s.lidOpen) {
             lidTarePending = false
-            if (s.weightValid) closedWeightG = s.weightG
+            closedWeightG = s.weightG
             return
         }
         if (opened) lidTarePending = weighStep && a.prefs.autoTareSteps && lidTareStep != index &&

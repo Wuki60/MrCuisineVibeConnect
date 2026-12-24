@@ -3,6 +3,7 @@ package app.toque
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
+import app.toque.core.machine.JobState
 import app.toque.core.machine.Programs
 import app.toque.core.protocol.Direction
 import app.toque.core.recipes.Recipe
@@ -157,5 +158,68 @@ class GuidedRecipeWeighingTest {
         // Un ajout, lui, est bien enregistré.
         app.machine.simulate(weight = 400)
         waitFor("ajout enregistré") { ScaleScreen.history.size == 2 }
+    }
+
+    /** Étape de pesée choisie dès la fin du mélange, puis couvercle ôté aussitôt : la tare du couvercle se fait quand même. */
+    @Test fun theLidIsStillTaredRightAfterMixing() {
+        app.prefs.autoTareSteps = true
+        val cook = start(eau.copy(steps = listOf(
+            Step("Mélanger l'eau.", StepMachine(StepProgram.MANUAL, 5, speed = 2), Weigh("eau", 300)),
+            Step("Ajouter la farine.", weigh = Weigh("farine", 200)),
+        )))
+        app.machine.simulate(weight = 310)
+        waitFor("eau versée") { app.machine.snapshot.weightG >= 305 }
+        idle(3)
+        assertTrue(cook.onKnobPress())
+        waitFor("mélange fini") { app.machine.snapshot.state == JobState.FINISHED }
+        cook.onKnob(1)
+        waitFor("tare de l'étape") { app.machine.snapshot.weightG in -5..5 }
+        idle(2)
+        // Le couvercle pèse 400 g.
+        app.machine.simulate(lid = true, weight = -90)
+        waitFor("couvercle ôté") { app.machine.snapshot.weightG < -200 }
+        waitFor("tare du couvercle", 6_000) { app.machine.snapshot.weightG in -5..5 }
+    }
+
+    /** Farine versée couvercle fermé avant de l'ôter : pas de tare, elle l'effacerait. */
+    @Test fun whatWasAddedBeforeOpeningIsNotTared() {
+        app.prefs.autoTareSteps = true
+        val cook = start(eau.copy(steps = listOf(
+            Step("Mélanger l'eau.", StepMachine(StepProgram.MANUAL, 5, speed = 2), Weigh("eau", 300)),
+            Step("Ajouter la farine.", weigh = Weigh("farine", 200)),
+        )))
+        app.machine.simulate(weight = 310)
+        waitFor("eau versée") { app.machine.snapshot.weightG >= 305 }
+        idle(3)
+        assertTrue(cook.onKnobPress())
+        waitFor("mélange fini") { app.machine.snapshot.state == JobState.FINISHED }
+        cook.onKnob(1)
+        waitFor("tare de l'étape") { app.machine.snapshot.weightG in -5..5 }
+        app.machine.simulate(weight = 410)
+        waitFor("farine versée") { app.machine.snapshot.weightG >= 95 }
+        idle(2)
+        app.machine.simulate(lid = true, weight = 10)
+        waitFor("couvercle ôté") { app.machine.snapshot.weightG < -290 }
+        val end = System.currentTimeMillis() + 2_500
+        while (System.currentTimeMillis() < end) idle()
+        assertTrue("pas de tare", app.machine.snapshot.weightG < -290)
+    }
+
+    /** Le Smart pèse aussi lame en marche : ce qui est ajouté pendant le mélange ne doit pas être effacé en ôtant le couvercle. */
+    @Test fun whatWasAddedWhileMixingIsNotTared() {
+        app.prefs.autoTareSteps = true
+        val cook = start(eau)
+        assertTrue(cook.onKnobPress())
+        waitFor("en cours") { app.machine.snapshot.motorOn }
+        app.machine.simulate(weight = 100)
+        waitFor("ajout pendant le mélange") { app.machine.snapshot.let { it.motorOn && it.weightG >= 95 } }
+        idle(2)
+        // Le couvercle pèse 400 g.
+        app.machine.simulate(lid = true, weight = -300)
+        waitFor("pause, couvercle ôté") { app.machine.snapshot.let { !it.motorOn && it.weightG < -290 } }
+        app.machine.stop()
+        val end = System.currentTimeMillis() + 2_500
+        while (System.currentTimeMillis() < end) idle()
+        assertTrue("pas de tare", app.machine.snapshot.weightG < -290)
     }
 }
