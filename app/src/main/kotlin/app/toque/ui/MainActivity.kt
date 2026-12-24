@@ -31,6 +31,7 @@ import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.EventType
+import app.toque.core.machine.JobState
 import app.toque.core.machine.Limits
 import app.toque.core.machine.JobSpec
 import app.toque.core.machine.Programs
@@ -408,6 +409,7 @@ class MainActivity : Activity() {
         unsubscribe = app.machine.onSnapshot { s ->
             topBar.update(s)
             machineBar.update(s)
+            if (!jobRuns(s)) closeJobQuestion()
             stack.lastOrNull()?.onSnapshot(s)
             standby.onSnapshot(s)
             splash.onSnapshot(s, app.machine.heard)
@@ -538,6 +540,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        closeJobQuestion() // hors de l'écran, la fin de son programme passerait inaperçue
         main.removeCallbacks(knobLongPressRunnable)
         unsubscribeTimers?.invoke()
         unsubscribeTimers = null
@@ -773,6 +776,7 @@ class MainActivity : Activity() {
     // ------------------------------------------------------------------ évènements machine
 
     private fun onMachineEvent(e: MachineEvent) {
+        if (e.type == EventType.JOB_FINISHED || e.type == EventType.JOB_ABORTED) closeJobQuestion()
         val ownSound = current?.ownsFinishSound(e) == true
         current?.onEvent(e)
         if (e.type != EventType.LINK_CHANGED && e.type != EventType.PHASE_CHANGED) standby.poke()
@@ -913,6 +917,24 @@ class MainActivity : Activity() {
         column.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         topBar.setKeyboardVisible(false)
         spareMachineBar()
+    }
+
+    /** Question « Contenu chaud » posée pour le programme en cours (vitesse, reprise) : elle ne vaut que pour lui. */
+    private var jobQuestion: View? = null
+
+    /** Demande de confirmer un mixage chaud du programme en cours ; la question part avec lui. */
+    fun confirmForJob(title: String, message: String, yes: String, onYes: () -> Unit) {
+        if (!jobRuns(snapshot)) return
+        confirm(title, message, yes, icon = Icon.Kind.THERMO, onYes = onYes)
+        jobQuestion = overlay.getChildAt(0)
+    }
+
+    private fun jobRuns(s: Snapshot): Boolean = s.jobActive && s.state != JobState.FINISHED && s.state != JobState.ABORTED
+
+    private fun closeJobQuestion() {
+        val card = jobQuestion ?: return
+        jobQuestion = null
+        if (card.parent === overlay) closeOverlay()
     }
 
     /** Dialogue de confirmation. */
