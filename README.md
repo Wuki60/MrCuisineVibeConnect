@@ -192,7 +192,12 @@ distributions not tested yet.
   ("3 onions", "750 ml stock", "20 g + 1 tbsp butter"), with the recipes that need it; tap water and
   cake tins stay off the list. Tick items on the robot, add your own, and a **QR code** takes what
   is left to buy to your phone, with no app and no network: pasted into a note, it becomes a
-  checklist (the robot shows the steps for iPhone and Android). Nothing there starts cooking.
+  checklist (the robot shows the steps for iPhone and Android). With the AI assistant on, one more
+  button **tidies the list**: only the names of the lines go to your provider (no amounts, no recipe
+  titles), which sorts them by shop section and suggests the lines that are one article ("olive oil"
+  and "extra virgin olive oil" are added up, egg yolks stay next to the eggs). You untick what should
+  stay apart, a merged line can be split again, and the robot remembers both for the next lists.
+  Nothing there starts cooking.
 - **Guided cooking**: each step starts with one tap, the next step shows up by itself, built-in
   weighing, resume after a power cut. Settings that follow each other with nothing to do in
   between (rinsing, blending at several speeds…) start together with a single tap: the blade goes
@@ -306,7 +311,7 @@ if you block them. The phones (Toque Compagnon) only use the local network: port
 | Android's time server (NTP), then `connectivitycheck.gstatic.com` and `ip-api.com` over plain HTTP | The clock: the robot has no clock battery and starts in 2010; until the clock is right, HTTPS addresses are refused | Point Android to a time server you allow: `adb shell settings put global ntp_server <your router>`, then restart the robot |
 | Your Mealie server, if you set one | Mealie recipes | No Mealie recipes |
 | Your Tandoor server, if you set one | Tandoor recipes | No Tandoor recipes |
-| `api.openai.com`, `api.mistral.ai`, only with the AI assistant on and your own key | Voice search, AI recipes and their pictures | No AI assistant |
+| `api.openai.com`, `api.mistral.ai`, only with the AI assistant on and your own key | Voice search, AI recipes and their pictures, tidying the shopping list | No AI assistant |
 
 ## Safety: what changes compared to the stock app
 

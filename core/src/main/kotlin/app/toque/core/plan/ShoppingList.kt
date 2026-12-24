@@ -26,6 +26,22 @@ enum class ShoppingKind {
 }
 
 /**
+ * Comment une source est venue sur sa ligne. Les règles de [IngredientNames] ne réunissent que ce qui
+ * s'écrit presque pareil ; le reste se réunit à la demande ([ShoppingList.join]), jamais tout seul.
+ */
+enum class ShoppingJoin {
+    /** La source donne son nom à la ligne. */
+    NONE,
+    /** Le même produit écrit autrement (« natives Olivenöl extra » avec « Olivenöl ») : sa quantité s'additionne. */
+    SAME,
+    /**
+     * Une partie ou une préparation du même article (« Eigelb » avec « Eier », « Petersilienstiele » avec
+     * « Petersilie ») : sa quantité reste à côté, sous son propre nom. Rien n'est converti.
+     */
+    PART,
+}
+
+/**
  * Ce qu'une recette apporte à une ligne de la liste de courses, avec le nom tel que la recette
  * l'écrit. [ref] désigne l'ajout (un repas du planning, ou un ajout direct depuis la fiche).
  */
@@ -42,6 +58,7 @@ data class ShoppingSource(
      * [ShoppingKind.TEXT] : la quantité telle qu'écrite (« un peu »).
      */
     val unit: String = "",
+    val join: ShoppingJoin = ShoppingJoin.NONE,
 )
 
 /**
@@ -58,11 +75,19 @@ data class ShoppingItem(
     /** Ligne saisie à la main. */
     val own: Boolean get() = sources.isEmpty()
 
+    /** Des lignes y ont été réunies à la demande ([ShoppingList.join]) : elle peut être séparée de nouveau. */
+    val joined: Boolean get() = sources.any { it.join != ShoppingJoin.NONE }
+
+    /** Ce qui s'additionne sur la ligne : tout, sauf ce qui reste à côté ([ShoppingJoin.PART]). */
+    private val main: List<ShoppingSource> get() = sources.filter { it.join != ShoppingJoin.PART }.ifEmpty { sources }
+    /** Ce qui donne son nom à la ligne. */
+    private val lead: List<ShoppingSource> get() = main.filter { it.join == ShoppingJoin.NONE }.ifEmpty { main }
+
     /**
      * Pièces à acheter (sans unité, ou « pièce », « Stück ») : on n'achète pas un demi-œuf, le total
      * est arrondi à l'entier au-dessus.
      */
-    val pieces: Int get() = ceil(sources.filter { it.kind == ShoppingKind.COUNT && ShoppingList.piece(it.unit) }.sumOf { it.amount } - 1e-6).toInt()
+    val pieces: Int get() = ceil(main.filter { it.kind == ShoppingKind.COUNT && ShoppingList.piece(it.unit) }.sumOf { it.amount } - 1e-6).toInt()
 
     /**
      * Les quantités à acheter, un total par sorte d'unité : « 250 g », « 2 c. à s. », « 3 ». Ce qui ne
@@ -70,6 +95,7 @@ data class ShoppingItem(
      */
     val quantities: List<String>
         get() {
+            val sources = main
             val comma = Portions.separator("", "")
             val parts = ArrayList<String>()
             val mass = sources.filter { it.kind == ShoppingKind.MASS }.sumOf { it.amount }
@@ -99,23 +125,44 @@ data class ShoppingItem(
      * rien ne le distingue (« Pfeffer » pour « Pfeffer, schwarz, gemahlen » et « schwarzer Pfeffer »),
      * ou la façon la plus courte de l'écrire (« Zwiebeln, rot »), au pluriel pour plusieurs.
      * La liste n'accorde pas les mots : un seul nom écrit au pluriel le reste (« 1 Eier »).
+     * Ce qui a été réuni à la demande ne change pas le nom : il reste celui de la ligne d'accueil.
      */
     val name: String
         get() {
             if (own) return text
-            val reads = sources.map { IngredientNames.read(it.name) }
+            val reads = lead.map { IngredientNames.read(it.name) }
             val written = reads.map { it.shown }
             if (written.all { IngredientNames.norm(it) == IngredientNames.norm(written[0]) }) return written[0]
             // « oignon » pour un, « oignons » pour plusieurs ou pour un poids.
-            val several = pieces > 1 || (pieces == 0 && sources.any { it.kind != ShoppingKind.TEXT })
+            val several = pieces > 1 || (pieces == 0 && main.any { it.kind != ShoppingKind.TEXT })
             val heads = reads.map { it.head }
             val head = (if (several) heads.maxByOrNull { it.length } else heads.minByOrNull { it.length })!!
             if (reads[0].marks.isEmpty()) return head
             return written.filterIndexed { i, _ -> IngredientNames.norm(heads[i]) == IngredientNames.norm(head) }.minByOrNull { it.length }!!
         }
 
-    /** La ligne en clair : « 3 oignons », « 800 g potimarron », « 2 c. à c. + 1 pincée sel », « Essuie-tout ». */
-    val line: String get() = listOf(quantity, name).filter { it.isNotBlank() }.joinToString(" ")
+    /**
+     * Ce qui reste à côté sur la ligne ([ShoppingJoin.PART]), une entrée par produit, quantité comprise :
+     * « 2 Eigelb », « 3 Petersilienstiele ».
+     */
+    val parts: List<String>
+        get() {
+            val aside = sources.filter { it.join == ShoppingJoin.PART }
+            if (aside.isEmpty() || aside.size == sources.size) return emptyList()
+            val groups = ArrayList<MutableList<ShoppingSource>>()
+            for (s in aside) {
+                val r = IngredientNames.read(s.name)
+                val group = groups.firstOrNull { IngredientNames.same(IngredientNames.read(it[0].name), r) }
+                if (group != null) group += s else groups += mutableListOf(s)
+            }
+            return groups.map { g -> ShoppingItem(key, g.map { it.copy(join = ShoppingJoin.NONE) }).line }
+        }
+
+    /** Le nom, suivi de ce qui reste à côté : « Eier + 2 Eigelb ». */
+    val label: String get() = (listOf(name) + parts).joinToString(" + ")
+
+    /** La ligne en clair : « 3 oignons », « 800 g potimarron », « 2 c. à c. + 1 pincée sel », « 3 Eier + 2 Eigelb », « Essuie-tout ». */
+    val line: String get() = listOf(quantity, label).filter { it.isNotBlank() }.joinToString(" ")
 
     /** Les recettes qui demandent cet ingrédient, chacune une fois. */
     val titles: List<String> get() = sources.map { it.title }.filter { it.isNotBlank() }.distinct()
@@ -150,6 +197,26 @@ data class ShoppingList(
     /** Les lignes à acheter d'abord, les cochées à la fin. */
     val shown: List<ShoppingItem> get() = items.filter { !it.checked } + items.filter { it.checked }
 
+    /**
+     * Les lignes à acheter, rangées par rayon dans l'ordre d'un tour de magasin quand [memory] connaît
+     * le rayon d'au moins l'une d'elles ; celles dont le rayon n'est pas connu viennent à la fin, sans
+     * rayon (null). Rien de connu : un seul groupe sans rayon, dans l'ordre de la liste.
+     */
+    fun sections(memory: ShopMemory): List<Pair<ShopSection?, List<ShoppingItem>>> {
+        val open = items.filter { !it.checked }
+        if (open.isEmpty()) return emptyList()
+        if (memory.sections.isEmpty()) return listOf(null to open)
+        val found = open.groupBy { memory.section(it.name) }
+        if (found.keys.all { it == null }) return listOf(null to open)
+        val out = ArrayList<Pair<ShopSection?, List<ShoppingItem>>>()
+        for (section in ShopSection.values()) found[section]?.let { out += section to it }
+        found[null]?.let { out += null to it }
+        return out
+    }
+
+    /** Les lignes à acheter, dans l'ordre où elles sont montrées ([sections]). */
+    fun ordered(memory: ShopMemory): List<ShoppingItem> = sections(memory).flatMap { it.second }
+
     fun has(ref: String): Boolean = ref in refs
 
     /** Recettes présentes dans la liste (identifiant → titre), dans l'ordre d'arrivée. */
@@ -180,7 +247,59 @@ data class ShoppingList(
             val s = i.sources.filter { it.recipeId != recipeId }
             if (s.isEmpty()) null else if (s.size == i.sources.size) i else i.copy(sources = s)
         }
-        return copy(items = kept, refs = refs - gone)
+        // Une ligne réunie à la demande dont la recette qui la nommait s'en va : ce qui reste reprend sa place selon les règles.
+        val orphans = kept.filter { !it.own && !it.checked && it.sources.none { s -> s.join == ShoppingJoin.NONE } }.map { it.key }.toSet()
+        val (out, n) = replaced(kept, orphans, next)
+        return copy(items = out, refs = refs - gone, next = n)
+    }
+
+    /**
+     * Réunit les lignes [others] à la ligne [keep], qui garde son nom et sa place : [ShoppingJoin.SAME]
+     * additionne leurs quantités, [ShoppingJoin.PART] les laisse à côté sous leur nom. Seulement des lignes
+     * de recettes pas encore cochées ; rien à réunir : la même liste. Ce que les recettes apportent reste
+     * rattaché à chacune : [removeRecipe] retire toujours exactement sa part.
+     */
+    fun join(keep: String, others: Collection<String>, kind: ShoppingJoin): ShoppingList {
+        if (kind == ShoppingJoin.NONE) return this
+        fun line(key: String) = items.firstOrNull { it.key == key && !it.own && !it.checked }
+        line(keep) ?: return this
+        val gone = others.distinct().filter { it != keep }.mapNotNull { line(it) }
+        if (gone.isEmpty()) return this
+        // Ce qui était déjà à côté le reste ; le reste suit [kind].
+        val added = gone.flatMap { g -> g.sources.map { if (it.join == ShoppingJoin.PART) it else it.copy(join = kind) } }
+        val keys = gone.map { it.key }.toSet()
+        return copy(items = items.filter { it.key !in keys }.map { if (it.key == keep) it.copy(sources = it.sources + added) else it })
+    }
+
+    /** Défait ce qui a été réuni sur la ligne [key] : chaque produit reprend sa ligne, selon les règles, au même endroit. */
+    fun split(key: String): ShoppingList {
+        val line = items.firstOrNull { it.key == key } ?: return this
+        if (!line.joined || line.checked) return this
+        val (out, n) = replaced(items, setOf(key), next)
+        return copy(items = out, next = n)
+    }
+
+    /**
+     * Les regroupements déjà acceptés ([ShopMemory.links]) appliqués aux lignes qui restent à acheter :
+     * deux produits réunis une fois le sont de nouveau quand ils reviennent sur la liste.
+     */
+    fun tidied(memory: ShopMemory): ShoppingList {
+        if (memory.links.isEmpty()) return this
+        var list = this
+        // Une ligne de moins à chaque tour : jamais plus de tours que de lignes.
+        repeat(items.size) {
+            val open = list.items.filter { !it.own && !it.checked }
+            val names = open.associate { it.key to it.name }
+            var joined: ShoppingList? = null
+            search@ for (line in open) for (link in memory.linksFrom(names.getValue(line.key))) {
+                if (link.kind == ShoppingJoin.NONE) continue
+                val target = open.firstOrNull { it.key != line.key && ShopMemory.matches(link.into, names.getValue(it.key)) } ?: continue
+                joined = list.join(target.key, listOf(line.key), link.kind)
+                break@search
+            }
+            list = joined ?: return list
+        }
+        return list
     }
 
     fun toggle(key: String): ShoppingList = copy(items = items.map { if (it.key == key) it.copy(checked = !it.checked) else it })
@@ -196,18 +315,18 @@ data class ShoppingList(
     /** Enlève les lignes cochées (les courses sont faites). */
     fun clearChecked(): ShoppingList = if (items.none { it.checked }) this else copy(items = items.filter { !it.checked })
 
-    /** Ce qui reste à acheter, une ligne par article. */
-    fun text(): String = items.filter { !it.checked }.joinToString("\n") { it.line }
+    /** Ce qui reste à acheter, une ligne par article, dans l'ordre des rayons quand [memory] les connaît. */
+    fun text(memory: ShopMemory = ShopMemory.EMPTY): String = ordered(memory).joinToString("\n") { it.line }
 
     /**
      * [text] en morceaux d'au plus [maxBytes] octets (UTF-8), coupés entre deux lignes : un code QR
      * trop dense ne se lit plus sur l'écran du robot.
      */
-    fun pages(maxBytes: Int): List<String> {
+    fun pages(maxBytes: Int, memory: ShopMemory = ShopMemory.EMPTY): List<String> {
         val pages = ArrayList<String>()
         val sb = StringBuilder()
         var size = 0
-        for (line in items.filter { !it.checked }.map { it.line }) {
+        for (line in ordered(memory).map { it.line }) {
             val bytes = line.toByteArray(Charsets.UTF_8).size + 1
             if (size > 0 && size + bytes > maxBytes) {
                 pages += sb.toString()
@@ -227,8 +346,8 @@ data class ShoppingList(
      * ligne, pour que les textes de plusieurs codes, collés l'un après l'autre dans une note du
      * téléphone, redonnent [text], un article par ligne.
      */
-    fun codes(maxBytes: Int): List<String> {
-        val pages = pages(maxBytes)
+    fun codes(maxBytes: Int, memory: ShopMemory = ShopMemory.EMPTY): List<String> {
+        val pages = pages(maxBytes, memory)
         return pages.mapIndexed { i, page -> if (i < pages.size - 1) page + "\n" else page }
     }
 
@@ -312,11 +431,41 @@ data class ShoppingList(
             for (src in incoming) {
                 val r = read(src.name)
                 val at = out.indexOfFirst { item -> !item.checked && item.sources.any { IngredientNames.same(read(it.name), r) } }
-                if (at >= 0) out[at] = out[at].copy(sources = out[at].sources + src)
-                else {
+                if (at >= 0) {
+                    // Sur une ligne réunie à la demande, la source prend la place de celle qu'elle y retrouve
+                    // (« Eigelb » va à côté des « Eier », avec les autres « Eigelb »).
+                    val like = out[at].sources.first { IngredientNames.same(read(it.name), r) }
+                    out[at] = out[at].copy(sources = out[at].sources + src.copy(join = like.join))
+                } else {
                     out += ShoppingItem(key ?: "i${n++}", listOf(src))
                     key = null
                 }
+            }
+            return out to n
+        }
+
+        /**
+         * Les lignes [loose] défaites : leurs sources reprennent leur place selon les règles, sans rien de
+         * ce qui y avait été réuni à la demande. Chaque ligne refaite garde sa clé et sa place, les lignes
+         * qui en sortent viennent juste après. Rend les lignes et la prochaine clé libre.
+         */
+        private fun replaced(items: List<ShoppingItem>, loose: Set<String>, next: Int): Pair<List<ShoppingItem>, Int> {
+            if (loose.isEmpty()) return items to next
+            val order = items.map { it.key }
+            var out = items.filter { it.key !in loose }
+            var n = next
+            for (line in items) {
+                if (line.key !in loose) continue
+                val known = out.map { it.key }.toSet()
+                val placed = place(out, line.sources.map { it.copy(join = ShoppingJoin.NONE) }, n, line.key)
+                n = placed.second
+                val fresh = placed.first.filter { it.key !in known }
+                val kept = placed.first.filter { it.key in known }
+                // Juste après la dernière ligne qui précédait celle-ci, et après ce qui en est déjà sorti.
+                val before = order.indexOf(line.key)
+                var at = kept.indexOfLast { order.indexOf(it.key) in 0 until before } + 1
+                while (at < kept.size && order.indexOf(kept[at].key) < 0) at++
+                out = kept.take(at) + fresh + kept.drop(at)
             }
             return out to n
         }
@@ -336,7 +485,11 @@ object ShoppingListCodec {
                 "text" to i.text,
                 "checked" to i.checked,
                 "src" to i.sources.map { s ->
-                    mapOf("ref" to s.ref, "id" to s.recipeId, "title" to s.title, "kind" to s.kind.name, "amount" to s.amount, "name" to s.name, "unit" to s.unit)
+                    val m = linkedMapOf<String, Any?>("ref" to s.ref, "id" to s.recipeId, "title" to s.title, "kind" to s.kind.name,
+                        "amount" to s.amount, "name" to s.name, "unit" to s.unit)
+                    // Seulement pour ce qui a été réuni à la demande : une liste sans cela s'écrit comme avant.
+                    if (s.join != ShoppingJoin.NONE) m["join"] = s.join.name
+                    m
                 },
             )
         },
@@ -365,7 +518,8 @@ object ShoppingListCodec {
                 val kind = ShoppingKind.values().firstOrNull { it.name == (so.str("kind") ?: lineKind) } ?: return@mapNotNull null
                 val unit = if (old && kind == ShoppingKind.TEXT) listOf(o.str("text").orEmpty().trim(), so.str("unit").orEmpty().trim()).filter { it.isNotEmpty() }.joinToString(" ")
                     else so.str("unit").orEmpty()
-                ShoppingSource(so.str("ref").orEmpty(), so.str("id").orEmpty(), so.str("title").orEmpty(), kind, so.double("amount") ?: 0.0, name, unit)
+                val join = ShoppingJoin.values().firstOrNull { it.name == so.str("join") } ?: ShoppingJoin.NONE
+                ShoppingSource(so.str("ref").orEmpty(), so.str("id").orEmpty(), so.str("title").orEmpty(), kind, so.double("amount") ?: 0.0, name, unit, join)
             }
             val ownText = if (own) o.str("text").orEmpty() else ""
             if (sources.isEmpty() && ownText.isBlank()) return@mapNotNull null

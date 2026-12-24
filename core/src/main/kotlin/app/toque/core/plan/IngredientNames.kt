@@ -26,6 +26,12 @@ class IngredientName internal constructor(
 ) {
     /** Ni de l'eau ni un ustensile : va sur la liste de courses. */
     val bought: Boolean get() = !water && !utensil
+
+    /**
+     * Ce qui, parmi [marks], envoie dans un autre rayon ou vers un autre paquet : surgelé, en boîte, type
+     * de farine. Deux noms qui diffèrent là-dessus ne sont jamais le même produit, quoi qu'en dise une IA.
+     */
+    val shelf: Set<String> get() = marks.filterTo(HashSet()) { IngredientNames.shelfMark(it) }
 }
 
 /**
@@ -117,6 +123,8 @@ object IngredientNames {
         "lata", "bote", "scatola", "barattolo")
     private const val FROZEN_MARK = "tk"
     private const val CANNED_MARK = "dose"
+    private val FLOUR_MARK = Regex("t\\d{2,4}")
+    internal fun shelfMark(mark: String): Boolean = mark == FROZEN_MARK || mark == CANNED_MARK || FLOUR_MARK.matches(mark)
     /** « Mehl (Type 405) », « farine T55 », « farina tipo 00 » : la farine n'est pas la même. */
     private val FLOUR_TYPE = Regex("\\b(?:type?|tipo|t)\\s?(\\d{2,4})\\b", RegexOption.IGNORE_CASE)
     private val TOKEN = Regex("[^\\p{L}\\p{N}]+")

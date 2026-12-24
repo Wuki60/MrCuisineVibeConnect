@@ -200,7 +200,12 @@ distributions pas encore essayées.
   bouillon », « 20 g + 1 c. à s. beurre »), avec les recettes qui le demandent ; l'eau du robinet et
   les moules n'y vont pas. On coche sur le robot, on ajoute ses propres articles, et un **code QR**
   emporte sur le téléphone ce qui reste à acheter, sans appli ni réseau : collé dans une note, il
-  devient une liste à cocher (le robot donne les étapes pour iPhone et Android). Rien n'y lance une cuisson.
+  devient une liste à cocher (le robot donne les étapes pour iPhone et Android). Avec l'assistant IA
+  activé, un bouton de plus **range la liste** : seuls les noms des lignes partent chez votre
+  fournisseur (ni quantités, ni titres de recettes), qui les range par rayon et propose les lignes
+  qui sont un seul article (« huile d'olive » et « huile d'olive vierge extra » s'additionnent, les
+  jaunes d'œufs restent à côté des œufs). On décoche ce qui doit rester séparé, une ligne réunie se
+  sépare de nouveau, et le robot retient les deux pour les listes suivantes. Rien n'y lance une cuisson.
 - **Cuisine pas à pas** : chaque étape se lance d'un appui, l'étape suivante s'affiche toute
   seule, pesée intégrée, reprise après coupure. Les réglages qui se suivent sans geste à faire
   entre eux (rinçage, mixages en plusieurs vitesses…) partent ensemble d'un seul appui : la lame
@@ -325,7 +330,7 @@ s'arrête si vous les bloquez. Les téléphones (Toque Compagnon) n'utilisent qu
 | Le serveur d'heure d'Android (NTP), puis `connectivitycheck.gstatic.com` et `ip-api.com` en HTTP simple | L'horloge : le robot n'a pas de pile d'horloge et démarre en 2010 ; tant que l'heure est fausse, les adresses en HTTPS sont refusées | Indiquer à Android un serveur d'heure que vous autorisez : `adb shell settings put global ntp_server <votre box>`, puis redémarrer le robot |
 | Votre serveur Mealie, si vous en avez réglé un | Recettes Mealie | Pas de recettes Mealie |
 | Votre serveur Tandoor, si vous en avez réglé un | Recettes Tandoor | Pas de recettes Tandoor |
-| `api.openai.com`, `api.mistral.ai`, seulement avec l'assistant IA activé et votre propre clé | Recherche vocale, recettes IA et leurs images | Pas d'assistant IA |
+| `api.openai.com`, `api.mistral.ai`, seulement avec l'assistant IA activé et votre propre clé | Recherche vocale, recettes IA et leurs images, rangement de la liste de courses | Pas d'assistant IA |
 
 ## Sécurité : ce qui change par rapport à l'appli d'origine
 

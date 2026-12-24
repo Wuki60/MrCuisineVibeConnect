@@ -1,6 +1,7 @@
 package app.toque
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -16,6 +17,8 @@ import app.toque.core.i18n.tr
 import app.toque.core.machine.JobState
 import app.toque.core.plan.PlanDays
 import app.toque.core.plan.PlannedMeal
+import app.toque.core.plan.ShopSection
+import app.toque.core.plan.ShopTidy
 import app.toque.core.recipes.Ingredient
 import app.toque.core.recipes.IngredientGroup
 import app.toque.core.recipes.Recipe
@@ -35,6 +38,7 @@ import app.toque.ui.screens.HomeScreen
 import app.toque.ui.screens.PlannerScreen
 import app.toque.ui.screens.RecipeScreen
 import app.toque.ui.screens.RecipesScreen
+import app.toque.ui.screens.SettingsScreen
 import app.toque.ui.screens.ShoppingScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,6 +64,10 @@ import java.io.File
  * la liste de courses (ingrédients additionnés), cocher, ajouter un article, emporter la liste par
  * un code QR, et retrouver le tout sur l'accueil. Ni le planning ni la liste ne lancent une cuisson :
  * un seul essai en lance une lui-même, pour voir la liste au-dessus de la barre du bas.
+ *
+ * La liste rangée par l'IA, sans réseau : le bouton n'existe qu'avec un fournisseur prêt, rien ne part avant
+ * l'annonce de ce qui part, la réponse range par rayon et ne réunit que ce que la personne laisse coché, une
+ * ligne réunie se sépare, et ce qui a été décidé sert à la liste suivante.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "fr-rFR-w1024dp-h600dp-land-mdpi", application = ScreenshotApp::class)
@@ -605,5 +613,249 @@ class PlanScreensTest {
         val again = PlanStore(app)
         assertEquals(store.plan, again.plan)
         assertEquals(store.shopping, again.shopping)
+    }
+
+    // ------------------------------------------------------------------ la liste rangée par l'IA
+
+    private val TIDY = "Ranger la liste avec l'IA"
+    private val tortilla = recipe("perso-tortilla", "Tortilla", 4, "",
+        Ingredient("6", "", "Eier (Größe M)"), Ingredient("4", "EL", "Olivenöl"), Ingredient("1", "Bund", "Petersilie"),
+        Ingredient("250", "ml", "Milch"), Ingredient("800", "g", "Kartoffeln, festkochend"))
+    private val mayonnaise = recipe("perso-mayonnaise", "Mayonnaise", 4, "",
+        Ingredient("2", "", "Eigelb (Größe M)"), Ingredient("2", "EL", "natives Olivenöl extra"), Ingredient("100", "ml", "Vollmilch"),
+        Ingredient("1", "TL", "Senf, mittelscharf"))
+
+    /** Cloud activé et une clé enregistrée (son chiffre seulement : le Keystore n'existe pas dans les essais). */
+    private fun assistantReady() {
+        app.getSharedPreferences("toque-ai", Context.MODE_PRIVATE).edit().putBoolean("cloud", true).putString("encryptedKey", "essai").commit()
+    }
+
+    /** Deux recettes dont les règles laissent les œufs, l'huile et le lait sur deux lignes chacun. */
+    private fun twoRecipesOnTheList() {
+        for (r in listOf(tortilla, mayonnaise)) app.recipes.saveUser(r)
+        waitFor("recettes enregistrées") { listOf(tortilla, mayonnaise).all { r -> app.recipes.index.entries.any { it.id == r.id } } }
+        assertTrue(store.addToList(tortilla, 4))
+        assertTrue(store.addToList(mayonnaise, 4))
+        assertEquals(listOf("6 Eier (Größe M)", "4 EL Olivenöl", "1 Bund Petersilie", "250 ml Milch", "800 g Kartoffeln, festkochend",
+            "2 Eigelb (Größe M)", "2 EL natives Olivenöl extra", "100 ml Vollmilch", "1 TL Senf, mittelscharf"), lines())
+    }
+
+    /** Ce que l'IA répondrait pour ces neuf lignes : un rayon chacune, et trois groupes. */
+    private fun tidyAnswer() = ShopTidy.Answer(
+        mapOf(1 to "chilled", 2 to "spices", 3 to "produce", 4 to "chilled", 5 to "produce", 6 to "chilled", 7 to "spices", 8 to "chilled", 9 to "spices"),
+        listOf(ShopTidy.Group("part", 1, listOf(6)), ShopTidy.Group("same", 2, listOf(7)), ShopTidy.Group("same", 4, listOf(8))))
+
+    private fun left(v: View): Int {
+        val at = IntArray(2)
+        v.getLocationInWindow(at)
+        return at[0]
+    }
+
+    private fun shopping() = activity.current as ShoppingScreen
+
+    /** Sans fournisseur d'IA prêt, l'écran est celui d'avant : pas de bouton, pas de rayon. */
+    @Test fun withoutAnAiProviderTheListIsAsBefore() {
+        start()
+        twoRecipesOnTheList()
+        activity.push(ShoppingScreen(activity))
+        layout()
+        assertTrue(described(TIDY).isEmpty())
+        for (section in ShopSection.values()) assertTrue(section.id, seen(section.label).isEmpty())
+        assertTrue(store.memory.isEmpty)
+        assertEquals(1, seen("Eier (Größe M)").size)
+    }
+
+    /** Le bouton dit d'abord ce qui part et vers qui ; rien ne change tant que la personne n'a pas confirmé, ni si la demande échoue. */
+    @Test fun nothingIsSentBeforeTheNamesAreAnnounced() {
+        start()
+        assistantReady()
+        twoRecipesOnTheList()
+        activity.push(ShoppingScreen(activity))
+        layout()
+        clickDescribed(TIDY)
+        assertEquals(1, seen("Ranger la liste avec l'IA ?").size)
+        val message = views().filterIsInstance<TextView>().single { shown(it) && it.text.startsWith("Les noms des 9 articles à acheter sont envoyés à OpenAI") }
+        assertTrue(message.text.toString(), message.text.contains("rien n'est réuni sans votre accord") && message.text.contains("Coût indicatif"))
+        click("Annuler")
+        assertTrue(seen("Ranger la liste avec l'IA ?").isEmpty())
+        assertTrue(store.memory.isEmpty)
+        // Confirmée, la demande échoue ici (aucune clé lisible dans les essais) : la carte le dit, la liste n'a pas changé.
+        val before = lines()
+        clickDescribed(TIDY)
+        click("Ranger")
+        waitFor("demande refusée") { seen("La liste n'a pas été rangée").isNotEmpty() }
+        assertTrue(seen("Annuler").isEmpty())
+        click("Fermer")
+        assertEquals(before, lines())
+        assertTrue(store.memory.isEmpty)
+        assertTrue(described(TIDY).single().isEnabled)
+    }
+
+    /** La réponse range la liste par rayon, et propose ce qui va ensemble : seul ce qui reste coché est réuni. */
+    @Test fun theAnswerSortsTheListAndOnlyTickedProposalsAreApplied() {
+        start()
+        assistantReady()
+        twoRecipesOnTheList()
+        I18n.select("de")
+        activity.push(ShoppingScreen(activity))
+        layout()
+        shopping().receive(ShopTidy.lines(store.shopping), tidyAnswer())
+        layout()
+        // Chaque proposition telle qu'elle serait ensuite, avec dessous les lignes d'aujourd'hui.
+        assertEquals(1, seen(tr("Réunir ces lignes ?")).size)
+        assertEquals(1, seen("6 Eier (Größe M) + 2 Eigelb (Größe M)").size)
+        assertEquals(1, seen("6 Eier (Größe M)  ·  2 Eigelb (Größe M)").size)
+        assertEquals(1, seen("6 EL Olivenöl").size)
+        assertEquals(1, seen("4 EL Olivenöl  ·  2 EL natives Olivenöl extra").size)
+        assertEquals(1, seen("350 ml Milch").size)
+        val apply = seen(tr("Appliquer")).single()
+        assertTrue("carte coupée : ${bottom(apply)}", bottom(apply) <= 600 - 12)
+        shot("courses-11-propositions-de-l-ia")
+        // Rien n'est encore réuni ; les rayons, eux, sont déjà retenus.
+        assertEquals(9, store.shopping.open)
+        assertEquals(9, store.memory.sections.size)
+        // Le lait entier reste à part : décoché, il ne sera plus proposé.
+        clickDescribed("350 ml Milch")
+        click(tr("Appliquer"))
+        layout()
+        assertEquals(listOf("6 Eier (Größe M) + 2 Eigelb (Größe M)", "6 EL Olivenöl", "1 Bund Petersilie", "250 ml Milch", "800 g Kartoffeln, festkochend",
+            "100 ml Vollmilch", "1 TL Senf, mittelscharf"), lines())
+        assertEquals(2, store.memory.joins)
+        assertTrue(store.memory.refused("Vollmilch", "Milch"))
+        // À l'écran : les rayons dans l'ordre du magasin, la ligne des œufs avec ses jaunes à côté.
+        val titles = listOf(ShopSection.PRODUCE, ShopSection.CHILLED, ShopSection.SPICES).map { seen(it.label).single() }
+        assertEquals(titles.map { bottom(it) }.sorted(), titles.map { bottom(it) })
+        assertTrue(seen(ShopSection.PANTRY.label).isEmpty() && seen(tr("Pas encore rangé")).isEmpty())
+        assertEquals(1, seen("Eier (Größe M) + 2 Eigelb (Größe M)").size)
+        // Les œufs et l'huile viennent des deux recettes.
+        assertEquals(2, seen("Tortilla, Mayonnaise").size)
+        // Le texte du téléphone suit le même ordre, sans titre de rayon.
+        assertEquals("1 Bund Petersilie\n800 g Kartoffeln, festkochend\n6 Eier (Größe M) + 2 Eigelb (Größe M)\n250 ml Milch\n100 ml Vollmilch\n6 EL Olivenöl\n1 TL Senf, mittelscharf",
+            store.shopping.codes(ShoppingScreen.QR_BYTES, store.memory).joinToString(""))
+        shot("courses-10-rangee-par-rayon")
+        // Une ligne cochée descend sous son propre titre.
+        clickDescribed("250 ml Milch")
+        layout()
+        assertTrue(bottom(seen(tr("Cochés")).single()) > bottom(seen(ShopSection.SPICES.label).single()))
+        // Le lait refusé ne revient pas, même si l'IA le propose de nouveau.
+        clickDescribed("250 ml Milch")
+        val sent = ShopTidy.lines(store.shopping)
+        assertEquals(listOf("Milch", "Vollmilch"), listOf(sent[3].name, sent[5].name))
+        shopping().receive(sent, ShopTidy.Answer(emptyMap(), listOf(ShopTidy.Group("same", 4, listOf(6)))))
+        idle(2)
+        assertTrue(seen(tr("Réunir ces lignes ?")).isEmpty())
+        assertEquals(7, store.shopping.open)
+    }
+
+    /** Une ligne réunie porte une fourche : la toucher, ou un appui long à la molette, la sépare, et les produits restent séparés ensuite. */
+    @Test fun aJoinedLineIsSplitAgainAndStaysSplit() {
+        start()
+        assistantReady()
+        twoRecipesOnTheList()
+        activity.push(ShoppingScreen(activity))
+        layout()
+        shopping().receive(ShopTidy.lines(store.shopping), tidyAnswer())
+        click("Appliquer")
+        layout()
+        assertEquals(6, store.shopping.open)
+        assertEquals(3, store.memory.joins)
+        // Au doigt : la fourche de la ligne des œufs.
+        clickDescribed("Séparer « Eier (Größe M) »")
+        assertEquals(1, seen("Séparer cette ligne ?").size)
+        click("Séparer")
+        assertTrue(lines().containsAll(listOf("6 Eier (Größe M)", "2 Eigelb (Größe M)")))
+        assertTrue(store.memory.refused("Eigelb (Größe M)", "Eier (Größe M)"))
+        assertEquals(2, store.memory.joins)
+        assertTrue(described("Séparer « Eier (Größe M) »").isEmpty())
+        // À la molette : un appui long sur une ligne simple ne fait rien ; sur la ligne de l'huile, il ouvre la même question.
+        layout()
+        val screen = shopping()
+        val order = store.shopping.ordered(store.memory).map { it.line }
+        assertEquals("1 Bund Petersilie", order[0])
+        screen.onKnob(1)
+        assertFalse(screen.onKnobLongPress())
+        screen.onKnob(order.indexOf("6 EL Olivenöl"))
+        assertTrue(screen.onKnobLongPress())
+        idle(2)
+        assertEquals(1, seen("Séparer cette ligne ?").size)
+        click("Séparer")
+        assertTrue(lines().containsAll(listOf("4 EL Olivenöl", "2 EL natives Olivenöl extra")))
+        // Une recette de plus : ce qui a été séparé le reste, ce qui est resté réuni accueille la suite.
+        val flan = recipe("perso-flan", "Flan", 4, "", Ingredient("3", "", "Eigelb (Größe M)"), Ingredient("200", "ml", "Vollmilch"))
+        app.recipes.saveUser(flan)
+        waitFor("recette enregistrée") { app.recipes.index.entries.any { it.id == flan.id } }
+        assertTrue(store.addToList(flan, 4))
+        assertTrue(lines().containsAll(listOf("6 Eier (Größe M)", "5 Eigelb (Größe M)", "550 ml Milch")))
+    }
+
+    /** Ce qui a été décidé une fois sert à la liste suivante, sans nouvelle demande ; les réglages permettent de l'oublier. */
+    @Test fun whatWasDecidedServesTheNextListUntilItIsForgotten() {
+        start()
+        assistantReady()
+        twoRecipesOnTheList()
+        activity.push(ShoppingScreen(activity))
+        layout()
+        shopping().receive(ShopTidy.lines(store.shopping), tidyAnswer())
+        click("Appliquer")
+        // Les courses sont faites : tout est coché puis retiré.
+        for (item in store.shopping.items) store.toggle(item.key)
+        store.clearChecked()
+        assertTrue(store.shopping.isEmpty)
+        // La semaine suivante, les mêmes recettes : réunies et rangées d'office.
+        assertTrue(store.addToList(mayonnaise, 4))
+        assertTrue(store.addToList(tortilla, 4))
+        assertEquals(listOf("1 TL Senf, mittelscharf", "6 Eier (Größe M) + 2 Eigelb (Größe M)", "6 EL Olivenöl", "1 Bund Petersilie", "350 ml Milch",
+            "800 g Kartoffeln, festkochend"), lines())
+        layout()
+        assertEquals(1, seen(ShopSection.PRODUCE.label).size)
+        assertEquals("1 Bund Petersilie", store.shopping.ordered(store.memory).first().line)
+        activity.back()
+        idle(2)
+        // Réglages › Assistant IA : ce qui est retenu, et de quoi l'oublier.
+        activity.push(SettingsScreen(activity, SettingsScreen.Family.AI))
+        layout()
+        assertTrue(views().filterIsInstance<TextView>().any { shown(it) && it.text.endsWith("Retenu sur le robot : le rayon de 9 produits, 3 regroupements.") })
+        click("Oublier les rayons et les regroupements")
+        assertEquals(1, seen("Oublier les rayons et les regroupements ?").size)
+        click("Oublier")
+        assertTrue(store.memory.isEmpty)
+        assertTrue(views().filterIsInstance<TextView>().any { shown(it) && it.text.endsWith("Retenu sur le robot : le rayon de 0 produits, 0 regroupements.") })
+        // La liste garde ce qui y est déjà réuni, mais n'a plus de rayons.
+        assertTrue(lines().contains("6 Eier (Größe M) + 2 Eigelb (Größe M)"))
+        assertEquals(listOf<ShopSection?>(null), store.shopping.sections(store.memory).map { it.first })
+    }
+
+    /** Dans chaque langue, le bouton tient à côté des deux autres, et les cartes de l'IA tiennent à l'écran. */
+    @Test fun theTidyButtonAndItsCardsFitInEveryLanguage() {
+        start()
+        assistantReady()
+        twoRecipesOnTheList()
+        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "pt-PT", "uk", "ca")) {
+            I18n.select(lang)
+            activity.push(ShoppingScreen(activity))
+            layout()
+            val button = described(tr(TIDY)).single()
+            if (lang != "fr") assertFalse("$lang : texte traduit", tr(TIDY) == TIDY)
+            val qr = views().filterIsInstance<QrView>().single { shown(it) }
+            assertTrue("$lang : bouton coupé, ${left(button) + button.width} > ${left(qr) - 24}", left(button) + button.width <= left(qr) - 24)
+            for (label in listOf("Ajouter un article", "Retirer les cochés")) assertEquals("$lang : $label sur une ligne", 1, seen(tr(label)).single().lineCount)
+            clickDescribed(tr(TIDY))
+            layout()
+            val go = seen(tr("Ranger")).single()
+            assertTrue("$lang : question coupée, ${bottom(go)}", bottom(go) <= 600 - 12)
+            if (lang == "de") shot("courses-12-question-avant-l-envoi")
+            click(tr("Annuler"))
+            shopping().receive(ShopTidy.lines(store.shopping), tidyAnswer())
+            layout()
+            val apply = seen(tr("Appliquer")).single()
+            assertTrue("$lang : propositions coupées, ${bottom(apply)}", bottom(apply) <= 600 - 12)
+            assertEquals("$lang : conseil sur deux lignes au plus", true, seen(tr("Décochez ce qui doit rester séparé : Toque ne le proposera plus.")).single().lineCount <= 2)
+            click(tr("Annuler"))
+            layout()
+            // Les titres des rayons tiennent sur une ligne.
+            for (section in listOf(ShopSection.PRODUCE, ShopSection.CHILLED, ShopSection.SPICES)) assertEquals("$lang : ${section.id}", 1, seen(section.label).single().lineCount)
+            activity.back()
+            idle(2)
+        }
     }
 }

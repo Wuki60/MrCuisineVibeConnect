@@ -7,6 +7,11 @@ import app.toque.core.plan.MealPlan
 import app.toque.core.plan.MealPlanCodec
 import app.toque.core.plan.PlanDays
 import app.toque.core.plan.PlannedMeal
+import app.toque.core.plan.ShopMemory
+import app.toque.core.plan.ShopMemoryCodec
+import app.toque.core.plan.ShopProposal
+import app.toque.core.plan.ShopSection
+import app.toque.core.plan.ShoppingJoin
 import app.toque.core.plan.ShoppingList
 import app.toque.core.plan.ShoppingListCodec
 import app.toque.core.recipes.Recipe
@@ -29,6 +34,12 @@ class PlanStore(private val app: ToqueApp) {
     var plan: MealPlan = MealPlanCodec.decode(store.getString(KEY_PLAN, "").orEmpty())
         private set
     var shopping: ShoppingList = ShoppingListCodec.decode(store.getString(KEY_LIST, "").orEmpty())
+        private set
+    /**
+     * Ce que le robot a retenu de la liste rangée par l'IA : le rayon des produits vus, les regroupements
+     * acceptés et refusés. Des noms de produits seulement ; vide tant que l'IA n'a jamais rangé la liste.
+     */
+    var memory: ShopMemory = ShopMemoryCodec.decode(store.getString(KEY_MEMORY, "").orEmpty())
         private set
 
     /** Horloge (remplaçable dans les essais). */
@@ -77,6 +88,16 @@ class PlanStore(private val app: ToqueApp) {
         return true
     }
 
+    /** La liste et ce qui en est retenu changent ensemble : un seul enregistrement, un seul avis aux écrans. */
+    private fun setTidy(l: ShoppingList, m: ShopMemory): Boolean {
+        if (l === shopping && m === memory) return false
+        shopping = l
+        memory = m
+        store.edit().putString(KEY_LIST, ShoppingListCodec.encode(l)).putString(KEY_MEMORY, ShopMemoryCodec.encode(m)).apply()
+        notifyListeners()
+        return true
+    }
+
     private fun notifyListeners() {
         for (l in ArrayList(listeners)) l()
     }
@@ -119,7 +140,9 @@ class PlanStore(private val app: ToqueApp) {
     /** Les ingrédients d'un repas du planning ; false : déjà repris, recette disparue ou sans ingrédients. */
     fun addToList(m: PlannedMeal): Boolean {
         val r = recipeFor(m.recipeId, m.servings) ?: return false
-        return setShopping(shopping.add(r, m.ref))
+        val added = shopping.add(r, m.ref)
+        // Ce qui a déjà été réuni une fois l'est de nouveau, sans rien redemander.
+        return added !== shopping && setShopping(added.tidied(memory))
     }
 
     /**
@@ -131,7 +154,8 @@ class PlanStore(private val app: ToqueApp) {
         val r = recipeFor(recipe.id, servings) ?: return false
         var n = shopping.next
         while (shopping.has("direct:$n:${recipe.id}")) n++
-        return setShopping(shopping.add(r, "direct:$n:${recipe.id}"))
+        val added = shopping.add(r, "direct:$n:${recipe.id}")
+        return added !== shopping && setShopping(added.tidied(memory))
     }
 
     /**
@@ -149,7 +173,7 @@ class PlanStore(private val app: ToqueApp) {
             if (next !== l) added++
             l = next
         }
-        setShopping(l)
+        if (added > 0) setShopping(l.tidied(memory))
         return added
     }
 
@@ -161,8 +185,49 @@ class PlanStore(private val app: ToqueApp) {
 
     fun clearChecked() = setShopping(shopping.clearChecked())
 
+    // ------------------------------------------------------------------ liste rangée par l'IA
+
+    /**
+     * Ce que la personne a décidé de la réponse de l'IA : les rayons [sections] sont retenus, les
+     * propositions [accepted] sont appliquées à la liste et retenues pour les listes suivantes, les
+     * propositions [refused] sont retenues pour ne plus être faites. Rend le nombre de lignes réunies.
+     */
+    fun applyTidy(sections: List<Pair<String, ShopSection>>, accepted: List<ShopProposal>, refused: List<ShopProposal>): Int {
+        var l = shopping
+        var m = memory.withSections(sections)
+        var joined = 0
+        for (p in accepted) {
+            val next = l.join(p.keep.key, p.merge.map { it.key }, p.kind)
+            if (next === l) continue
+            joined += l.items.size - next.items.size
+            l = next
+            for (line in p.merge) m = m.withLink(line.name, p.keep.name, p.kind)
+        }
+        for (p in refused) for (line in p.merge) m = m.withLink(line.name, p.keep.name, ShoppingJoin.NONE)
+        setTidy(l, m)
+        return joined
+    }
+
+    /**
+     * Défait ce qui a été réuni sur la ligne [key], et retient que ces produits restent séparés : sans
+     * cela ils seraient réunis de nouveau au prochain ajout.
+     */
+    fun split(key: String): Boolean {
+        val line = shopping.items.firstOrNull { it.key == key } ?: return false
+        val l = shopping.split(key)
+        if (l === shopping) return false
+        var m = memory
+        val into = line.name
+        for (name in line.sources.filter { it.join != ShoppingJoin.NONE }.map { it.name }.distinct()) m = m.withLink(name, into, ShoppingJoin.NONE)
+        return setTidy(l, m)
+    }
+
+    /** Oublie les rayons et les regroupements retenus ; la liste garde ce qui y est déjà réuni. */
+    fun forgetTidy() = setTidy(shopping, ShopMemory.EMPTY)
+
     private companion object {
         const val KEY_PLAN = "planning"
         const val KEY_LIST = "courses"
+        const val KEY_MEMORY = "rayons"
     }
 }
