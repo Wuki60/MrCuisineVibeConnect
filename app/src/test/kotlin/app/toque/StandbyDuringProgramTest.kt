@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -17,6 +18,7 @@ import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
 import app.toque.ui.Standby
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.ProgramsScreen
 import app.toque.ui.screens.SettingsScreen
 import app.toque.ui.screens.StandbyScreen
 import org.junit.After
@@ -380,5 +382,82 @@ class StandbyDuringProgramTest {
         activity.back()
         idle(3)
         assertEquals(1, seen("Au repos : après 5 min\nPendant un programme : après 15 min", settings.view).size)
+    }
+
+    /** La base simulée répond en temps réel : le temps qu'une commande partie à tort se voie. */
+    private fun settle() = repeat(40) { idle() }
+
+    private fun knobPress() {
+        val t = SystemClock.uptimeMillis()
+        activity.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        activity.dispatchKeyEvent(KeyEvent(t, t + 60, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        idle(3)
+    }
+
+    /** Programmes agit au relâchement du bouton : l'appui qui rallume l'écran ne lance rien, le suivant oui. */
+    @Test fun theKnobPressThatWakesTheScreenStartsNoProgram() {
+        start()
+        app.prefs.standbyMinutes = 2
+        activity.push(ProgramsScreen(activity))
+        idle(3)
+        // Premier appui : la durée se règle ; un second lancerait le programme.
+        knobPress()
+        pass(150_000L)
+        assertTrue(activity.asleep)
+        assertTrue(activity.current is ProgramsScreen)
+
+        knobPress()
+        assertFalse("l'appui rallume l'écran", activity.asleep)
+        pass(1_000)
+        settle()
+        assertFalse("rien n'est lancé dans le noir", app.machine.snapshot.jobActive)
+
+        knobPress()
+        waitFor("lancé par l'appui suivant") { app.machine.snapshot.jobActive }
+    }
+
+    /** De même pendant un programme : l'appui qui rallume l'écran ne le met pas en pause. */
+    @Test fun theKnobPressThatWakesTheScreenPausesNoProgram() {
+        start()
+        app.prefs.standbyMinutes = 30
+        app.prefs.jobStandbyMinutes = 2
+        activity.push(ProgramsScreen(activity))
+        idle(3)
+        knobPress()
+        pass(400)
+        knobPress()
+        waitFor("en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        pass(150_000L)
+        assertTrue(activity.asleep)
+
+        knobPress()
+        assertFalse(activity.asleep)
+        pass(1_000)
+        settle()
+        assertEquals("le programme continue", JobState.RUNNING, app.machine.snapshot.state)
+
+        knobPress()
+        waitFor("en pause à l'appui suivant") { app.machine.snapshot.state == JobState.PAUSED }
+    }
+
+    /** L'appui qui rallume l'écran, gardé enfoncé : ses répétitions ne lancent rien non plus. */
+    @Test fun holdingTheKnobThatWakesTheScreenStartsNothing() {
+        start()
+        app.prefs.standbyMinutes = 2
+        activity.push(ManualScreen(activity))
+        pass(150_000L)
+        assertTrue(activity.asleep)
+
+        val t = SystemClock.uptimeMillis()
+        activity.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        assertFalse(activity.asleep)
+        pass(1_000)
+        activity.dispatchKeyEvent(KeyEvent(t, t + 1_000, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 1))
+        activity.dispatchKeyEvent(KeyEvent(t, t + 1_050, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0))
+        settle()
+        assertFalse(app.machine.snapshot.jobActive)
+
+        knobPress()
+        waitFor("lancé par l'appui suivant") { app.machine.snapshot.jobActive }
     }
 }
