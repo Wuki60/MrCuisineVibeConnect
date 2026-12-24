@@ -630,6 +630,7 @@ class MainActivity : Activity() {
     }
 
     private fun show(s: Screen) {
+        closeOrphanHotQuestion()
         lastKnobPressTime = 0L
         main.removeCallbacks(knobLongPressRunnable)
         content.removeAllViews()
@@ -917,7 +918,7 @@ class MainActivity : Activity() {
 
     /** Dialogue de confirmation. */
     fun confirm(title: String, message: String, yes: String, no: String = tr("Annuler"),
-                danger: Boolean = false, icon: Icon.Kind = Icon.Kind.WARNING, spareMachineBar: Boolean = false, onYes: () -> Unit) {
+                danger: Boolean = false, icon: Icon.Kind = Icon.Kind.WARNING, spareMachineBar: Boolean = false, onYes: () -> Unit): View {
         val card = Ui.card(this, 28f, Ui.SURFACE2)
         card.setPadding(Ui.u(32), Ui.u(28), Ui.u(32), Ui.u(26))
         val head = Ui.horizontal(this)
@@ -934,6 +935,17 @@ class MainActivity : Activity() {
         })
         card.addView(row)
         showOverlay(card, 680, spareMachineBar = spareMachineBar)
+        return card
+    }
+
+    /** Question « Contenu chaud » ouverte et l'écran qui a demandé le programme : elle se ferme quand il est quitté. */
+    private var hotQuestion: Pair<Screen, View>? = null
+
+    private fun closeOrphanHotQuestion() {
+        val (asker, card) = hotQuestion ?: return
+        if (isOnStack(asker)) return
+        hotQuestion = null
+        if (card.parent === overlay) closeOverlay()
     }
 
     /**
@@ -943,10 +955,13 @@ class MainActivity : Activity() {
     fun startJob(requested: JobSpec, onHotConfirmed: () -> Unit = {}, onHotAsked: () -> Unit = {}, done: (Verdict) -> Unit = {}) {
         // Vapeur (écran Programmes, étapes de recette) : préchauffage d'abord, si le réglage le demande.
         val spec = if (prefs.steamPreheat) Programs.withSteamPreheat(requested) else requested
+        val asker = current
         machine.start(spec) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND) && v.violations.size == 1) {
+                // Écran quitté avant la réponse (recette arrêtée depuis un téléphone) : plus rien à confirmer.
+                if (asker == null || !isOnStack(asker)) return@start
                 onHotAsked()
-                confirm(
+                val card = confirm(
                     tr("Contenu chaud"),
                     // Smart : la base ne mesure la température qu'après une chauffe ; Toque la croit chaude.
                     (if (RobotProfiles.active.capabilities.measuresTemperature)
@@ -960,6 +975,7 @@ class MainActivity : Activity() {
                     onHotConfirmed()
                     machine.start(spec.copy(hotBlendConfirmed = true)) { v2 -> refusal(v2); done(v2) }
                 }
+                hotQuestion = asker to card
             } else {
                 refusal(v)
                 done(v)
