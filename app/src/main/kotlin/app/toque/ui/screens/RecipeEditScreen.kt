@@ -786,9 +786,18 @@ class StepEditScreen(
         renderSetting()
     }
 
+    /** Nom de ce qu'on pèse, qui ne se modifie pas ici : gardé, sauf si le texte ne parle plus de lui. */
+    private fun weighLabel(): String {
+        val label = start.weigh?.label.orEmpty()
+        if (label.isEmpty()) return label
+        // En mot entier : « ail » n'est pas dans « détailler ».
+        val word = Regex("(?<!\\p{L})" + Regex.escape(label) + "(?!\\p{L})", RegexOption.IGNORE_CASE)
+        return if (word.containsMatchIn(start.text) && !word.containsMatchIn(text)) "" else label
+    }
+
     private fun result(): Step {
         val g = grams.coerceIn(0, RecipeAdjustments.MAX_GRAMS)
-        return Step(text.trim(), machine, if (g > 0) Weigh("", g) else null, needsReview = false)
+        return Step(text.trim(), machine, if (g > 0) Weigh(weighLabel(), g) else null, needsReview = false)
     }
 
     private fun done() {
