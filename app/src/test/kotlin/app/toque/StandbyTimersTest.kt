@@ -1,11 +1,14 @@
 package app.toque
 
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
@@ -22,6 +25,7 @@ import app.toque.ui.screens.ManualScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,6 +37,7 @@ import org.robolectric.android.controller.ActivityController
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowPowerManager
 import java.io.File
 import java.time.Duration
 
@@ -352,5 +357,73 @@ class StandbyTimersTest {
         assertTrue(activity.asleep)
         layout()
         assertTrue("plus de minuteur : extinction totale", hint.isEmpty())
+    }
+
+    /**
+     * Extinction totale : le noyau du Connect envoie la touche POWER quand la molette est pressée rétroéclairage
+     * à 0. Android, resté allumé, s'endort : l'écran s'allumait un instant puis s'éteignait, et il fallait un
+     * second appui. Toque rallume Android, que POWER arrive seul ou juste après la touche de la molette ; un
+     * sommeil d'Android qui ne vient pas de là n'est pas touché.
+     */
+    @Test fun aKnobPressOutOfDeepSleepDoesNotLeaveAndroidAsleep() {
+        start()
+        RobotProfiles.active = RobotProfiles.MC_CONNECT
+        app.prefs.mode = Prefs.Mode.HARDWARE
+        app.prefs.deepSleep = true
+        app.prefs.standbyMinutes = 2
+        app.prefs.sound = false
+        val power = shadowOf(activity.getSystemService(Context.POWER_SERVICE) as PowerManager)
+        val controller = activityController!!
+        // Android s'endort : il n'est plus « interactif », et l'activité au premier plan est mise en pause.
+        fun androidSleeps() {
+            ShadowPowerManager.clearWakeLocks()
+            power.setIsInteractive(false)
+            controller.pause()
+            idle(2)
+        }
+        fun androidWakes() {
+            power.setIsInteractive(true)
+            controller.resume()
+            idle(2)
+        }
+        fun wokenByToque() = ShadowPowerManager.getLatestWakeLock()?.isHeld == true
+
+        // Toque allumé, sans extinction totale : ce sommeil n'est pas le sien, il n'y touche pas.
+        androidSleeps()
+        assertNull(ShadowPowerManager.getLatestWakeLock())
+        androidWakes()
+
+        // POWER seul pendant l'extinction totale : l'appui réveille Toque et la base, Android est rallumé.
+        pass(2 * 60_000L + 15_000L)
+        assertTrue(activity.asleep)
+        waitFor("base en veille") { app.machine.snapshot.standby }
+        androidSleeps()
+        assertFalse("l'appui a réveillé Toque", activity.asleep)
+        assertTrue("Android est rallumé", wokenByToque())
+        waitFor("base réveillée") { !app.machine.snapshot.standby }
+        // Le sommeil avait eu le temps d'arrêter l'activité : elle repart comme après tout réveil.
+        controller.stop()
+        power.setIsInteractive(true)
+        controller.restart().resume()
+        idle(2)
+        assertFalse(activity.asleep)
+
+        // La touche de la molette arrive d'abord et réveille Toque ; le POWER du même appui endort Android après.
+        pass(2 * 60_000L + 15_000L)
+        assertTrue(activity.asleep)
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F5))
+        idle()
+        assertFalse(activity.asleep)
+        pass(300)
+        androidSleeps()
+        assertTrue("Android est rallumé", wokenByToque())
+        androidWakes()
+
+        // Quelques secondes plus tard, un sommeil d'Android ne vient plus de cet appui.
+        pass(5_000)
+        androidSleeps()
+        assertNull(ShadowPowerManager.getLatestWakeLock())
+        androidWakes()
+        assertFalse(activity.asleep)
     }
 }

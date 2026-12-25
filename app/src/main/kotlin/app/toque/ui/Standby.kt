@@ -57,6 +57,8 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private var wokeMs = 0L
     /** Cette veille est une extinction totale (base en veille, rétroéclairage à 0). */
     private var wasDeepSleep = false
+    /** Dernière sortie d'extinction totale : l'appui de molette qui l'a faite peut encore endormir Android. */
+    private var deepWokeMs = -DEEP_WAKE_GRACE_MS
     /** Les écritures du rétroéclairage, dans l'ordre : extinction et rallumage ne se croisent jamais. */
     private val backlightExec = java.util.concurrent.Executors.newSingleThreadExecutor()
 
@@ -129,6 +131,20 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     fun onKnob(): Boolean {
         if (onInput()) return true
         return SystemClock.uptimeMillis() - wokeMs < 800
+    }
+
+    /**
+     * Android s'endort sous Toque. Sur le Connect, le noyau envoie la touche POWER quand la molette est pressée
+     * rétroéclairage à 0 (« key_irq_handler: power on ») : c'est ce qui rallume le robot d'origine. Pendant
+     * l'extinction totale, Android est resté allumé : ce POWER l'endort, l'écran s'allume un instant puis
+     * s'éteint, et il fallait un second appui. Vrai si ce sommeil vient de là (extinction totale en cours, ou
+     * quittée à l'instant par le même appui) : l'appui réveille, et l'appelant rallume Android.
+     */
+    fun systemSleeps(): Boolean {
+        val deep = asleep && wasDeepSleep
+        if (!deep && SystemClock.uptimeMillis() - deepWokeMs >= DEEP_WAKE_GRACE_MS) return false
+        onInput()
+        return true
     }
 
     /** Quelque chose se passe sur le robot : on réveille et on repousse la veille. */
@@ -263,6 +279,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         unsubscribeTimers = null
         if (wasDeepSleep) {
             wasDeepSleep = false
+            deepWokeMs = SystemClock.uptimeMillis()
             a.machine.setStandby(false)
             backlightOn()
         }
@@ -374,6 +391,8 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         private const val BACKLIGHT = "/sys/class/leds/lcd-backlight/brightness"
         /** Luminosité remise quand celle d'avant n'a pas pu être lue. */
         private const val DEFAULT_BACKLIGHT = 200
+        /** Après une sortie d'extinction totale, temps pendant lequel un sommeil d'Android vient du même appui. */
+        private const val DEEP_WAKE_GRACE_MS = 3_000L
         /** Le gris des minuteurs de cuisine sur l'écran de veille, celui de l'étape au-dessus du décompte. */
         private const val TIMER_TEXT = 0xFF8A9099.toInt()
 
