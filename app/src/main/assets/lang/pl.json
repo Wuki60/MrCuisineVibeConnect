@@ -596,6 +596,7 @@
   "L'heure du robot n'est pas encore réglée : le planning s'affiche dès qu'elle l'est.": "Godzina robota nie jest jeszcze ustawiona: plan tygodnia pojawi się, gdy tylko zostanie ustawiona.",
   "Ajouter une recette : %s": "Dodaj przepis: %s",
   "Cuisinée": "Ugotowano",
+  "Appui long sur une recette : la déplacer, changer le nombre de personnes ou la retirer.": "Przytrzymaj przepis: przenieś go, zmień liczbę osób lub usuń.",
   "Rien à ajouter à la liste de courses": "Nic do dodania do listy zakupów",
   "1 recette ajoutée à la liste de courses": "Dodano 1 przepis do listy zakupów",
   "%d recettes ajoutées à la liste de courses": "Przepisy dodane do listy zakupów: %d",

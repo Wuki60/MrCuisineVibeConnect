@@ -596,6 +596,7 @@
   "L'heure du robot n'est pas encore réglée : le planning s'affiche dès qu'elle l'est.": "The robot's clock is not set yet: the meal plan appears as soon as it is.",
   "Ajouter une recette : %s": "Add a recipe: %s",
   "Cuisinée": "Cooked",
+  "Appui long sur une recette : la déplacer, changer le nombre de personnes ou la retirer.": "Long press on a recipe: move it, change the number of people or remove it.",
   "Rien à ajouter à la liste de courses": "Nothing to add to the shopping list",
   "1 recette ajoutée à la liste de courses": "1 recipe added to the shopping list",
   "%d recettes ajoutées à la liste de courses": "%d recipes added to the shopping list",

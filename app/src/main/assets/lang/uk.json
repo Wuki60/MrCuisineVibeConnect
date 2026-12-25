@@ -596,6 +596,7 @@
   "L'heure du robot n'est pas encore réglée : le planning s'affiche dès qu'elle l'est.": "Час робота ще не налаштовано: план на тиждень з'явиться, щойно його буде налаштовано.",
   "Ajouter une recette : %s": "Додати рецепт: %s",
   "Cuisinée": "Приготовано",
+  "Appui long sur une recette : la déplacer, changer le nombre de personnes ou la retirer.": "Довге натискання на рецепт: перенести, змінити кількість осіб або прибрати.",
   "Rien à ajouter à la liste de courses": "Нічого додати до списку покупок",
   "1 recette ajoutée à la liste de courses": "1 рецепт додано до списку покупок",
   "%d recettes ajoutées à la liste de courses": "Рецептів додано до списку покупок: %d",

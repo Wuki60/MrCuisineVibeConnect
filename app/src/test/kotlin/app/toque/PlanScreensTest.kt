@@ -615,6 +615,92 @@ class PlanScreensTest {
         assertEquals(store.shopping, again.shopping)
     }
 
+    private val PLAN_HINT = "Appui long sur une recette : la déplacer, changer le nombre de personnes ou la retirer."
+
+    /** La ligne d'aide du planning se place une fois la semaine mise en page : deux passes. */
+    private fun settle() {
+        layout()
+        layout()
+        layout()
+    }
+
+    /**
+     * Rien à l'écran ne disait qu'une recette prévue se déplace ou se retire par un appui long : une ligne le dit
+     * sous la semaine, seulement quand la semaine porte une recette, entière dans chaque langue et sous un jour
+     * plein. Pendant une cuisson, la barre du bas prend la place : un jour plein garde ses quatre cases entières
+     * et la ligne s'efface ; elle reste quand les colonnes sont plus courtes.
+     */
+    @Test fun theWeekSaysHowToMoveOrRemoveAPlannedRecipe() {
+        start()
+        activity.push(PlannerScreen(activity))
+        settle()
+        // Semaine vide : rien à déplacer, pas de ligne.
+        assertTrue(seen(PLAN_HINT).isEmpty())
+        store.add(tuesday, soup, 4)
+        settle()
+        assertEquals(1, seen(PLAN_HINT).size)
+        // La semaine suivante est vide : la ligne s'en va, et revient avec la semaine.
+        clickDescribed("Semaine suivante")
+        settle()
+        assertTrue(seen(PLAN_HINT).isEmpty())
+        clickDescribed("Semaine précédente")
+        settle()
+        assertEquals(1, seen(PLAN_HINT).size)
+        activity.back()
+        idle(2)
+
+        // Un jour plein, aux titres sur deux lignes : dans chaque langue la ligne tient entière, sous la dernière case.
+        val long = (1..3).map { recipe("perso-gratin-$it", "Gratin de pommes de terre aux poireaux numéro $it", 4, "", Ingredient("1", "", "oignon")) }
+        for (r in long) app.recipes.saveUser(r)
+        waitFor("recettes enregistrées") { long.all { r -> app.recipes.index.entries.any { it.id == r.id } } }
+        for (r in long) store.add(tuesday, r, 4)
+        assertFalse(store.plan.canAdd(tuesday))
+        val titles = long.map { it.title } + soup.title
+        /** La hauteur des quatre cases du jour plein. */
+        fun cells() = titles.map { described(it).single().height }
+        var full = emptyList<Int>()
+        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "pt-PT", "uk", "ca")) {
+            I18n.select(lang)
+            activity.push(PlannerScreen(activity))
+            settle()
+            if (lang != "fr") assertFalse("$lang : texte traduit", tr(PLAN_HINT) == PLAN_HINT)
+            val hint = seen(tr(PLAN_HINT)).single()
+            assertEquals("$lang : une ligne", 1, hint.lineCount)
+            assertEquals("$lang : texte entier", 0, hint.layout.getEllipsisCount(0))
+            val top = bottom(hint) - hint.height
+            for (title in titles) assertTrue("$lang : « $title » sous la ligne", bottom(described(title).single()) <= top)
+            assertTrue("$lang : ligne coupée, ${bottom(hint)}", bottom(hint) <= 600 - 12)
+            if (lang == "fr") full = cells()
+            assertEquals("$lang : cases entières", full, cells())
+            if (lang == "de") shot("planning-7-appui-long")
+            activity.back()
+            idle(2)
+        }
+        I18n.select("fr")
+
+        // Pendant une cuisson : le jour plein garde ses quatre cases entières au-dessus de la barre, sans la ligne.
+        activity.push(PlannerScreen(activity))
+        settle()
+        assertEquals(1, seen(PLAN_HINT).size)
+        var started: Boolean? = null
+        app.machine.start(StepMachine(StepProgram.MANUAL, 300, 2, 0).toJob("Cuisson manuelle")!!) { v -> started = v.ok }
+        waitFor("cuisson lancée") { started == true && app.machine.snapshot.state == JobState.RUNNING }
+        settle()
+        val bar = views().filterIsInstance<MachineBar>().single()
+        assertTrue(shown(bar))
+        val barTop = bottom(bar) - bar.height
+        assertTrue(seen(PLAN_HINT).isEmpty())
+        assertEquals(full, cells())
+        for (title in titles) assertTrue("« $title » coupée par la barre", bottom(described(title).single()) <= barTop)
+        shot("planning-8-jour-plein-pendant-une-cuisson")
+        // Une recette de moins ce jour-là : la place revient, la ligne aussi, au-dessus de la barre.
+        store.remove(store.plan.on(tuesday).last().key)
+        settle()
+        val hint = seen(PLAN_HINT).single()
+        assertTrue("ligne coupée par la barre : ${bottom(hint)} > $barTop", bottom(hint) <= barTop)
+        shot("planning-9-appui-long-pendant-une-cuisson")
+    }
+
     // ------------------------------------------------------------------ la liste rangée par l'IA
 
     private val TIDY = "Ranger la liste avec l'IA"

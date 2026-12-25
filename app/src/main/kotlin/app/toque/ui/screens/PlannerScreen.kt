@@ -1,5 +1,6 @@
 package app.toque.ui.screens
 
+import android.content.Context
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
@@ -35,8 +36,12 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
     private lateinit var previous: View
     private lateinit var next: View
     private lateinit var toList: View
-    private lateinit var grid: LinearLayout
+    private lateinit var grid: WeekGrid
     private lateinit var notice: TextView
+    /** La ligne qui dit l'appui long, la hauteur qu'elle prend, et si la semaine affichée en a l'usage. */
+    private lateinit var hint: View
+    private var hintSpace = 0
+    private var hintWanted = false
     /** Ce que la molette parcourt : les recettes et les « + », colonne après colonne. */
     private var targets: List<View> = emptyList()
     private val knob by lazy { KnobFocus(view, CellsKnob()) }
@@ -68,13 +73,23 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         head.addView(toList, Ui.lp(Ui.WRAP, Ui.WRAP, l = 12))
         root.addView(head)
 
-        grid = Ui.horizontal(c, Gravity.TOP)
+        grid = WeekGrid(c) { placeHint() }
         root.addView(grid, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(12) })
         // Heure pas encore réglée (coupure de courant) : on ne sait pas quel jour on est.
         notice = Ui.text(c, tr("L'heure du robot n'est pas encore réglée : le planning s'affiche dès qu'elle l'est."), 19f, Ui.TEXT2)
         notice.gravity = Gravity.CENTER
         notice.visibility = View.GONE
         root.addView(notice, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        // Rien à l'écran ne dit qu'une recette prévue se déplace ou se retire : une ligne le dit, tant que la
+        // semaine en porte une et que les colonnes gardent toute leur hauteur (voir placeHint).
+        val line = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        line.addView(Icon(c, Icon.Kind.INFO, Ui.TEXT3), LinearLayout.LayoutParams(Ui.u(16), Ui.u(16)).apply { rightMargin = Ui.u(8) })
+        line.addView(Ui.ellipsize(Ui.text(c, tr("Appui long sur une recette : la déplacer, changer le nombre de personnes ou la retirer."), 15f, Ui.TEXT3)))
+        line.visibility = View.GONE
+        line.measure(View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED))
+        hintSpace = line.measuredHeight + Ui.u(HINT_GAP)
+        hint = line
+        root.addView(line, Ui.lp(t = HINT_GAP))
 
         // Un toucher de l'écran efface le cadre de la molette.
         val watch = TouchWatch(c) { knob.hide() }
@@ -122,6 +137,8 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         if (!known) {
             rangeText.text = ""
             targets = emptyList()
+            hintWanted = false
+            hint.visibility = View.GONE
             return
         }
         val today = store.today
@@ -131,6 +148,8 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         Ui.setButtonEnabled(next, first < thisWeek + 7 * WEEKS_AHEAD)
         val plan = store.plan
         Ui.setButtonEnabled(toList, plan.week(first).any { !it.cooked && it.day >= today && !store.shopping.has(it.ref) })
+        hintWanted = plan.week(first).isNotEmpty()
+        if (!hintWanted) hint.visibility = View.GONE
         grid.removeAllViews()
         val made = ArrayList<View>()
         val repo = a.app.recipes
@@ -163,6 +182,19 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         if (knob.shown) {
             if (knob.index in targets.indices) knob.turn(0) else knob.reset()
         }
+    }
+
+    /**
+     * La ligne d'aide se montre quand la semaine porte une recette et que la colonne la plus haute garde
+     * toute sa hauteur avec elle : un jour plein au-dessus de la barre de cuisson a besoin de toute la place,
+     * et la ligne la lui laisse. La grille appelle ici, une fois mise en page, quand sa hauteur ou celle
+     * que demandent ses colonnes change.
+     */
+    private fun placeHint() {
+        val shown = hint.visibility == View.VISIBLE
+        val room = grid.height + if (shown) hintSpace else 0
+        val show = hintWanted && grid.height > 0 && grid.need + hintSpace <= room
+        if (show != shown) hint.visibility = if (show) View.VISIBLE else View.GONE
     }
 
     /** Une recette prévue : son titre, et dessous le nombre de personnes, ou « Cuisinée ». */
@@ -242,9 +274,56 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         return true
     }
 
+    /**
+     * Les sept colonnes. Elle sait la hauteur que demande la plus haute ([need]), même quand la place manque
+     * et que la dernière case est écrasée, et prévient ([changed], après la mise en page) quand cette hauteur
+     * ou la sienne change.
+     */
+    private class WeekGrid(c: Context, private val changed: () -> Unit) : LinearLayout(c) {
+        var need = 0
+            private set
+        private var told = false
+        private val tell = Runnable { told = false; changed() }
+
+        init {
+            orientation = HORIZONTAL
+            gravity = Gravity.TOP
+        }
+
+        private fun later() {
+            if (told) return
+            told = true
+            post(tell)
+        }
+
+        override fun onMeasure(widthSpec: Int, heightSpec: Int) {
+            // D'abord sans limite de hauteur, pour savoir ce que demandent les colonnes ; puis dans la place donnée.
+            super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED))
+            val wanted = measuredHeight
+            super.onMeasure(widthSpec, heightSpec)
+            if (wanted != need) {
+                need = wanted
+                later()
+            }
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldW: Int, oldH: Int) {
+            super.onSizeChanged(w, h, oldW, oldH)
+            if (h != oldH) later()
+        }
+
+        override fun onDetachedFromWindow() {
+            removeCallbacks(tell)
+            told = false
+            super.onDetachedFromWindow()
+        }
+    }
+
     companion object {
         /** Les repas plus anciens sont oubliés ([MealPlan.KEEP_DAYS]). */
         const val WEEKS_BACK = 4
         const val WEEKS_AHEAD = 12
+        /** Espace entre la semaine et la ligne d'aide. */
+        private const val HINT_GAP = 8
     }
 }
