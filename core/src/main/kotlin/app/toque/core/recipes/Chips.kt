@@ -14,7 +14,9 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         MEALIE("mealie"),
         /** Recipes of a Tandoor server (added last: its rank moves no key). */
         TANDOOR("tandoor"),
-        IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"), VEGETARIAN("vegetarian");
+        IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"), VEGETARIAN("vegetarian"),
+        /** Recipes of a generic JSON feed (toque-recettes-1). */
+        FEED("feed");
 
         companion object {
             fun of(key: String): Kind? = values().firstOrNull { it.key == key }
@@ -36,6 +38,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.LIDL_COMMUNITY -> tr("Communauté Lidl")
         Kind.MEALIE -> "Mealie"
         Kind.TANDOOR -> "Tandoor"
+        Kind.FEED -> tr("Flux personnalisé")
         Kind.QUICK -> tr("30 min max")
         Kind.VEGETARIAN -> tr("Végétarien")
         Kind.CATEGORY -> category
@@ -53,6 +56,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.LIDL_COMMUNITY -> RecipeFilter(source = RecipeSource.LIDL_COMMUNITY)
         Kind.MEALIE -> RecipeFilter(source = RecipeSource.MEALIE)
         Kind.TANDOOR -> RecipeFilter(source = RecipeSource.TANDOOR)
+        Kind.FEED -> RecipeFilter(source = RecipeSource.FEED)
         Kind.QUICK -> RecipeFilter(maxMinutes = QUICK_MINUTES)
         Kind.VEGETARIAN -> RecipeFilter(vegetarianOnly = true)
         Kind.CATEGORY -> RecipeFilter(category = category)
@@ -70,6 +74,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         val LIDL_COMMUNITY = RecipeChip(Kind.LIDL_COMMUNITY)
         val MEALIE = RecipeChip(Kind.MEALIE)
         val TANDOOR = RecipeChip(Kind.TANDOOR)
+        val FEED = RecipeChip(Kind.FEED)
         val QUICK = RecipeChip(Kind.QUICK)
         val VEGETARIAN = RecipeChip(Kind.VEGETARIAN)
         fun category(name: String) = RecipeChip(Kind.CATEGORY, name)
@@ -94,6 +99,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
             if (selected?.kind == Kind.IMPORTED || (members && index.entries.any { it.source == RecipeSource.IMPORTED })) out += IMPORTED
             if (selected?.kind == Kind.MEALIE || index.entries.any { it.source == RecipeSource.MEALIE }) out += MEALIE
             if (selected?.kind == Kind.TANDOOR || index.entries.any { it.source == RecipeSource.TANDOOR }) out += TANDOOR
+            if (selected?.kind == Kind.FEED || index.entries.any { it.source == RecipeSource.FEED }) out += FEED
             if (selected?.kind == Kind.VEGETARIAN || index.entries.any { it.isVegetarian }) out += VEGETARIAN
             out += QUICK
             for (cat in index.categories.take(MAX_CATEGORIES)) out += category(cat)

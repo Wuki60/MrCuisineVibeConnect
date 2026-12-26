@@ -106,6 +106,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         if (recipe.source == RecipeSource.USER) byline += tr("Ma recette")
         else if (recipe.source == RecipeSource.MEALIE) byline += tr("Depuis Mealie")
         else if (recipe.source == RecipeSource.TANDOOR) byline += tr("Depuis Tandoor")
+        else if (recipe.source == RecipeSource.FEED) byline += tr("Depuis un flux personnalisé")
         else if (recipe.source == RecipeSource.LIDL_COMMUNITY) {
             byline += tr("Communauté Lidl")
             if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
@@ -717,6 +718,8 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle dans Mealie.")
             else if (recipe.source == RecipeSource.TANDOOR)
             tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle dans Tandoor.")
+            else if (recipe.source == RecipeSource.FEED)
+            tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.")
             else tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette Lidl reste telle quelle."),
             tr("Créer ma version"), icon = Icon.Kind.EDIT) {
             a.push(RecipeEditScreen(a, UserRecipes.copyOf(shown), isNew = true))

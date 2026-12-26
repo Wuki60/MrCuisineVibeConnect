@@ -423,6 +423,27 @@ class Prefs(context: Context) {
         p.edit().remove("tandoorUrl").remove("tandoorToken").remove("tandoorLastResult").remove("tandoorLastMs").apply()
     }
 
+    // ------------------------------------------------------------------ JSON recipe feed (generic toque-recettes-1 server)
+
+    /** Address of the linked JSON recipe feed server; empty: none. */
+    var feedUrl: String by stringPref("feedUrl", "")
+    /** Optional bearer token for the linked JSON feed server. */
+    var feedToken: String by stringPref("feedToken", "")
+    val feedLinked: Boolean get() = feedUrl.isNotBlank()
+    var feedLastMs: Long by longPref("feedLastMs", 0L)
+
+    /** Result of the last JSON feed sync, written in the language of the time (feedLastLang). */
+    var feedLastResult: String
+        get() = p.getString("feedLastResult", "") ?: ""
+        set(v) { p.edit().putString("feedLastResult", v).putString("feedLastLang", I18n.code).apply() }
+
+    val feedLastLang: String get() = p.getString("feedLastLang", "") ?: ""
+
+    /** Forgets the linked JSON recipe feed server. */
+    fun forgetFeed() {
+        p.edit().remove("feedUrl").remove("feedToken").remove("feedLastResult").remove("feedLastMs").apply()
+    }
+
     /** Oublie le serveur Mealie relié. */
     fun forgetMealie() {
         p.edit().remove("mealieUrl").remove("mealieToken").remove("mealieTokenId").remove("mealieLastResult").remove("mealieLastMs").apply()

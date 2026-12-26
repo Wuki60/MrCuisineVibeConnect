@@ -92,6 +92,8 @@ data class ChipSelection(
     val mealie: Boolean = false,
     /** Recipes of a Tandoor server; never with another origin. */
     val tandoor: Boolean = false,
+    /** Recipes of a generic JSON feed; never with another origin. */
+    val feed: Boolean = false,
     val lidlCommunity: Boolean = false,
     val official: Boolean = false,
     val vegetarian: Boolean = false,
@@ -113,6 +115,7 @@ data class ChipSelection(
         RecipeChip.Kind.IMPORTED -> official
         RecipeChip.Kind.MEALIE -> mealie
         RecipeChip.Kind.TANDOOR -> tandoor
+        RecipeChip.Kind.FEED -> feed
         else -> false
     }
 
@@ -126,6 +129,7 @@ data class ChipSelection(
         user = RecipeChip.USER in chips, community = RecipeChip.COMMUNITY in chips,
         lidlCommunity = RecipeChip.LIDL_COMMUNITY in chips, official = RecipeChip.IMPORTED in chips,
         mealie = RecipeChip.MEALIE in chips, tandoor = RecipeChip.TANDOOR in chips,
+        feed = RecipeChip.FEED in chips,
         author = "",
     )
 
@@ -159,7 +163,8 @@ data class ChipSelection(
         RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT -> usage == chip.kind
         RecipeChip.Kind.FAVORITES -> favorites
         RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
-        RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> isOrigin(chip)
+        RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR,
+        RecipeChip.Kind.FEED -> isOrigin(chip)
         RecipeChip.Kind.QUICK -> quick
         RecipeChip.Kind.VEGETARIAN -> vegetarian
         RecipeChip.Kind.CATEGORY -> category.isNotEmpty() && category == chip.category
@@ -177,7 +182,8 @@ data class ChipSelection(
             RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT -> if (usage == chip.kind) ChipSelection() else ChipSelection(usage = chip.kind)
             RecipeChip.Kind.FAVORITES -> filters.copy(favorites = !filters.favorites)
             RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
-            RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> filters.withOrigin(if (filters.origin == chip) null else chip)
+            RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR,
+            RecipeChip.Kind.FEED -> filters.withOrigin(if (filters.origin == chip) null else chip)
             RecipeChip.Kind.QUICK -> filters.copy(quick = !filters.quick)
             RecipeChip.Kind.VEGETARIAN -> filters.copy(vegetarian = !filters.vegetarian)
             RecipeChip.Kind.CATEGORY -> filters.copy(category = if (filters.category == chip.category) "" else chip.category)
@@ -224,7 +230,7 @@ data class ChipSelection(
     companion object {
         /** Les origines, dans l'ordre des pastilles et de la fenêtre « Source » ([RecipeChip.list]). */
         val ORIGINS: List<RecipeChip> = listOf(RecipeChip.USER, RecipeChip.COMMUNITY, RecipeChip.LIDL_COMMUNITY,
-            RecipeChip.IMPORTED, RecipeChip.MEALIE, RecipeChip.TANDOOR)
+            RecipeChip.IMPORTED, RecipeChip.MEALIE, RecipeChip.TANDOOR, RecipeChip.FEED)
 
         /** La sélection d'une seule pastille (celle du téléphone, ou d'un raccourci de l'accueil). */
         fun of(chip: RecipeChip): ChipSelection = ChipSelection().tap(chip)

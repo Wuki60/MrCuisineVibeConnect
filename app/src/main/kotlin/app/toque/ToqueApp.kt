@@ -30,6 +30,8 @@ open class ToqueApp : Application() {
     /** Serveur Mealie relié (recettes auto-hébergées, en lecture seule). */
     val mealie: app.toque.mealie.MealieAccount by lazy { app.toque.mealie.MealieAccount(this) }
     val tandoor: app.toque.tandoor.TandoorAccount by lazy { app.toque.tandoor.TandoorAccount(this) }
+    /** Generic JSON recipe feed (`toque-recettes-1`, read-only). */
+    val feed: app.toque.feed.FeedAccount by lazy { app.toque.feed.FeedAccount(this) }
     /** Publication MQTT lecture seule vers Home Assistant. */
     val homeAssistant: HomeAssistant by lazy { HomeAssistant(this) }
     /** Recette guidée actuellement ouverte à l'écran (pour Home Assistant). */

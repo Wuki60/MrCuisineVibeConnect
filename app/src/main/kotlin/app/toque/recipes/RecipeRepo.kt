@@ -9,6 +9,7 @@ import android.os.Looper
 import android.os.SystemClock
 import app.toque.Logbook
 import app.toque.Prefs
+import app.toque.core.feed.FeedRecipes
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
 import app.toque.core.recipes.CommunityRecipes
@@ -762,8 +763,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val before = titles(db)
         db.beginTransaction()
         try {
-            db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ?",
-                arrayOf(UserRecipes.ID_PREFIX + "%", CommunityRecipes.ID_PREFIX + "%", MealieRecipes.ID_PREFIX + "%", TandoorRecipes.ID_PREFIX + "%"))
+            db.delete("recipes", "id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ? AND id NOT LIKE ?",
+                arrayOf(UserRecipes.ID_PREFIX + "%", CommunityRecipes.ID_PREFIX + "%", MealieRecipes.ID_PREFIX + "%", TandoorRecipes.ID_PREFIX + "%", FeedRecipes.ID_PREFIX + "%"))
             cacheVersion.incrementAndGet()
             recipeCache.evictAll()
             val now = System.currentTimeMillis()
@@ -909,7 +910,33 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }.get()
     }
 
-    private fun isLidl(id: String) = !UserRecipes.isUser(id) && !CommunityRecipes.isCommunity(id) && !MealieRecipes.isMealie(id) && !TandoorRecipes.isTandoor(id)
+    /** Ids of the stored JSON feed recipes. */
+    fun feedIds(): Set<String> = ids().filterTo(HashSet()) { FeedRecipes.isFeed(it) }
+
+    /** Removes JSON feed recipes missing from [keep] (removed from the server, or all when unlinking). */
+    fun removeFeedExcept(keep: Set<String>) {
+        exec.submit {
+            val db = helper.writableDatabase
+            val gone = titles(db).keys.filter { FeedRecipes.isFeed(it) && it !in keep }
+            if (gone.isEmpty()) return@submit
+            db.beginTransaction()
+            try {
+                for (id in gone) {
+                    db.delete("recipes", "id = ?", arrayOf(id))
+                    cacheVersion.incrementAndGet()
+                    recipeCache.remove(id)
+                }
+                db.setTransactionSuccessful()
+            } finally {
+                db.endTransaction()
+            }
+            reloadNow()
+        }.get()
+    }
+
+    private fun isLidl(id: String) =
+        !UserRecipes.isUser(id) && !CommunityRecipes.isCommunity(id) && !MealieRecipes.isMealie(id) &&
+            !TandoorRecipes.isTandoor(id) && !FeedRecipes.isFeed(id)
 
     /**
      * Enregistre une recette perso (nouvelle ou modifiée) sans attendre : elle est lisible ([get]) et

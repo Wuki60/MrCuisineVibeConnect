@@ -180,6 +180,9 @@ distributions not tested yet.
 - **Your [Tandoor](https://tandoor.dev) server** (self-hosted recipes): like Mealie (*Settings ›
   Recipes › Tandoor*, with a read API token), all its recipes arrive on the robot, read-only, with a
   "Tandoor" chip. Certificates installed on the robot are accepted (a server with its own authority).
+- **A Custom Feed**: any self-hosted server or bridge serving Toque's `toque-recettes-1`
+  JSON format (*Settings › Recipes › Custom Feed*, optional Bearer token), with structured weighings
+  and machine settings, read-only and synced incrementally: [docs/FEED.en.md](docs/FEED.en.md).
 - **Recipes written in a file**: the JSON format of a Toque recipe, with an example, and how to import it
   on the robot: [docs/RECIPES.en.md](docs/RECIPES.en.md).
 - **Author, ratings and reviews**: each recipe shows who published it and its rating on the site,

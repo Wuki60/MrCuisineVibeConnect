@@ -28,9 +28,10 @@ import app.toque.core.robot.RobotProfiles
  * IMPORTED : recettes Lidl officielles ou de l’appli d’origine ; LIDL_COMMUNITY : membres de monsieur-cuisine.com ;
  * USER : recettes perso ;
  * COMMUNITY : recettes de la communauté, venues de toqueapp.org (identifiants « toqueapp-N ») ;
- * MEALIE : recettes d'un serveur Mealie auto-hébergé, en lecture seule (identifiants « mealie-<uuid> »).
+ * MEALIE : recettes d'un serveur Mealie auto-hébergé, en lecture seule (identifiants « mealie-<uuid> ») ;
+ * FEED : recettes d'un flux JSON générique au format toque-recettes-1 (identifiants « feed-<id> »).
  */
-enum class RecipeSource { IMPORTED, USER, COMMUNITY, MEALIE, TANDOOR, LIDL_COMMUNITY }
+enum class RecipeSource { IMPORTED, USER, COMMUNITY, MEALIE, TANDOOR, LIDL_COMMUNITY, FEED }
 
 data class Ingredient(
     val qty: String = "",

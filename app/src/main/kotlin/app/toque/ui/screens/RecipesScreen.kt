@@ -911,6 +911,7 @@ class RecipesScreen(
         return if (e.source == RecipeSource.USER) e.author.trim().let { if (it.length > 14) it.take(13).trim() + "…" else it }.ifEmpty { tr("Perso") }
         else if (e.source == RecipeSource.MEALIE) "Mealie"
         else if (e.source == RecipeSource.TANDOOR) "Tandoor"
+        else if (e.source == RecipeSource.FEED) tr("Flux personnalisé")
         else if (e.source == RecipeSource.COMMUNITY && lang == I18n.code.substringBefore('-')) ""
         else lang.uppercase()
     }

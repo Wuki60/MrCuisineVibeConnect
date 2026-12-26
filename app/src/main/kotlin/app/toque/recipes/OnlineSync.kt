@@ -11,6 +11,7 @@ import app.toque.core.json.Json
 import app.toque.core.json.int
 import app.toque.core.json.obj
 import app.toque.core.json.str
+import app.toque.core.feed.FeedRecipes
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
 import app.toque.core.recipes.CommunityRecipes
@@ -223,7 +224,10 @@ class OnlineSync(
         if (smartFailed) kept += index.filterValues(McOnline::smartStamp).keys
         val keep = kept.filterNot { McOnline.excluded(index[it]) }
             .mapNotNull { it.toLongOrNull()?.let(McOnline::toqueId) }.toHashSet()
-        val removes = present.any { it !in keep && !UserRecipes.isUser(it) && !CommunityRecipes.isCommunity(it) && !MealieRecipes.isMealie(it) && !TandoorRecipes.isTandoor(it) }
+        val removes = present.any {
+            it !in keep && !UserRecipes.isUser(it) && !CommunityRecipes.isCommunity(it) &&
+                !MealieRecipes.isMealie(it) && !TandoorRecipes.isTandoor(it) && !FeedRecipes.isFeed(it)
+        }
         repo.removeAllExcept(keep, rebuild = false)
         index.keys.retainAll(kept)
         writeIndex(indexKey, index)

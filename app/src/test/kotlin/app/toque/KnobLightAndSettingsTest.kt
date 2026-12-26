@@ -451,6 +451,7 @@ class KnobLightAndSettingsTest {
             Recipe("perso-1", "Ma tarte", source = RecipeSource.USER),
             Recipe("mealie-1", "Gâteau", source = RecipeSource.MEALIE),
             Recipe("tandoor-1", "Brioche", source = RecipeSource.TANDOOR),
+            Recipe("feed-1", "Soupe", source = RecipeSource.FEED),
         ))
         val recipes = RecipesScreen(activity)
         activity.push(recipes)
@@ -458,7 +459,7 @@ class KnobLightAndSettingsTest {
         findDescribed(recipes.view, "Source").single().performClick()
         idle(3)
         val root = activity.window.decorView
-        for (label in listOf("Communauté", "Communauté Lidl", "Recettes Lidl officielles", "Tandoor"))
+        for (label in listOf("Communauté", "Communauté Lidl", "Recettes Lidl officielles", "Tandoor", "Flux personnalisé"))
             assertTrue(label, onScreen(root, label))
         shot("recettes-sources")
         click(root, "Communauté Lidl")

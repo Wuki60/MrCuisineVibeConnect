@@ -36,6 +36,7 @@ import app.toque.core.recipes.McOnline
 import app.toque.recipes.OnlineSync
 import app.toque.recipes.SyncProgress
 import app.toque.recipes.RecipeFiles
+import app.toque.core.feed.FeedRecipes
 import app.toque.core.mealie.MealieRecipes
 import app.toque.core.tandoor.TandoorRecipes
 import app.toque.core.qr.QrCode
@@ -60,7 +61,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     enum class Family { SCREEN, KNOB_SOUNDS, RECIPES, AI, COOKING, SAFETY, PHONE, LANGUAGE_TIME, UPDATES, ADVANCED, SUPPORT }
 
     /** D'où viennent les recettes : une pastille chacune, en haut de la famille « Recettes ». Mealie est dans « Autres ». */
-    private enum class Source { LIDL, SITE, MEALIE, TANDOOR, MINE, STOCK }
+    private enum class Source { LIDL, SITE, MEALIE, TANDOOR, FEED, MINE, STOCK }
 
     override val title = tr("Réglages")
     /** La famille ouverte. */
@@ -127,6 +128,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var mealieButtons: LinearLayout
     private lateinit var tandoorText: TextView
     private lateinit var tandoorButtons: LinearLayout
+    private lateinit var feedText: TextView
+    private lateinit var feedButtons: LinearLayout
     /** Code QR de la page « Soutien » : calculé à la première ouverture de la famille seulement. */
     private lateinit var supportQr: QrView
     private lateinit var aiKeys: LinearLayout
@@ -402,6 +405,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Source.SITE -> communityPage(page)
                 Source.MEALIE -> mealiePage(page)
                 Source.TANDOOR -> tandoorPage(page)
+                Source.FEED -> feedPage(page)
                 Source.MINE -> myRecipesPage(page)
                 Source.STOCK -> stockAppPage(page)
             }
@@ -533,6 +537,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Source.SITE -> "toqueapp.org"
                 Source.MEALIE -> "Mealie"
                 Source.TANDOOR -> "Tandoor"
+                Source.FEED -> tr("Flux personnalisé")
                 Source.MINE -> tr("Mes recettes")
                 Source.STOCK -> tr("Appli d'origine")
             }, source == s) { source = s; renderSources() }.apply { setPadding(Ui.u(15), Ui.u(10), Ui.u(15), Ui.u(10)) },
@@ -724,6 +729,47 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             a.confirm(tr("Délier le serveur Tandoor ?"), tr("Les recettes Tandoor partent du robot ; elles restent sur votre serveur. Vos versions dans Mes recettes restent."), tr("Délier")) {
                 t.unlink()
                 a.toast(tr("Serveur Tandoor délié"))
+            }
+        })
+    }
+
+    /** A generic JSON recipe feed (`toque-recettes-1`): structured steps arrive read-only, machine steps for review. */
+    private fun feedPage(p: LinearLayout) {
+        p.addView(hint(tr("Vous hébergez un flux de recettes au format Toque (toque-recettes-1) ? Reliez le robot à votre serveur : les recettes guidées arrivent chaque nuit et à la demande, avec les réglages à vérifier avant de lancer.")),
+            Ui.lp(t = 6, b = 8))
+        feedText = Ui.text(c, "", 16f, Ui.TEXT).apply { setLineSpacing(0f, 1.15f) }
+        feedButtons = Ui.horizontal(c)
+        p.addView(setting(feedText, feedButtons), Ui.lp(t = 8, b = 8))
+    }
+
+    private fun refreshFeed() {
+        if (!::feedText.isInitialized) return
+        val f = a.app.feed
+        val prefs = a.prefs
+        feedButtons.removeAllViews()
+        if (!prefs.feedLinked) {
+            feedText.text = tr("Aucun flux personnalisé relié.")
+            feedButtons.addView(Ui.button(c, tr("Relier mon serveur"), Ui.Style.PRIMARY, Icon.Kind.LINK, height = 52, textSize = 18f) { a.push(FeedLinkScreen(a)) })
+            return
+        }
+        val last = prefs.feedLastResult
+        val first = when {
+            f.busy -> tr("Synchronisation en cours…")
+            last.isEmpty() -> tr("Jamais synchronisé")
+            else -> tr("Dernière synchro le %s", lastLine(last, prefs.feedLastLang, prefs.feedLastMs))
+        }
+        val repo = a.app.recipes
+        val n = if (repo.loaded) repo.index.entries.count { FeedRecipes.isFeed(it.id) } else 0
+        feedText.text = tr("Relié à %s", prefs.feedUrl) + "\n" + first + if (repo.loaded) "\n" + tr("%d recettes du flux personnalisé dans Toque", n) else ""
+        val sync = Ui.button(c, tr("Synchroniser"), Ui.Style.SECONDARY, Icon.Kind.SYNC, height = 52, textSize = 18f) {
+            f.sync { r -> r?.let { a.toast(it.message, if (it.ok) Ui.OK else Ui.WARN) } }
+        }
+        Ui.setButtonEnabled(sync, !f.busy)
+        feedButtons.addView(sync, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        feedButtons.addView(Ui.button(c, tr("Délier"), Ui.Style.GHOST, Icon.Kind.CLOSE, height = 52, textSize = 18f) {
+            a.confirm(tr("Délier le flux personnalisé ?"), tr("Les recettes du flux personnalisé partent du robot ; elles restent sur votre serveur. Vos versions dans Mes recettes restent."), tr("Délier")) {
+                f.unlink()
+                a.toast(tr("Flux personnalisé délié"))
             }
         })
     }
@@ -1647,6 +1693,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private var unsubSite: (() -> Unit)? = null
     private var unsubMealie: (() -> Unit)? = null
     private var unsubTandoor: (() -> Unit)? = null
+    private var unsubFeed: (() -> Unit)? = null
 
     override fun onShow() {
         refreshAi()
@@ -1661,12 +1708,14 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         refreshSite()
         refreshMealie()
         refreshTandoor()
+        refreshFeed()
         // Changement de robot : les recettes sont refiltrées, puis cet écran se met à jour.
-        unsubRecipes = a.app.recipes.onChange { renderRobot(); refreshSync(); refreshSite(); refreshMealie(); refreshTandoor() }
+        unsubRecipes = a.app.recipes.onChange { renderRobot(); refreshSync(); refreshSite(); refreshMealie(); refreshTandoor(); refreshFeed() }
         unsubSync = SyncProgress.onChange { refreshSync() }
         unsubSite = a.app.site.onChange { renderAccount(); refreshSite() }
         unsubMealie = a.app.mealie.onChange { refreshMealie() }
         unsubTandoor = a.app.tandoor.onChange { refreshTandoor() }
+        unsubFeed = a.app.feed.onChange { refreshFeed() }
         refreshStandby()
         KeyboardJob.onChange = followKeyboards
         AdbWifiJob.onChange = followAdb
@@ -1710,6 +1759,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         unsubMealie = null
         unsubTandoor?.invoke()
         unsubTandoor = null
+        unsubFeed?.invoke()
+        unsubFeed = null
     }
 
     override fun onKeyboard(visible: Boolean) {
