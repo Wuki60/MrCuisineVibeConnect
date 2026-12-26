@@ -187,7 +187,8 @@ distributions not tested yet.
   and **Frequent** (most cooked first) lists, also one tap away under the home search bar.
 - **Week plan and shopping list**: the calendar button of a recipe puts it on a day, for the number
   of people you want; the plan shows the week in seven columns (several recipes a day, a long press
-  to move or remove one) and today's recipe shows on the home screen. One button puts the week's
+  to move or remove one; a removed recipe takes its ingredients off the shopping list) and today's
+  recipe shows on the home screen. One button puts the week's
   ingredients on the shopping list, one line per product to buy however the recipes spell it
   ("3 onions", "750 ml stock", "20 g + 1 tbsp butter"), with the recipes that need it; tap water and
   cake tins stay off the list. Tick items on the robot, add your own, and a **QR code** takes what

@@ -112,7 +112,17 @@ class PlanStore(private val app: ToqueApp) {
         return p.meals.lastOrNull()
     }
 
-    fun remove(key: String) = setPlan(plan.remove(key))
+    /**
+     * Retire le repas du planning, et de la liste de courses ce qu'il y avait apporté : on n'achète pas pour
+     * un repas qu'on ne prévoit plus. Vrai si la liste en a perdu quelque chose.
+     */
+    fun remove(key: String): Boolean {
+        val meal = plan.meals.firstOrNull { it.key == key } ?: return false
+        val had = shopping.items.any { i -> i.sources.any { it.ref == meal.ref } }
+        setPlan(plan.remove(key))
+        setShopping(shopping.removeRef(meal.ref))
+        return had
+    }
 
     fun move(key: String, day: Int): Boolean = setPlan(plan.move(key, day))
 

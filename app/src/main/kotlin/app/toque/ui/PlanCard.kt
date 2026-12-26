@@ -121,7 +121,10 @@ object PlanCard {
         a.push(RecipeScreen(a, r))
     }
 
-    /** Un repas prévu : le déplacer dans la semaine affichée ([first]), changer le nombre de personnes, le retirer. */
+    /**
+     * Un repas prévu : le déplacer dans la semaine affichée ([first]), changer le nombre de personnes, le retirer.
+     * Retiré, il emporte ce qu'il avait mis dans la liste de courses ([PlanStore.remove]).
+     */
     fun edit(a: MainActivity, meal: PlannedMeal, first: Int) {
         val store = a.app.plan
         val days = (first until first + 7).toList()
@@ -148,8 +151,9 @@ object PlanCard {
         }
         val buttons = Ui.horizontal(a, Gravity.END or Gravity.CENTER_VERTICAL)
         buttons.addView(Ui.button(a, tr("Retirer du planning"), Ui.Style.GHOST, Icon.Kind.TRASH, height = 60, textSize = 18f) {
-            store.remove(meal.key)
+            val fromList = store.remove(meal.key)
             a.closeOverlay()
+            if (fromList) a.toast(tr("Retirée du planning et de la liste de courses"))
         })
         buttons.addView(Ui.spacer(a, weight = 1f), LinearLayout.LayoutParams(0, 1, 1f))
         buttons.addView(Ui.button(a, tr("Fermer"), Ui.Style.SECONDARY, height = 60, textSize = 19f) { a.closeOverlay() }, Ui.lp(Ui.u(170), Ui.WRAP))

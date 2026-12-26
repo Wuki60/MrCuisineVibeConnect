@@ -43,6 +43,7 @@ import app.toque.ui.screens.ShoppingScreen
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -376,6 +377,55 @@ class PlanScreensTest {
         idle(2)
         assertEquals("20 g beurre", lines().last())
         assertEquals(4, store.shopping.open)
+    }
+
+    /**
+     * Un repas retiré du planning emporte ce qu'il avait mis dans la liste de courses : sa part exacte,
+     * pas celle de la même recette posée un autre jour. L'écran le dit ; rien n'est dit quand il n'y avait rien.
+     */
+    @Test fun aRecipeTakenOffThePlanTakesItsIngredientsOffTheList() {
+        val gone = "Retirée du planning et de la liste de courses"
+        start()
+        store.add(tuesday, soup, 4)
+        store.addToList(store.plan.on(tuesday).single())
+        val soupOnly = lines()
+        store.add(tuesday + 1, chili, 4)
+        store.addToList(store.plan.on(tuesday + 1).single())
+        val soupAndChili = lines()
+        store.add(tuesday + 3, chili, 4)
+        store.addToList(store.plan.on(tuesday + 3).single())
+        assertNotEquals(soupAndChili, lines())
+        store.add(tuesday + 4, bread, 2)
+        activity.push(PlannerScreen(activity))
+        idle(2)
+
+        // Le pain n'était pas dans la liste : elle ne change pas, et rien n'est annoncé.
+        val before = lines()
+        cell(bread.id, tuesday + 4).performLongClick()
+        idle(2)
+        click("Retirer du planning")
+        assertTrue(store.plan.on(tuesday + 4).isEmpty())
+        assertEquals(before, lines())
+        assertTrue(seen(gone).isEmpty())
+
+        // Le chili du vendredi s'en va avec sa part : celui du mercredi garde la sienne.
+        val friday = store.plan.on(tuesday + 3).single().ref
+        cell(chili.id, tuesday + 3).performLongClick()
+        idle(2)
+        click("Retirer du planning")
+        assertTrue(store.plan.on(tuesday + 3).isEmpty())
+        assertEquals(soupAndChili, lines())
+        assertFalse(store.shopping.has(friday))
+        assertEquals(1, seen(gone).size)
+        shot("planning-10-retiree-du-planning-et-de-la-liste")
+
+        // Celui du mercredi à son tour, une ligne déjà cochée comprise : il ne reste que le velouté.
+        store.toggle(store.shopping.items.first { it.line == "650 g viande hachée" }.key)
+        cell(chili.id, tuesday + 1).performLongClick()
+        idle(2)
+        click("Retirer du planning")
+        assertEquals(soupOnly, lines())
+        assertEquals(listOf(soup.title), store.shopping.recipes().map { it.second })
     }
 
     /** Le même produit écrit de plusieurs façons par trois recettes : une seule ligne, et pas d'eau du robinet. */

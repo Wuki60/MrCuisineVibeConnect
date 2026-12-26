@@ -239,12 +239,23 @@ data class ShoppingList(
     }
 
     /** Retire tout ce que la recette [recipeId] apportait ; elle pourra être reprise depuis le planning. */
-    fun removeRecipe(recipeId: String): ShoppingList {
-        val gone = items.flatMap { it.sources }.filter { it.recipeId == recipeId }.map { it.ref }.toSet()
+    fun removeRecipe(recipeId: String): ShoppingList = without { it.recipeId == recipeId }
+
+    /**
+     * Retire ce que l'ajout [ref] apportait, lignes cochées comprises : un repas retiré du planning emporte
+     * ses ingrédients. La même recette posée un autre jour, ou ajoutée depuis sa fiche, garde sa part.
+     */
+    fun removeRef(ref: String): ShoppingList {
+        val l = without { it.ref == ref }
+        return if (ref in l.refs) l.copy(refs = l.refs - ref) else l
+    }
+
+    private fun without(leaves: (ShoppingSource) -> Boolean): ShoppingList {
+        val gone = items.flatMap { it.sources }.filter(leaves).map { it.ref }.toSet()
         if (gone.isEmpty()) return this
         val kept = items.mapNotNull { i ->
             if (i.own) return@mapNotNull i
-            val s = i.sources.filter { it.recipeId != recipeId }
+            val s = i.sources.filterNot(leaves)
             if (s.isEmpty()) null else if (s.size == i.sources.size) i else i.copy(sources = s)
         }
         // Une ligne réunie à la demande dont la recette qui la nommait s'en va : ce qui reste reprend sa place selon les règles.
@@ -257,7 +268,7 @@ data class ShoppingList(
      * Réunit les lignes [others] à la ligne [keep], qui garde son nom et sa place : [ShoppingJoin.SAME]
      * additionne leurs quantités, [ShoppingJoin.PART] les laisse à côté sous leur nom. Seulement des lignes
      * de recettes pas encore cochées ; rien à réunir : la même liste. Ce que les recettes apportent reste
-     * rattaché à chacune : [removeRecipe] retire toujours exactement sa part.
+     * rattaché à chacune : [removeRecipe] et [removeRef] retirent toujours exactement leur part.
      */
     fun join(keep: String, others: Collection<String>, kind: ShoppingJoin): ShoppingList {
         if (kind == ShoppingJoin.NONE) return this

@@ -194,8 +194,9 @@ distributions pas encore essayées.
   accessibles d'un appui sous la barre de recherche de l'accueil.
 - **Planning de la semaine et liste de courses** : le bouton calendrier d'une recette la pose sur un
   jour, pour le nombre de personnes voulu ; le planning montre la semaine en sept colonnes (plusieurs
-  recettes par jour, un appui long pour déplacer ou retirer) et la recette du jour s'affiche sur
-  l'accueil. Un bouton met les ingrédients de la semaine dans la liste de courses, une ligne par
+  recettes par jour, un appui long pour déplacer ou retirer ; une recette retirée emporte ses
+  ingrédients de la liste de courses) et la recette du jour s'affiche sur l'accueil. Un bouton met
+  les ingrédients de la semaine dans la liste de courses, une ligne par
   produit à acheter quelle que soit la façon dont les recettes l'écrivent (« 3 oignons », « 750 ml
   bouillon », « 20 g + 1 c. à s. beurre »), avec les recettes qui le demandent ; l'eau du robinet et
   les moules n'y vont pas. On coche sur le robot, on ajoute ses propres articles, et un **code QR**

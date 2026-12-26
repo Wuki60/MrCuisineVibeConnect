@@ -113,6 +113,32 @@ class ShoppingTidyTest {
             three.removeRecipe("r-tortilla").lines())
     }
 
+    /** Un repas retiré du planning emporte sa part, pas celle de la même recette posée un autre jour. */
+    @Test fun whatOneAdditionBroughtLeavesWithIt() {
+        fun ShoppingList.joined() = join(key("Eier (Größe M)"), listOf(key("Eigelb (Größe M)")), ShoppingJoin.PART)
+            .let { it.join(it.key("Olivenöl"), listOf(it.key("natives Olivenöl extra")), ShoppingJoin.SAME) }
+        val twice = week.add(tortilla, "c").joined()
+        assertEquals("12 Eier (Größe M) + 2 Eigelb (Größe M)", twice.lines()[0])
+        // La seconde tortilla s'en va : la liste est celle d'une tortilla et d'une mayonnaise, réunies comme avant.
+        val once = twice.removeRef("c")
+        assertEquals(week.joined().lines(), once.lines())
+        assertTrue(once.has("a"))
+        assertFalse(once.has("c"))
+        // La première aussi : comme la recette retirée de la liste.
+        assertEquals(twice.removeRecipe("r-tortilla").lines(), once.removeRef("a").lines())
+        // Une ligne cochée rend aussi sa part, et s'en va quand il n'en reste rien.
+        val ticked = twice.toggle(twice.key("Milch"))
+        val milk = ticked.removeRef("c").items.first { it.key == ticked.key("Milch") }
+        assertTrue(milk.checked)
+        assertEquals("250 ml Milch", milk.line)
+        // Un ajout inconnu : la même liste. Un ajout dont tout a déjà été coché puis enlevé : il est seulement oublié.
+        assertSame(twice, twice.removeRef("zz"))
+        val bought = ShoppingList().add(mayo, "b").let { l -> l.items.fold(l) { acc, i -> acc.toggle(i.key) } }.clearChecked()
+        assertTrue(bought.isEmpty)
+        assertTrue(bought.has("b"))
+        assertFalse(bought.removeRef("b").has("b"))
+    }
+
     @Test fun aJoinedLineCanBeSplitAgain() {
         val eggs = week.key("Eier (Größe M)")
         val joined = week.join(eggs, listOf(week.key("Eigelb (Größe M)")), ShoppingJoin.PART)
