@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -535,6 +536,23 @@ class MainActivity : Activity() {
         main.removeCallbacks(knobLongPressRunnable)
         current?.onAppPause()
         super.onPause()
+        // Extinction totale (#74) : l'appui de molette qui en sort endort Android (touche POWER du noyau).
+        val power = getSystemService(POWER_SERVICE) as PowerManager
+        val wasAsleep = standby.asleep
+        if (!power.isInteractive && standby.systemSleeps()) wakeSystem(power, wasAsleep)
+    }
+
+    /**
+     * Rallume Android, endormi par l'appui de molette qui sortait de l'extinction totale (voir
+     * [Standby.systemSleeps]) : un verrou d'éveil qui allume l'écran, rendu de lui-même peu après. Le journal
+     * dit si la touche de la molette avait déjà réveillé Toque (le noyau a alors envoyé les deux touches).
+     */
+    @Suppress("DEPRECATION")
+    private fun wakeSystem(power: PowerManager, wasAsleep: Boolean) {
+        power.newWakeLock(PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP, "toque:reveil")
+            .acquire(2_000L)
+        app.log.write("écran", "extinction totale : l'appui de molette a endormi Android, écran rallumé" +
+            if (wasAsleep) "" else " (Toque déjà réveillé par sa touche)")
     }
 
     override fun onStop() {
