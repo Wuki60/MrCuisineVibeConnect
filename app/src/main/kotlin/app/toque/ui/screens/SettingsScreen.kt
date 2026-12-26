@@ -130,6 +130,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var aiCosts: TextView
     private lateinit var aiImageCosts: TextView
     private lateinit var aiDiets: TextView
+    private lateinit var aiTidy: TextView
 
     override fun build(): View {
         val root = Ui.horizontal(c, Gravity.TOP)
@@ -424,6 +425,14 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(choice(tr("Modèle d'image"), dropdown(s.imageProvider.image.map { it to it }, s.imageModel) { s.imageModel = it }))
         p.addView(choice(tr("Qualité de l'image"), dropdown(listOf("low" to tr("Basse"), "medium" to tr("Moyenne"), "high" to tr("Haute")),
             s.imageQuality) { s.imageQuality = it }))
+        // Ce que le robot a retenu de la liste de courses rangée par l'IA, et de quoi l'oublier.
+        group(p, tr("Liste de courses"))
+        aiTidy = hint("")
+        p.addView(aiTidy, Ui.lp(b = 4))
+        p.addView(link(tr("Oublier les rayons et les regroupements")) {
+            a.confirm(tr("Oublier les rayons et les regroupements ?"), tr("La liste de courses n'est plus rangée par rayon, et plus rien n'est réuni d'office. Ce qui est déjà réuni sur la liste le reste."),
+                tr("Oublier"), icon = Icon.Kind.CART) { a.app.plan.forgetTidy(); refreshAi() }
+        })
         group(p, tr("Coûts estimés"))
         aiCosts = hint("")
         p.addView(aiCosts, Ui.lp(b = 6))
@@ -479,6 +488,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val diets = app.toque.core.ai.AiDiets.of(s.diets)
         aiDiets.text = if (diets.isEmpty()) tr("Aucune contrainte : les recettes IA ne suivent aucun régime particulier.")
             else diets.joinToString(" · ") { it.label }
+        val memory = a.app.plan.memory
+        aiTidy.text = tr("Le bouton de la liste de courses envoie les noms des articles au fournisseur du texte, qui dit leur rayon et propose les lignes à réunir. Retenu sur le robot : le rayon de %d produits, %d regroupements.",
+            memory.sections.size, memory.joins)
         // Pas de prix par image dans la documentation de ces modèles : le tarif au jeton, et le coût réel de la dernière.
         val last = s.lastImageCost
         aiImageCosts.text = tr("Image : %.2f USD par million de jetons d'image ; le coût d'une image dépend de la qualité choisie.",
