@@ -33,6 +33,7 @@ import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -135,6 +136,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     internal val builds = AtomicInteger()
     internal var beforeFullLoad: (() -> Unit)? = null
     internal var afterBackfillChunk: ((Int) -> Unit)? = null
+    /** Essais : appelé par le premier chargement une fois sa liste publiée, avant que la suite soit remise sur le fil. */
+    internal var afterFirstIndex: (() -> Unit)? = null
     /** Essais : crochets pour simuler une écriture en échec et vérifier le fil du préchargement des adaptations. */
     internal var beforeUserWrite: ((String) -> Unit)? = null
     internal var onAdjustmentsLoad: ((Thread) -> Unit)? = null
@@ -189,14 +192,14 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             publish(legacyIndex(db), snap)
             usedFallback = true
             log?.write("recettes", "catalogue prêt en ${since(loadStartMs)} (${index.entries.size} recettes, index de secours : $error)")
-            exec.execute { scanImages() }
+            thenOnExec { scanImages() }
             return
         }
         usedFallback = false
         publish(light, snap)
         val note = if (prepared > 0) ", $prepared fiches préparées pour la recherche" else ""
         log?.write("recettes", "catalogue prêt en ${since(loadStartMs)} (${light.entries.size} recettes$note)")
-        exec.execute {
+        thenOnExec {
             scanImages()
             try {
                 beforeFullLoad?.invoke()
@@ -207,6 +210,21 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             } catch (e: Exception) {
                 log?.write("recettes", "recherche complète impossible : $e")
             }
+        }
+    }
+
+    /**
+     * La suite du premier chargement, remise derrière ce qui attend déjà sur le fil. Dépôt fermé entre-temps
+     * ([close], dans les essais) : le fil n'accepte plus rien et il n'y a plus rien à charger. Sans cela le
+     * refus sortait du fil comme une exception non rattrapée, et le gestionnaire de plantage de l'application
+     * arrêtait le processus.
+     */
+    private fun thenOnExec(next: () -> Unit) {
+        afterFirstIndex?.invoke()
+        try {
+            exec.execute(next)
+        } catch (e: RejectedExecutionException) {
+            if (!exec.isShutdown) throw e
         }
     }
 
