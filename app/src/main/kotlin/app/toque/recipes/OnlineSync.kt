@@ -53,6 +53,7 @@ class OnlineSync(
     private val indexFile = File(context.filesDir, INDEX)
 
     fun sync(progress: (String) -> Unit = {}): LidlSync.Report {
+        if (!prefs.lidlEnabled) return LidlSync.Report(true, tr("Catalogue Lidl désactivé"), 0)
         if (!running.compareAndSet(false, true)) return LidlSync.Report(false, tr("Synchronisation déjà en cours"))
         // L'avancement est aussi publié pour l'écran des Réglages, qu'il ait lancé cette synchro ou non (synchro de nuit).
         val both: (String) -> Unit = { SyncProgress.report(it); progress(it) }
@@ -431,6 +432,37 @@ class OnlineSync(
         private const val INDEX = "recettes-en-ligne.json"
         private val INDEX_LANGUAGE = Regex("\"language\"\\s*:\\s*\"([^\"]*)\"")
         private val INDEX_HAS_RECIPES = Regex("\"recipes\"\\s*:\\s*\\{\\s*\"")
+
+        /** Supprime les recettes Lidl téléchargées, leurs photos propres et l'index (sans toucher aux autres sources). */
+        fun clear(context: Context, prefs: Prefs, repo: RecipeRepo, log: Logbook) {
+            SyncProgress.requestStop()
+            val lidlImages = HashSet<String>()
+            val keptImages = HashSet<String>()
+            for (e in repo.index.entries) {
+                val clean = e.image.substringAfterLast('/').substringBefore('?')
+                if (clean.isEmpty()) continue
+                val isOther = app.toque.core.recipes.UserRecipes.isUser(e.id) ||
+                    app.toque.core.recipes.CommunityRecipes.isCommunity(e.id) ||
+                    app.toque.core.mealie.MealieRecipes.isMealie(e.id) ||
+                    app.toque.core.tandoor.TandoorRecipes.isTandoor(e.id) ||
+                    app.toque.core.feed.FeedRecipes.isFeed(e.id)
+                if (isOther) keptImages += clean else lidlImages += clean
+            }
+            repo.removeAllExcept(emptySet())
+            for (name in lidlImages) {
+                if (name in keptImages) continue
+                for (candidate in arrayOf(name, "large-$name", "small-$name")) {
+                    val f = File(repo.imagesDir, candidate)
+                    if (f.exists() && f.delete()) repo.photoRemoved(candidate)
+                }
+            }
+            File(context.filesDir, INDEX).delete()
+            File(context.filesDir, "$INDEX.part").delete()
+            prefs.lastSyncMs = 0L
+            prefs.lastSyncAttemptMs = 0L
+            prefs.lastSyncResult = ""
+            log.write("synchro", "catalogue Lidl vidé")
+        }
 
         /**
          * Au démarrage (processus de l'interface) : garde la langue du catalogue Lidl déjà téléchargé quand une

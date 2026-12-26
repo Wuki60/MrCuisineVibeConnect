@@ -259,6 +259,9 @@ class Prefs(context: Context) {
     /** Dernier fuseau appliqué avec succès (affiché dans les réglages). */
     var lastZone: String by stringPref("lastZone", "")
 
+    /** Recevoir les recettes du catalogue Lidl (monsieur-cuisine.com). */
+    var lidlEnabled: Boolean by boolPref("lidlEnabled", true)
+
     var autoSync: Boolean by boolPref("autoSync", true)
     /** Fin de la dernière synchro des recettes Lidl réussie (un échec ne compte pas : la synchro de nuit est rattrapée). */
     var lastSyncMs: Long by longPref("lastSyncMs", 0L)

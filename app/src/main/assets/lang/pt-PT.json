@@ -1475,5 +1475,8 @@
   "Les recettes du flux personnalisé partent du robot ; elles restent sur votre serveur. Vos versions dans Mes recettes restent.": "As receitas do feed personalizado são removidas do robô; mantêm-se no seu servidor. As suas versões em As minhas receitas mantêm-se.",
   "Flux personnalisé délié": "Feed personalizado desligado",
   "Depuis un flux personnalisé": "De um feed personalizado",
-  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "O Toque cria uma cópia desta receita em As minhas receitas, tal como é mostrada, para a editar. A receita mantém-se inalterada no seu servidor."
+  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "O Toque cria uma cópia desta receita em As minhas receitas, tal como é mostrada, para a editar. A receita mantém-se inalterada no seu servidor.",
+  "Recevoir les recettes Lidl": "Receber receitas Lidl",
+  "Recettes Lidl retirées": "Receitas Lidl removidas",
+  "Catalogue Lidl désactivé": "Catálogo Lidl desativado"
 }

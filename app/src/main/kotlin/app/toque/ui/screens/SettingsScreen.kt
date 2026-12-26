@@ -549,6 +549,21 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     /** Recettes Lidl, téléchargées de monsieur-cuisine.com. */
     private fun lidlPage(p: LinearLayout) {
         val chosen = a.prefs.robot
+        p.addView(toggle(tr("Recevoir les recettes Lidl"), a.prefs.lidlEnabled) { on ->
+            a.prefs.lidlEnabled = on
+            if (!on) {
+                Thread({
+                    OnlineSync.clear(c, a.prefs, a.app.recipes, a.app.log)
+                    a.runOnUiThread {
+                        refreshSync()
+                        a.toast(tr("Recettes Lidl retirées"))
+                    }
+                }, "lidl-clear").start()
+            } else {
+                refreshSync()
+            }
+        }, Ui.lp(t = 8, b = 8))
+        line(p)
         val texts = Ui.vertical(c)
         syncText = Ui.text(c, "", 16f, Ui.TEXT).apply { setLineSpacing(0f, 1.15f) }
         texts.addView(syncText)
@@ -1556,12 +1571,13 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val progress = SyncProgress.message
         val running = progress != null
         // Pendant une synchronisation : rien à relancer, et un bouton pour l'arrêter.
-        Ui.setButtonEnabled(syncBtn, !running)
+        Ui.setButtonEnabled(syncBtn, !running && a.prefs.lidlEnabled)
         importBtn?.let { Ui.setButtonEnabled(it, !running) }
         stopSyncBtn.visibility = if (running && SyncProgress.stoppable) View.VISIBLE else View.GONE
         Ui.setButtonEnabled(stopSyncBtn, !SyncProgress.stopRequested)
         val last = a.prefs.lastSyncResult
         val first = when {
+            progress == null && !a.prefs.lidlEnabled -> tr("Catalogue Lidl désactivé")
             progress == null -> if (last.isEmpty()) tr("Jamais synchronisé") else tr("Dernière synchro le %s", lastLine(last, a.prefs.lastSyncLang, maxOf(a.prefs.lastSyncMs, a.prefs.lastSyncAttemptMs)))
             SyncProgress.stopRequested -> tr("Arrêt en cours…")
             else -> progress

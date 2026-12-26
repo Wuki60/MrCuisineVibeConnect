@@ -45,7 +45,7 @@ class SyncService : IntentService("toque-synchro") {
     override fun onHandleIntent(intent: Intent?) {
         val app = ToqueApp.of(this)
         val d = decide(this, announce = true)
-        if (d.run) OnlineSync(this, app.prefs, app.recipes, app.log).sync()
+        if (d.run && app.prefs.lidlEnabled) OnlineSync(this, app.prefs, app.recipes, app.log).sync()
         // toqueapp.org : avec la synchro Lidl, ou seule quand celle-ci est déjà faite. Jamais pendant qu'elle
         // est reportée (cuisson, robot en cours d'utilisation) : le service repassera une fois le robot au calme.
         if ((d.run || d == AutoSync.Decision.NOT_DUE) && app.prefs.autoSync &&
@@ -115,8 +115,10 @@ class SyncService : IntentService("toque-synchro") {
             val elapsed = SystemClock.elapsedRealtime()
             // Relevé vieux de plus de 3 minutes : l'écran principal n'est plus là.
             val idle = if (elapsed - uiSeenAt > 3 * 60_000L) -1L else uiIdleMs
-            val d = AutoSync.decide(now, TimeZone.getDefault(), TimeSync.plausible(), app.prefs.autoSync, app.prefs.lastSyncMs,
-                app.prefs.lastSyncAttemptMs, elapsed, idle, uiCooking)
+            val lastMs = if (app.prefs.lidlEnabled) app.prefs.lastSyncMs
+                else maxOf(app.prefs.siteLastMs, app.prefs.mealieLastMs, app.prefs.tandoorLastMs, app.prefs.feedLastMs)
+            val d = AutoSync.decide(now, TimeZone.getDefault(), TimeSync.plausible(), app.prefs.autoSync, lastMs,
+                if (app.prefs.lidlEnabled) app.prefs.lastSyncAttemptMs else lastMs, elapsed, idle, uiCooking)
             when {
                 d.run -> if (announce) {
                     logged.clear()

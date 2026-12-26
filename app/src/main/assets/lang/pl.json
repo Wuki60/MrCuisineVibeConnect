@@ -1475,5 +1475,8 @@
   "Les recettes du flux personnalisé partent du robot ; elles restent sur votre serveur. Vos versions dans Mes recettes restent.": "Przepisy z własnego kanału znikną z robota; zostaną na Twoim serwerze. Twoje wersje w Moich przepisach zostaną.",
   "Flux personnalisé délié": "Własny kanał odłączony",
   "Depuis un flux personnalisé": "Z własnego kanału",
-  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque tworzy kopię tego przepisu w Moich przepisach, tak jak jest wyświetlony, abyś mógł go edytować. Przepis na Twoim serwerze pozostaje bez zmian."
+  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque tworzy kopię tego przepisu w Moich przepisach, tak jak jest wyświetlony, abyś mógł go edytować. Przepis na Twoim serwerze pozostaje bez zmian.",
+  "Recevoir les recettes Lidl": "Odbieraj przepisy Lidl",
+  "Recettes Lidl retirées": "Przepisy Lidl usunięte",
+  "Catalogue Lidl désactivé": "Katalog Lidl wyłączony"
 }

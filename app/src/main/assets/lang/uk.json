@@ -1475,5 +1475,8 @@
   "Les recettes du flux personnalisé partent du robot ; elles restent sur votre serveur. Vos versions dans Mes recettes restent.": "Рецепти з власної стрічки буде видалено з робота; вони залишаться на вашому сервері. Ваші версії в Моїх рецептах збережуться.",
   "Flux personnalisé délié": "Власну стрічку відключено",
   "Depuis un flux personnalisé": "Із власної стрічки",
-  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque створює копію цього рецепта в Моїх рецептах так, як його показано, щоб ви могли його редагувати. Рецепт на вашому сервері залишиться без змін."
+  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque створює копію цього рецепта в Моїх рецептах так, як його показано, щоб ви могли його редагувати. Рецепт на вашому сервері залишиться без змін.",
+  "Recevoir les recettes Lidl": "Отримувати рецепти Lidl",
+  "Recettes Lidl retirées": "Рецепти Lidl видалено",
+  "Catalogue Lidl désactivé": "Каталог Lidl вимкнено"
 }

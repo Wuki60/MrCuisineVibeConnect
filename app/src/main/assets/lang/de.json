@@ -1475,5 +1475,8 @@
   "Les recettes du flux personnalisé partent du robot ; elles restent sur votre serveur. Vos versions dans Mes recettes restent.": "Die Rezepte des Custom Feeds werden vom Roboter entfernt; sie bleiben auf Ihrem Server. Ihre Versionen unter Meine Rezepte bleiben erhalten.",
   "Flux personnalisé délié": "Custom Feed getrennt",
   "Depuis un flux personnalisé": "Aus Custom Feed",
-  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque erstellt eine Kopie dieses Rezepts in Meine Rezepte, wie angezeigt, damit Sie es bearbeiten können. Das Rezept auf Ihrem Server bleibt unverändert."
+  "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque erstellt eine Kopie dieses Rezepts in Meine Rezepte, wie angezeigt, damit Sie es bearbeiten können. Das Rezept auf Ihrem Server bleibt unverändert.",
+  "Recevoir les recettes Lidl": "Lidl-Rezepte empfangen",
+  "Recettes Lidl retirées": "Lidl-Rezepte entfernt",
+  "Catalogue Lidl désactivé": "Lidl-Katalog deaktiviert"
 }
