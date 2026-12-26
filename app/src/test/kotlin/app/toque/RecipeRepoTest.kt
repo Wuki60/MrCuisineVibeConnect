@@ -35,6 +35,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.random.Random
 
 /**
@@ -197,6 +198,47 @@ class RecipeRepoTest {
         assertTrue(changes >= 1)
         for (q in queries) assertEquals("« $q »", ids(ref.search(q)), ids(repo.index.search(q)))
         assertEquals(ids(ref.withIngredients(listOf("riz", "citron"))), ids(repo.index.withIngredients(listOf("riz", "citron"))))
+    }
+
+    /**
+     * Un dépôt fermé pendant son premier chargement (un essai qui n'attend que la liste) : le fil n'accepte plus
+     * la suite, et ce refus ne doit pas en sortir comme une exception non rattrapée. Avec le gestionnaire de
+     * plantage de l'application, elle arrêtait le processus, et toute la suite d'essais avec lui.
+     */
+    @Test fun closingDuringTheFirstLoadIsNotACrash() {
+        oldDatabase(catalogue(40), emptyList(), emptyMap(), emptyMap())
+        val repo = newRepo()
+        val listed = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val worker = AtomicReference<Thread>()
+        repo.afterFirstIndex = {
+            worker.set(Thread.currentThread())
+            listed.countDown()
+            resume.await(20, TimeUnit.SECONDS)
+        }
+        val uncaught = AtomicReference<Throwable>()
+        val previous = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught.compareAndSet(null, e) }
+        try {
+            repo.load()
+            assertTrue("liste publiée", listed.await(20, TimeUnit.SECONDS))
+            // close() attend le fil : lancé à part, il en est à cette attente quand l'arrêt est demandé.
+            val closer = Thread { repo.close() }.apply { start() }
+            waitFor("arrêt demandé") { closer.state == Thread.State.TIMED_WAITING }
+            resume.countDown()
+            closer.join(20_000)
+            assertFalse("dépôt fermé", closer.isAlive)
+            // Le fil a fini, gestionnaire d'exception compris.
+            worker.get().join(20_000)
+            assertFalse(worker.get().isAlive)
+            assertNull("exception sortie du fil des recettes : ${uncaught.get()}", uncaught.get())
+            // La liste était prête ; la recherche complète n'a simplement pas eu lieu.
+            assertTrue(repo.loaded)
+            assertFalse(repo.index.full)
+        } finally {
+            resume.countDown()
+            Thread.setDefaultUncaughtExceptionHandler(previous)
+        }
     }
 
     @Test fun loadTwiceBuildsOnce() {
