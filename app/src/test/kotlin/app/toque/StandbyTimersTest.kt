@@ -363,7 +363,10 @@ class StandbyTimersTest {
      * Extinction totale : le noyau du Connect envoie la touche POWER quand la molette est pressée rétroéclairage
      * à 0. Android, resté allumé, s'endort : l'écran s'allumait un instant puis s'éteignait, et il fallait un
      * second appui. Toque rallume Android, que POWER arrive seul ou juste après la touche de la molette ; un
-     * sommeil d'Android qui ne vient pas de là n'est pas touché.
+     * sommeil d'Android qui ne vient pas de là n'est pas touché. Dans les deux cas Toque laisse Android
+     * rallumer le rétroéclairage et n'écrit le sien qu'après : écrit tout de suite, l'écran clignotait. Une
+     * molette qui n'endort pas Android, ou un doigt sur l'écran, le remettent sans attendre Android.
+     * (Sans le fichier du rétroéclairage, l'essai suit son écriture au drapeau « extinction totale en cours ».)
      */
     @Test fun aKnobPressOutOfDeepSleepDoesNotLeaveAndroidAsleep() {
         start()
@@ -397,27 +400,60 @@ class StandbyTimersTest {
         pass(2 * 60_000L + 15_000L)
         assertTrue(activity.asleep)
         waitFor("base en veille") { app.machine.snapshot.standby }
+        app.prefs.deepSleepActive = true
         androidSleeps()
         assertFalse("l'appui a réveillé Toque", activity.asleep)
         assertTrue("Android est rallumé", wokenByToque())
         waitFor("base réveillée") { !app.machine.snapshot.standby }
-        // Le sommeil avait eu le temps d'arrêter l'activité : elle repart comme après tout réveil.
+        Thread.sleep(100)
+        assertTrue("le rétroéclairage attend Android", app.prefs.deepSleepActive)
+        // Le sommeil avait eu le temps d'arrêter l'activité : elle repart comme après tout réveil, sans l'écrire non plus.
         controller.stop()
         power.setIsInteractive(true)
         controller.restart().resume()
         idle(2)
         assertFalse(activity.asleep)
+        Thread.sleep(100)
+        assertTrue("le rétroéclairage attend toujours Android", app.prefs.deepSleepActive)
+        pass(1_500)
+        waitFor("rétroéclairage remis par Toque, après Android") { !app.prefs.deepSleepActive }
 
         // La touche de la molette arrive d'abord et réveille Toque ; le POWER du même appui endort Android après.
         pass(2 * 60_000L + 15_000L)
         assertTrue(activity.asleep)
+        app.prefs.deepSleepActive = true
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F5))
         idle()
         assertFalse(activity.asleep)
-        pass(300)
+        pass(90)
         androidSleeps()
         assertTrue("Android est rallumé", wokenByToque())
         androidWakes()
+        pass(600)
+        Thread.sleep(100)
+        assertTrue("le rétroéclairage attend Android, bien après le délai de la molette", app.prefs.deepSleepActive)
+        pass(1_500)
+        waitFor("rétroéclairage remis par Toque, après Android") { !app.prefs.deepSleepActive }
+
+        // La molette réveille sans qu'Android s'endorme (pas de POWER) : Toque remet le rétroéclairage peu après.
+        pass(2 * 60_000L + 15_000L)
+        assertTrue(activity.asleep)
+        app.prefs.deepSleepActive = true
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_F5))
+        idle()
+        assertFalse(activity.asleep)
+        Thread.sleep(100)
+        assertTrue("le rétroéclairage attend de savoir si Android s'endort", app.prefs.deepSleepActive)
+        pass(300)
+        waitFor("rétroéclairage remis sans Android") { !app.prefs.deepSleepActive }
+
+        // Un doigt sur l'écran : aucun POWER à attendre, le rétroéclairage est remis tout de suite.
+        pass(2 * 60_000L + 15_000L)
+        assertTrue(activity.asleep)
+        app.prefs.deepSleepActive = true
+        touch()
+        assertFalse(activity.asleep)
+        waitFor("rétroéclairage remis tout de suite") { !app.prefs.deepSleepActive }
 
         // Quelques secondes plus tard, un sommeil d'Android ne vient plus de cet appui.
         pass(5_000)
