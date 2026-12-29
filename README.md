@@ -38,7 +38,7 @@ robot without sending anything to its motor base and asks you to confirm it.
 > risk and follow the first-run procedure.
 >
 > The interface is available in **English**, **French**, **German**, **Spanish**, **Catalan**,
-> **Polish**, **Ukrainian**, **Portuguese (Portugal)** and **Italian**, and other languages can be added with a single
+> **Polish**, **Czech**, **Ukrainian**, **Portuguese (Portugal)** and **Italian**, and other languages can be added with a single
 > file (see below). A language that arrives with an update does not change the Lidl catalogue already
 > downloaded (*Settings › Recipes › Lidl*).
 

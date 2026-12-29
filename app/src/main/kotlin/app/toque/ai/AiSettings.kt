@@ -156,6 +156,6 @@ internal class AiSettings(context: Context) {
         const val IMAGE_ALWAYS = "always"
         const val IMAGE_NEVER = "never"
         val imageModes = listOf(IMAGE_ASK, IMAGE_ALWAYS, IMAGE_NEVER)
-        val languages = listOf("auto", "de", "en", "fr", "es", "it", "pl", "pt", "uk", "ca")
+        val languages = listOf("auto", "de", "en", "fr", "es", "it", "pl", "cs", "pt", "uk", "ca")
     }
 }

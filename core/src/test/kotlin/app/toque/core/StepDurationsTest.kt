@@ -99,6 +99,28 @@ class StepDurationsTest {
         assertNull(min("Dodać 200 g mąki i 2 jajka."))
     }
 
+    @Test fun czech() {
+        assertEquals(30, min("Nechte 30 minut kynout."))
+        assertEquals(1, min("Povařte 1 minutu."))
+        assertEquals(3, min("Nechte 3 minuty odstát."))
+        assertEquals(60, min("Dejte na 1 hodinu do chladničky."))
+        assertEquals(60, min("Nechte jednu hodinu chladnout."))
+        assertEquals(120, min("Nechte kynout 2 hodiny."))
+        assertEquals(480, min("Dejte nejméně na 8 hodin zamrazit."))
+        assertEquals(75, min("Pečte 1 hod. 15 min."))
+        assertEquals(75, min("Pečte 1 hodinu a 15 minut."))
+        assertEquals(90, min("Pečte 1 hodinu a půl."))
+        assertEquals(30, min("Nechte půl hodiny odpočinout."))
+        assertEquals(15, min("Nechte čtvrt hodiny odležet."))
+        assertEquals(20, min("Pečte 20 až 25 minut."))
+        assertEquals(20, min("Pečte 20 minut při 180 stupních."))
+        assertNull(min("Míchejte každých 5 minut."))
+        assertNull(min("Mixujte 2 minuty na rychlost 4."))
+        assertNull(min("Vařte 5 min/100 °C/stupeň 1."))
+        assertNull(min("Míchejte 2 minuty na stupni 3."))
+        assertNull(min("Cibuli rozkrojte napůl a přidejte 200 g mouky."))
+    }
+
     @Test fun refusesWhatIsNotAKitchenTimer() {
         // Pas de durée.
         assertNull(min("Éplucher l'oignon et couper le potimarron en morceaux."))

@@ -568,6 +568,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 "pt-PT" -> "Português"
                 "nl-NL" -> "Nederlands"
                 "pl-PL" -> "Polski"
+                "cs-CZ" -> "Čeština"
                 else -> code
             }
         }

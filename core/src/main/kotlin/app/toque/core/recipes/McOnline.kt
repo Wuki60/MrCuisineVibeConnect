@@ -68,7 +68,7 @@ object McOnline {
     }
 
     private val PEOPLE = listOf("portion", "pers", "serving", "people", "porzion", "racion", "porcion", "comensal",
-        "pessoa", "porco", "porti", "dose", "osob", "porcj", "adag")
+        "pessoa", "porco", "porti", "dose", "osob", "porcj", "porce", "porci", "adag")
 
     /**
      * Langues dont les recettes peuvent compléter celles de la langue de l'interface, de la plus
@@ -114,6 +114,7 @@ object McOnline {
         "pt-PT",
         "nl-NL",
         "pl-PL",
+        "cs-CZ",
     )
 
     /** Langue des recettes d'après celle de l'interface (le français par défaut). */

@@ -407,7 +407,7 @@ class AdbWifiTest {
     @Test fun fitsInEveryLanguage() {
         start()
         robot.stuck = true
-        for (code in listOf("fr", "de", "uk", "es", "ca", "en", "pl")) {
+        for (code in listOf("fr", "de", "uk", "es", "ca", "en", "pl", "cs")) {
             I18n.select(code)
             val screen = AdbWifiScreen(activity)
             activity.push(screen)
