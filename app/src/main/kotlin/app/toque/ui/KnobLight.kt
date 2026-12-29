@@ -5,6 +5,7 @@ import app.toque.core.ring.KnobRing
 import app.toque.core.ring.Rgb
 import app.toque.core.ring.RingColour
 import app.toque.core.ring.RingLeds
+import app.toque.core.ring.RingNote
 import java.util.concurrent.Executors
 
 /**
@@ -88,23 +89,9 @@ object KnobLight {
     }
 
     private object RootLeds : RingLeds {
-        private fun parse(s: String): Rgb? {
-            val n = s.trim().split(Regex("\\s+")).map { it.toIntOrNull() ?: return null }
-            return if (n.size == 3) Rgb(n[0], n[1], n[2]) else null
-        }
-
         override fun read(): Rgb? {
-            val r = RootShell.run(
-                """
-                L=$LEDS
-                for c in red green blue; do [ -w ${'$'}L/${'$'}c/brightness ] || exit 3; done
-                if [ -f $SAVED ]; then cat $SAVED
-                else echo "${'$'}(cat ${'$'}L/red/brightness) ${'$'}(cat ${'$'}L/green/brightness) ${'$'}(cat ${'$'}L/blue/brightness)"
-                fi
-                """.trimIndent(),
-                8_000,
-            )
-            return if (r.ok) parse(r.out) else null
+            val r = RootShell.run(RingNote.script(LEDS, SAVED), 8_000)
+            return if (r.ok) RingNote.parse(r.out) else null
         }
 
         override fun write(colour: Rgb, restore: Rgb?): Boolean {
