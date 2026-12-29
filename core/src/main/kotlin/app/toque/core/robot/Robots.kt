@@ -94,6 +94,8 @@ class RobotProfile(
     val framePeriodMs: Long = 100,
     /** Silence maximal toléré au repos (sans cuisson ni Turbo) ; en marche/pause, staleMs (1,5 s) reste strict. */
     val staleIdleMs: Long = 1_500,
+    /** Silence maximal toléré au premier démarrage du moteur depuis l'ouverture de la liaison. */
+    val firstMotorStartStaleMs: Long = 1_500,
 ) {
     /** Nouveau codec (avec son propre compteur de séquence) pour une liaison. */
     fun newCodec(): BoardCodec = codecFactory()
@@ -121,6 +123,8 @@ object RobotProfiles {
             temperaturesC = Mcc.TEMPERATURE_LEVELS.filter { it > 0 },
         ),
         lidlDevice = "MC2.0",
+        // Mesuré sur un SKMC 1200 F6 : 1,58 s de silence au premier démarrage après la mise sous tension.
+        firstMotorStartStaleMs = 2_500,
         stockImport = true,
         tested = true,
         codecFactory = { ConnectCodec },
