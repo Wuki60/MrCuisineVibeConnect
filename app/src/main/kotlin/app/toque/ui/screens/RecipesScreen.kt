@@ -673,6 +673,8 @@ class RecipesScreen(
     }
 
     override fun onShow() {
+        // Une clé a pu être saisie ou effacée depuis : sans fournisseur pour la voix, pas de micro.
+        microphoneBtn.visibility = if (AiSettings(c).speechOffered) View.VISIBLE else View.GONE
         enterScroll()
         buildChips()
         showLitChip()
@@ -747,7 +749,8 @@ class RecipesScreen(
         }
         override fun usable(i: Int): Boolean = when {
             i < 0 -> false
-            i == microphoneSlot || i == sourceSlot || i == newSlot -> true
+            i == microphoneSlot -> microphoneBtn.visibility == View.VISIBLE
+            i == sourceSlot || i == newSlot -> true
             i == sortSlot -> sortButton.isEnabled
             i == generateSlot -> generateBtn.visibility == View.VISIBLE && empty.visibility == View.VISIBLE
             i < cardsStart -> filtersShown
