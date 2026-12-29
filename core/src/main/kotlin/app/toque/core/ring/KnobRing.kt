@@ -161,7 +161,7 @@ object RingLook {
 interface RingLeds {
     /**
      * Valeurs à considérer comme l'état propre de l'anneau : celles notées par [write] si une note
-     * existe (Toque arrêté alors que l'anneau était coloré ou en veilleuse), sinon celles des LED.
+     * existe et se lit (Toque arrêté alors que l'anneau était coloré ou en veilleuse), sinon celles des LED.
      * null : LED absentes ou root refusé.
      */
     fun read(): Rgb?
