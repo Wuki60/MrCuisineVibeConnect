@@ -419,7 +419,7 @@ class KeyboardChoiceTest {
         installed(heli, system = false)
         keyboards(stock, heli)
         using(heli)
-        for (lang in listOf("de", "uk", "es", "ca", "en", "pl")) {
+        for (lang in listOf("de", "uk", "es", "ca", "en", "pl", "cs")) {
             I18n.select(lang)
             val settings = SettingsScreen(activity)
             activity.push(settings)

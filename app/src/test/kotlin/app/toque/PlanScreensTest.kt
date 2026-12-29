@@ -530,7 +530,7 @@ class PlanScreensTest {
     @Test fun theHintUnderTheCodeFitsInEveryLanguage() {
         start()
         for (i in 1..60) store.addOwn("Article numéro $i du magasin")
-        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "pt-PT", "uk", "ca")) {
+        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "cs", "pt-PT", "uk", "ca")) {
             I18n.select(lang)
             activity.push(ShoppingScreen(activity))
             layout()
@@ -563,7 +563,7 @@ class PlanScreensTest {
     @Test fun theChecklistCardSaysHowToTickOnThePhone() {
         start()
         for (i in 1..60) store.addOwn("Article numéro $i du magasin")
-        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "pt-PT", "uk", "ca")) {
+        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "cs", "pt-PT", "uk", "ca")) {
             I18n.select(lang)
             activity.push(ShoppingScreen(activity))
             layout()
@@ -709,7 +709,7 @@ class PlanScreensTest {
         /** La hauteur des quatre cases du jour plein. */
         fun cells() = titles.map { described(it).single().height }
         var full = emptyList<Int>()
-        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "pt-PT", "uk", "ca")) {
+        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "cs", "pt-PT", "uk", "ca")) {
             I18n.select(lang)
             activity.push(PlannerScreen(activity))
             settle()
@@ -966,7 +966,7 @@ class PlanScreensTest {
         start()
         assistantReady()
         twoRecipesOnTheList()
-        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "pt-PT", "uk", "ca")) {
+        for (lang in listOf("fr", "en", "de", "es", "it", "pl", "cs", "pt-PT", "uk", "ca")) {
             I18n.select(lang)
             activity.push(ShoppingScreen(activity))
             layout()

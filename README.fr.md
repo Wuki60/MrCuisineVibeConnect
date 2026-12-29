@@ -38,7 +38,7 @@ robot sans rien envoyer à sa base moteur et demande de le confirmer.
 > À utiliser à vos risques, en suivant la procédure de premier essai.
 >
 > L'interface existe en **français**, **anglais**, **allemand**, **espagnol**, **catalan**,
-> **polonais**, **ukrainien**, **portugais (Portugal)** et **italien** (*Réglages › Langue et heure*). Une langue
+> **polonais**, **tchèque**, **ukrainien**, **portugais (Portugal)** et **italien** (*Réglages › Langue et heure*). Une langue
 > arrivée avec une mise à jour ne change pas le catalogue Lidl déjà téléchargé (*Réglages › Recettes › Lidl*).
 
 ## Le site communautaire : [toqueapp.org](https://toqueapp.org)
