@@ -77,6 +77,11 @@ class ControllerConfig(
     val staleMs: Long = 1_500,
     /** Au repos (aucun programme actif/en pause, ni Turbo) : délai avant perte de liaison (4 s sur R818). */
     val staleIdleMs: Long = staleMs,
+    /**
+     * Silence toléré au tout premier démarrage du moteur après l'ouverture de la liaison : la base d'un
+     * SKMC 1200 F6 y reste muette 1,58 s après la mise sous tension, plus jamais ensuite. Hors Turbo.
+     */
+    val firstMotorStartStaleMs: Long = staleMs,
     /** Échantillons valides consécutifs exigés avant d'autoriser une commande. */
     val armingSamples: Int = 3,
     /** Délai maximal pour observer l'arrêt du moteur après un STOP. */
@@ -204,6 +209,8 @@ class MachineController(
 
     @Volatile private var lastWire: Setting = Setting.STOP
     private var stopSinceMs: Long? = null
+    /** Première commande de rotation depuis l'ouverture de la liaison (null : pas encore envoyée). */
+    private var firstMotorStartAtMs: Long? = null
     private var rampLevel = 0
     private var rampAtMs = 0L
     private var lastLidOpen = false
@@ -356,6 +363,7 @@ class MachineController(
     fun onTransportUp(name: String, codec: BoardCodec = ConnectCodec) {
         transportName = name
         transportUp = true
+        firstMotorStartAtMs = null
         if (codec !== this.codec) {
             this.codec = codec
             parser = codec.newRxParser()
@@ -385,7 +393,7 @@ class MachineController(
         val now = clock.nowMs()
         val j0 = job
         val strictComms = busy || j0?.waitingStop != null || j0?.barrier != null
-        val staleLimit = if (strictComms) config.staleMs else config.staleIdleMs
+        val staleLimit = if (strictComms) busyStaleMs(now) else config.staleIdleMs
         if ((link == LinkState.READY || link == LinkState.ARMING) && now - latestAtMs > staleLimit) {
             if (!standby || strictComms) {
                 setLink(LinkState.LOST)
@@ -397,6 +405,7 @@ class MachineController(
         updateJob(now)
 
         val wire = applyRamp(desiredSetting(), now)
+        if (wire.speed > 0 && firstMotorStartAtMs == null) firstMotorStartAtMs = now
         if (wire.isRest) {
             if (stopSinceMs == null) stopSinceMs = now
         } else {
@@ -425,6 +434,17 @@ class MachineController(
         txFrames++
         lastTxBytes = frame
         return frame
+    }
+
+    /**
+     * Silence toléré pendant un programme : [ControllerConfig.staleMs], sauf juste après la première
+     * rotation depuis l'ouverture de la liaison ([ControllerConfig.firstMotorStartStaleMs]). La fenêtre se
+     * referme d'elle-même : un silence plus tardif est jugé avec la limite habituelle.
+     */
+    private fun busyStaleMs(now: Long): Long {
+        val since = firstMotorStartAtMs ?: return config.staleMs
+        val starting = turboStartedAt == null && now - since <= config.firstMotorStartStaleMs + FIRST_START_MARGIN_MS
+        return if (starting) maxOf(config.staleMs, config.firstMotorStartStaleMs) else config.staleMs
     }
 
     /** Trame d'arrêt immédiate (fermeture, plantage). */
@@ -1035,6 +1055,8 @@ class MachineController(
         const val NO_RPM_STOP_SETTLE_MS = 2_000L
         /** Lame arrêtée, le poids peut mettre un instant à revenir du 0 g : pas de pesée avant ce délai. */
         const val WEIGHT_SETTLE_MS = 1_000L
+        /** Délai entre la première commande de rotation et le début du silence de la base. */
+        const val FIRST_START_MARGIN_MS = 500L
     }
 
     fun snapshot(): Snapshot {

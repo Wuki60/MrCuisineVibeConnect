@@ -230,6 +230,61 @@ class ControllerTest {
         assertTrue(b.c.startJob(Programs.manual(4, 0, Direction.CLOCKWISE, 5_000)).ok)
     }
 
+    private val firstStart = ControllerConfig(firstMotorStartStaleMs = 2_500)
+
+    /** Démarre une cuisson, attend la première rotation, puis coupe les réponses de la base pendant [ms]. */
+    private fun Bench.startThenSilence(ms: Long, speed: Int = 1) {
+        assertTrue(c.startJob(Programs.manual(speed, 0, Direction.CLOCKWISE, 60_000)).ok)
+        var guard = 0
+        while (tx.last()[2] == 0 && guard++ < 50) step(100)
+        assertTrue("le moteur n'a pas été commandé", tx.last()[2] > 0)
+        board.silent = true
+        step(ms)
+        board.silent = false
+    }
+
+    @Test fun firstMotorStartToleratesTheShortSilenceOfTheBase() {
+        val b = Bench(firstStart).ready()
+        b.startThenSilence(1_800)
+        b.step(1_000)
+        assertEquals("", b.snap.faultCode)
+        assertEquals(LinkState.READY, b.c.link)
+        assertEquals(JobState.RUNNING.name, b.snap.jobState)
+    }
+
+    @Test fun firstMotorStartStillStopsWhenTheBaseStaysSilent() {
+        val b = Bench(firstStart).ready()
+        b.startThenSilence(2_800)
+        assertEquals(FaultCode.COMM_LOST.name, b.snap.faultCode)
+        assertEquals(Operation.STOP.wire, b.lastOp())
+    }
+
+    @Test fun laterSilencesKeepTheUsualLimit() {
+        // Plus tard dans le premier programme.
+        val b = Bench(firstStart).ready()
+        b.startThenSilence(0)
+        b.step(5_000)
+        b.board.silent = true
+        b.step(1_800)
+        assertEquals(FaultCode.COMM_LOST.name, b.snap.faultCode)
+
+        // Au deuxième démarrage.
+        val b2 = Bench(firstStart).ready()
+        b2.startThenSilence(0)
+        b2.step(2_000)
+        b2.c.stop()
+        b2.step(5_000)
+        b2.c.clearFinished()
+        b2.startThenSilence(1_800)
+        assertEquals(FaultCode.COMM_LOST.name, b2.snap.faultCode)
+    }
+
+    @Test fun firstMotorStartLimitIsOffByDefault() {
+        val b = Bench().ready()
+        b.startThenSilence(1_800)
+        assertEquals(FaultCode.COMM_LOST.name, b.snap.faultCode)
+    }
+
     @Test fun silentBoardStopsEverything() {
         val b = Bench().ready()
         b.c.startJob(Programs.manual(4, 0, Direction.CLOCKWISE, 60_000))
