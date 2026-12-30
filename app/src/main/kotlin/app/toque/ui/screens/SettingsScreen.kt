@@ -385,6 +385,32 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun recipesPage(p: LinearLayout) {
+        val recipeLangs = McOnline.RECIPE_LANGUAGES.map { code ->
+            code to when (code) {
+                "auto" -> tr("Automatique (selon l'interface)")
+                "es-ES" -> "Español"
+                "fr-FR" -> "Français"
+                "en-US" -> "English"
+                "de-DE" -> "Deutsch"
+                "it-IT" -> "Italiano"
+                "pt-PT" -> "Português"
+                "nl-NL" -> "Nederlands"
+                "pl-PL" -> "Polski"
+                else -> code
+            }
+        }
+        p.addView(choice(tr("Langue des recettes"), dropdown(recipeLangs, a.prefs.recipeLanguage) { code ->
+            a.prefs.recipeLanguage = code
+            a.toast(tr("Pris en compte à la prochaine synchronisation"))
+        }), Ui.lp(t = 8, b = 8))
+        line(p)
+        p.addView(toggle(tr("Recettes des autres langues"), a.prefs.foreignRecipes) {
+            a.prefs.foreignRecipes = it
+            a.toast(tr("Pris en compte à la prochaine synchronisation"))
+        }, Ui.lp(t = 8))
+        p.addView(hint(tr("Ces réglages s'appliquent aux recettes Lidl et toqueapp.org. Activez cette option pour recevoir aussi les recettes sans version dans la langue choisie, même si leur langue est inconnue. Les favoris toqueapp.org restent disponibles.")),
+            Ui.lp(t = 4, b = 8))
+        line(p)
         sourceRow = Ui.horizontal(c)
         // Cinq pastilles : dans une langue aux mots longs, la rangée défile plutôt que de couper la dernière.
         p.addView(android.widget.HorizontalScrollView(c).apply {
@@ -557,25 +583,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         buttons.addView(stopSyncBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         p.addView(setting(texts, buttons), Ui.lp(t = 8, b = 8))
         line(p)
-        val recipeLangs = McOnline.RECIPE_LANGUAGES.map { code ->
-            code to when (code) {
-                "auto" -> tr("Automatique (selon l'interface)")
-                "es-ES" -> "Español"
-                "fr-FR" -> "Français"
-                "en-US" -> "English"
-                "de-DE" -> "Deutsch"
-                "it-IT" -> "Italiano"
-                "pt-PT" -> "Português"
-                "nl-NL" -> "Nederlands"
-                "pl-PL" -> "Polski"
-                else -> code
-            }
-        }
-        p.addView(choice(tr("Langue des recettes"), dropdown(recipeLangs, a.prefs.recipeLanguage) { code ->
-            a.prefs.recipeLanguage = code
-            a.toast(tr("Pris en compte à la prochaine synchronisation"))
-        }), Ui.lp(t = 8, b = 8))
-        line(p)
         p.addView(toggle(tr("Synchro automatique chaque nuit"), a.prefs.autoSync) { a.prefs.autoSync = it }, Ui.lp(t = 8, b = 8))
         line(p)
         if (chosen === RobotProfiles.MC_CONNECT) {
@@ -595,13 +602,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Ajoute les recettes des membres de monsieur-cuisine.com pour les robots sélectionnés. Retrouvez-les dans le filtre « Communauté Lidl ».")),
             Ui.lp(t = 4, b = 8))
-        line(p)
-        p.addView(toggle(tr("Recettes des autres langues"), a.prefs.foreignRecipes) {
-            a.prefs.foreignRecipes = it
-            a.toast(tr("Pris en compte à la prochaine synchronisation"))
-        }, Ui.lp(t = 8))
-        p.addView(hint(tr("Ajoute les recettes qui n'existent pas dans votre langue, prises en anglais, français, allemand, espagnol… Chacune n'apparaît qu'une fois, avec sa langue sur la vignette.")),
-            Ui.lp(t = 4, b = 8))
     }
 
     /** Recettes de la communauté (toqueapp.org), reçues sans compte ; et le compte Toque, facultatif. */
@@ -610,7 +610,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             a.app.site.setCommunity(on)
             refreshSite()
         }, Ui.lp(t = 8))
-        p.addView(hint(tr("Les recettes partagées sur toqueapp.org, reçues sans compte. Celles que la communauté a traduites arrivent dans votre langue.")),
+        p.addView(hint(tr("Télécharge les recettes publiques de toqueapp.org selon les réglages de langue ci-dessus, ainsi que leurs photos, sans compte. Désactivez cette option pour retirer les recettes de la communauté, sauf les favoris.")),
             Ui.lp(t = 4, b = 8))
         line(p)
         siteText = Ui.text(c, "", 16f, Ui.TEXT).apply { setLineSpacing(0f, 1.15f) }

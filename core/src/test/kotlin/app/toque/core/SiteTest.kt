@@ -31,8 +31,8 @@ class SiteTest {
         }
     }
 
-    private fun recipeJson(n: Int, title: String, updated: String, translated: String? = null) =
-        """{"id":"toqueapp-$n","title":"$title","source":"user","favorite":true,"servings":4,
+    private fun recipeJson(n: Int, title: String, updated: String, translated: String? = null, language: String = "") =
+        """{"id":"toqueapp-$n","title":"$title","source":"user","favorite":true,"servings":4,"language":"$language",
            "ingredients":[{"group":"","items":[{"qty":"200","unit":"g","name":"farine","note":""}]}],
            "steps":[{"text":"Mélanger","machine":{"program":"manuel","seconds":30,"speed":4,"tempC":0}}],
            "author":"marie","rating":4.5,"ratingCount":2,
@@ -185,6 +185,7 @@ class SiteTest {
         override var token = ""
         override var since = ""
         override var lang = ""
+        override var foreignRecipes = true
         override var fullMs = 0L
         override var pendingFavorites: Map<String, Boolean> = emptyMap()
         override var ownSiteIds: Set<Long> = emptySet()
@@ -214,7 +215,7 @@ class SiteTest {
         store.recipes["toqueapp-9"] = Recipe("toqueapp-9", "Retirée du site", source = RecipeSource.COMMUNITY)
         store.recipes["toqueapp-8"] = Recipe("toqueapp-8", "Retirée mais favorite", source = RecipeSource.COMMUNITY)
         store.favorites += "toqueapp-8"
-        val r = SiteSync(ToqueSite(t), store, now = { 1_000_000L }).run(community = true, lang = "fr")
+        val r = SiteSync(ToqueSite(t), store, now = { 1_000_000L }).run(community = true, lang = "fr", foreignRecipes = true)
         assertTrue(r.message, r.ok)
         assertEquals(3, r.added)
         assertEquals(1, r.removed)
@@ -232,7 +233,7 @@ class SiteTest {
             since = "2026-11-21T10:00:00Z"; lang = "fr"; fullMs = 1_000L
             recipes["toqueapp-1"] = Recipe("toqueapp-1", "Pain", source = RecipeSource.COMMUNITY)
         }
-        val r = SiteSync(ToqueSite(t), store, now = { 2_000L }).run(community = true, lang = "fr")
+        val r = SiteSync(ToqueSite(t), store, now = { 2_000L }).run(community = true, lang = "fr", foreignRecipes = true)
         assertEquals(1, r.added)
         assertEquals(0, r.removed)
         assertTrue(t.calls.single().url.contains("since=2026-11-21T10%3A00%3A00Z"))
@@ -245,16 +246,105 @@ class SiteTest {
         val t = FakeSite()
         t.replies["community"] = { page(null) }
         val store = MemoryStore().apply { since = "2026-11-21T10:00:00Z"; lang = "fr"; fullMs = 1_000L }
-        SiteSync(ToqueSite(t), store, now = { 2_000L }).run(community = true, lang = "de")
+        SiteSync(ToqueSite(t), store, now = { 2_000L }).run(community = true, lang = "de", foreignRecipes = true)
         assertFalse(t.calls.single().url.contains("since="))
         assertEquals("de", store.lang)
+    }
+
+    @Test fun filteringExistingCommunityKeepsSelectedLanguageTranslationsAndFavorites() {
+        val stamp = "2026-11-24T09:00:00Z"
+        val t = FakeSite().apply {
+            replies["community"] = { c ->
+                assertFalse(c.url.contains("since="))
+                assertTrue(c.url.contains("lang=de"))
+                if (c.url.contains("page=1")) page(2,
+                    recipeJson(1, "Brot", stamp, language = "de-DE"),
+                    recipeJson(2, "Pan", stamp, language = "es"),
+                    recipeJson(3, "Unknown", stamp))
+                else page(null,
+                    recipeJson(4, "Übersetzt", stamp, language = "de"),
+                    recipeJson(5, "Favori", stamp, language = "fr"))
+            }
+        }
+        val store = MemoryStore().apply {
+            since = "2026-11-23T09:00:00Z"; lang = "de"; fullMs = 1_000L
+            for (id in 1..5) recipes["toqueapp-$id"] = Recipe("toqueapp-$id", "$id", source = RecipeSource.COMMUNITY)
+            favorites += "toqueapp-5"
+            recipes["perso-1"] = UserRecipes.blank().copy(id = "perso-1")
+        }
+        // Un robot dont l'interface est en français peut demander les recettes allemandes.
+        val lang = app.toque.core.recipes.McOnline.recipeLanguage("fr", "de-DE")
+        val r = SiteSync(ToqueSite(t), store, now = { 2_000L }).run(true, lang, foreignRecipes = false)
+        assertTrue(r.ok)
+        assertEquals(2, r.removed)
+        assertEquals(setOf("toqueapp-1", "toqueapp-4", "toqueapp-5", "perso-1"), store.recipes.keys)
+        assertFalse(store.foreignRecipes)
+        assertEquals(stamp, store.since)
+    }
+
+    @Test fun switchingForeignRecipesBackOnFetchesTheWholeCatalogueIncludingUnknownLanguages() {
+        val t = FakeSite().apply {
+            replies["community"] = { page(null,
+                recipeJson(1, "Pan", "2026-11-23T09:00:00Z", language = "es"),
+                recipeJson(2, "Unknown", "2026-11-23T09:00:00Z")) }
+        }
+        val store = MemoryStore().apply {
+            since = "2026-11-23T09:00:00Z"; lang = "de"; fullMs = 1_000L
+            foreignRecipes = false
+        }
+        val r = SiteSync(ToqueSite(t), store, now = { 2_000L }).run(true, "de-DE", foreignRecipes = true)
+        assertTrue(r.ok)
+        assertFalse(t.calls.single().url.contains("since="))
+        assertEquals(setOf("toqueapp-1", "toqueapp-2"), store.recipes.keys)
+        assertTrue(store.foreignRecipes)
+    }
+
+    @Test fun incrementalSyncRemovesRecipesThatChangedLanguageAndKeepsCursorForRejectedRecipes() {
+        val t = FakeSite().apply {
+            replies["community"] = { page(null,
+                recipeJson(1, "Pan", "2026-11-24T09:00:00Z", language = "es"),
+                recipeJson(3, "Unknown", "2026-11-25T09:00:00Z")) }
+        }
+        val store = MemoryStore().apply {
+            since = "2026-11-23T09:00:00Z"; lang = "de"; fullMs = 1_000L
+            foreignRecipes = false
+            for (id in 1..2) recipes["toqueapp-$id"] = Recipe("toqueapp-$id", "Brot", source = RecipeSource.COMMUNITY, language = "de")
+        }
+        val r = SiteSync(ToqueSite(t), store, now = { 2_000L }).run(true, "de", foreignRecipes = false)
+        assertTrue(r.ok)
+        assertTrue(t.calls.single().url.contains("since="))
+        assertEquals(1, r.removed)
+        assertEquals(setOf("toqueapp-2"), store.recipes.keys)
+        assertEquals("2026-11-25T09:00:00Z", store.since)
+    }
+
+    @Test fun failedFullSyncDoesNotDeleteRecipesAndRetriesTheFullList() {
+        val t = FakeSite().apply {
+            replies["community"] = { c ->
+                if (c.url.contains("page=1")) page(2, recipeJson(1, "Brot", "2026-11-24T09:00:00Z", language = "de"))
+                else ToqueSite.Reply(503, "{}")
+            }
+        }
+        val store = MemoryStore().apply {
+            since = "2026-11-23T09:00:00Z"; lang = "de"; fullMs = 1_000L
+            recipes["toqueapp-2"] = Recipe("toqueapp-2", "Pan", source = RecipeSource.COMMUNITY, language = "es")
+        }
+        val sync = SiteSync(ToqueSite(t), store, now = { 2_000L })
+        assertFalse(sync.run(true, "de", foreignRecipes = false).ok)
+        assertTrue(store.recipes.containsKey("toqueapp-2"))
+        assertEquals("", store.since)
+        t.calls.clear()
+        t.replies["community"] = { page(null, recipeJson(2, "Pan", "2026-11-24T09:00:00Z", language = "es")) }
+        assertTrue(sync.run(true, "de", foreignRecipes = true).ok)
+        assertFalse(t.calls.single().url.contains("since="))
+        assertEquals(setOf("toqueapp-2"), store.recipes.keys)
     }
 
     @Test fun ownRecipesPutOnTheSiteAreNotTakenTwice() {
         val t = FakeSite()
         t.replies["community"] = { page(null, recipeJson(7, "Ma tarte", "2026-11-23T09:00:00Z"), recipeJson(8, "Autre", "2026-11-23T09:00:00Z")) }
         val store = MemoryStore().apply { ownSiteIds = setOf(7L) }
-        SiteSync(ToqueSite(t), store).run(community = true, lang = "fr")
+        SiteSync(ToqueSite(t), store).run(community = true, lang = "fr", foreignRecipes = true)
         assertEquals(setOf("toqueapp-8"), store.recipes.keys)
     }
 
@@ -278,8 +368,10 @@ class SiteTest {
             recipes["toqueapp-6"] = Recipe("toqueapp-6", "R6", source = RecipeSource.COMMUNITY)
             favorites += setOf("toqueapp-4", "toqueapp-6", "lidl-1")
         }
-        val r = SiteSync(ToqueSite(t), store).run(community = false, lang = "fr")
+        val r = SiteSync(ToqueSite(t), store).run(community = false, lang = "fr", foreignRecipes = false)
         assertTrue(r.message, r.ok)
+        assertEquals(1, r.added)
+        assertEquals(1, r.updated)
         assertTrue(store.pendingFavorites.isEmpty())
         assertEquals(setOf(1, 4), siteFavorites)
         // toqueapp-6 n'est plus favori sur le compte : retiré ici ; les favoris Lidl ne bougent pas.
@@ -295,7 +387,7 @@ class SiteTest {
             pendingFavorites = mapOf("toqueapp-4" to true)
             favorites += "toqueapp-4"
         }
-        val r = SiteSync(ToqueSite(t), store).run(community = true, lang = "fr")
+        val r = SiteSync(ToqueSite(t), store).run(community = true, lang = "fr", foreignRecipes = true)
         assertFalse(r.ok)
         assertEquals(mapOf("toqueapp-4" to true), store.pendingFavorites)
         assertEquals(setOf("toqueapp-4"), store.favorites)
@@ -307,7 +399,7 @@ class SiteTest {
         t.replies["favorites"] = { ToqueSite.Reply(401, """{"error":"unauthorized","message":"Robot non relié."}""") }
         t.replies["community"] = { page(null) }
         val store = MemoryStore().apply { token = "tok" }
-        val r = SiteSync(ToqueSite(t), store).run(community = true, lang = "fr")
+        val r = SiteSync(ToqueSite(t), store).run(community = true, lang = "fr", foreignRecipes = true)
         assertEquals(1, store.unlinkedCalls)
         assertEquals("", store.token)
         assertFalse(r.ok)

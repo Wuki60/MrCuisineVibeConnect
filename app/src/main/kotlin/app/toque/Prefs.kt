@@ -322,7 +322,7 @@ class Prefs(context: Context) {
     /** Ajouter les recettes en ligne publiées seulement dans une autre langue. */
     var foreignRecipes: Boolean by boolPref("foreignRecipes", false)
     /**
-     * Langue du catalogue Lidl : « auto » (d'après l'interface ; le catalan → espagnol) ou un code
+     * Langue des recettes Lidl et toqueapp.org : « auto » (d'après l'interface ; le catalan → espagnol) ou un code
      * du site (es-ES, fr-FR, …). Indépendant de la langue de l'interface.
      */
     var recipeLanguage: String by stringPref("recipeLanguage", "auto")
@@ -340,8 +340,10 @@ class Prefs(context: Context) {
     var siteCommunity: Boolean by boolPref("siteCommunity", true)
     /** Date (ISO, celle du site) de la recette la plus récente reçue ; vide : tout redemander. */
     var siteSince: String by stringPref("siteSince", "")
-    /** Langue des traductions demandée lors de la dernière synchro (autre langue : tout redemander). */
+    /** Langue des recettes lors de la dernière synchro (autre langue : tout redemander). */
     var siteLang: String by stringPref("siteLang", "")
+    /** Les anciennes versions recevaient toutes les langues : la prochaine synchro applique le filtre. */
+    var siteForeignRecipes: Boolean by boolPref("siteForeignRecipes", true)
     /**
      * Version de ce que l'appli garde des recettes du site : plus petite que SiteAccount.FORMAT, la
      * prochaine synchro redemande toutes les recettes une fois (ex. pour recevoir leurs photos).

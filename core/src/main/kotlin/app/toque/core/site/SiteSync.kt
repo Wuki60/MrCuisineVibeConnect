@@ -18,6 +18,8 @@ class SiteSync(private val site: ToqueSite, private val store: Store, private va
         val token: String
         var since: String
         var lang: String
+        /** Option des autres langues utilisée lors de la dernière synchro complète ou incrémentale. */
+        var foreignRecipes: Boolean
         var fullMs: Long
         var pendingFavorites: Map<String, Boolean>
         /** Numéros sur le site des recettes perso de ce robot qui y sont (jamais reprises en double). */
@@ -42,9 +44,12 @@ class SiteSync(private val site: ToqueSite, private val store: Store, private va
 
     /**
      * [community] : recevoir les recettes de la communauté ; [lang] : langue des traductions
-     * (ToqueSite.langFor de la langue de l'interface). [stop] est appelé entre deux pages.
+     * des recettes choisie dans les réglages ; [foreignRecipes] : inclure les autres langues.
+     * Les favoris sont toujours conservés. [stop] est appelé entre deux pages.
      */
-    fun run(community: Boolean, lang: String, stop: () -> Boolean = { false }): Result {
+    fun run(community: Boolean, lang: String, foreignRecipes: Boolean, stop: () -> Boolean = { false }): Result {
+        val recipeLang = lang.substringBefore('-').lowercase()
+        val translationLang = ToqueSite.langFor(recipeLang)
         val before = store.communityIds()
         var added = 0
         var updated = 0
@@ -59,10 +64,9 @@ class SiteSync(private val site: ToqueSite, private val store: Store, private va
         if (store.token.isNotBlank()) {
             try {
                 if (pushFavorites()) {
-                    val favs = site.favorites(store.token, lang).filter { CommunityRecipes.siteId(it.id) !in store.ownSiteIds }
-                    val fresh = favs.filter { it.id !in before }
+                    val favs = site.favorites(store.token, translationLang).filter { CommunityRecipes.siteId(it.id) !in store.ownSiteIds }
+                    count(favs)
                     store.save(favs)
-                    added += fresh.size
                     val ids = favs.mapTo(HashSet()) { it.id }
                     accountFavorites = ids
                     val local = store.communityFavorites()
@@ -84,16 +88,25 @@ class SiteSync(private val site: ToqueSite, private val store: Store, private va
         }
 
         if (community) {
-            val full = store.since.isBlank() || store.lang != lang || now() - store.fullMs > WEEK_MS
+            val full = store.since.isBlank() || store.lang != recipeLang || store.foreignRecipes != foreignRecipes || now() - store.fullMs > WEEK_MS
+            // En cas d'interruption, reprendre la liste complète avant de retirer des recettes.
+            if (full) store.since = ""
             val since = if (full) "" else store.since
             val seen = HashSet<String>()
+            val rejected = HashSet<String>()
+            val favorites = store.communityFavorites()
             var newest = since
             var page: Int? = 1
             try {
                 while (page != null) {
                     if (stop()) throw Stopped()
-                    val p = site.community(since, page, lang)
-                    val list = p.recipes.filter { CommunityRecipes.siteId(it.id) !in store.ownSiteIds && it.id !in seen }
+                    val p = site.community(since, page, translationLang)
+                    val candidates = p.recipes.filter { CommunityRecipes.siteId(it.id) !in store.ownSiteIds && it.id !in seen }
+                    val (list, others) = candidates.partition {
+                        foreignRecipes || it.id in favorites ||
+                            (recipeLang.isNotBlank() && it.language.substringBefore('-').lowercase() == recipeLang)
+                    }
+                    others.mapTo(rejected) { it.id }
                     count(list.filter { it.id !in (accountFavorites ?: emptySet()) })
                     store.save(list)
                     list.mapTo(seen) { it.id }
@@ -106,10 +119,18 @@ class SiteSync(private val site: ToqueSite, private val store: Store, private va
                     removed = (before - keep - store.communityFavorites()).size
                     store.removeCommunityExcept(keep)
                     store.fullMs = now()
+                } else if (rejected.isNotEmpty()) {
+                    // Une recette peut avoir changé de langue depuis le dernier passage.
+                    val gone = (before intersect rejected) - favorites - seen
+                    if (gone.isNotEmpty()) {
+                        store.removeCommunityExcept(store.communityIds() - gone)
+                        removed = gone.size
+                    }
                 }
                 // La prochaine fois, seulement ce qui a changé depuis la plus récente reçue.
+                store.lang = recipeLang
+                store.foreignRecipes = foreignRecipes
                 store.since = newest
-                store.lang = lang
             } catch (e: ToqueSite.SiteException) {
                 problems += e.message.orEmpty()
             } catch (e: IOException) {
