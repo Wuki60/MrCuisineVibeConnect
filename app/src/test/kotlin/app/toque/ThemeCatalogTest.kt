@@ -2,6 +2,7 @@ package app.toque
 
 import app.toque.core.i18n.I18n
 import app.toque.core.look.ColourWheel
+import app.toque.ui.ThemePalette
 import app.toque.ui.ThemePalettes
 import org.junit.After
 import org.junit.Assert.*
@@ -13,15 +14,15 @@ class ThemeCatalogTest {
     @After fun resetLanguage() { I18n.current = I18n.FRENCH }
 
     @Test fun stableIdsAndFallback() {
-        assertEquals(listOf("original", "light", "flat-dark", "christmas", "soft-classic"), ThemePalettes.all.map { it.id })
+        assertEquals(listOf("original", "light", "flat-dark", "christmas", "soft-classic", "epure"), ThemePalettes.all.map { it.id })
         assertSame(ThemePalettes.original, ThemePalettes.resolve("missing"))
     }
 
     @Test fun translatedNamesAreResolvedAtDisplayTime() {
         val expected = mapOf(
-            "fr" to listOf("Toque original", "Clair", "Sombre uni", "Noël", "Classique doux"),
-            "en" to listOf("Toque Original", "Light", "Flat Dark", "Christmas", "Soft Classic"),
-            "es" to listOf("Toque original", "Claro", "Oscuro plano", "Navidad", "Clásico suave"),
+            "fr" to listOf("Toque original", "Clair", "Sombre uni", "Noël", "Classique doux", "Épuré"),
+            "en" to listOf("Toque Original", "Light", "Flat Dark", "Christmas", "Soft Classic", "Clean"),
+            "es" to listOf("Toque original", "Claro", "Oscuro plano", "Navidad", "Clásico suave", "Depurado"),
         )
         for ((code, names) in expected) {
             I18n.current = if (code == "fr") I18n.FRENCH else
@@ -35,7 +36,10 @@ class ThemeCatalogTest {
     }
 
     @Test fun newThemesHaveReadableTextThroughoutGradients() {
-        for (t in listOf(ThemePalettes.flatDark, ThemePalettes.christmas)) {
+        // The light rail theme keeps Toque's orange as a fill (dark text on it): on its pale backgrounds
+        // the accent is not a text colour, so it is left out there.
+        for (t in listOf(ThemePalettes.flatDark, ThemePalettes.christmas, ThemePalettes.epure)) {
+            val accentIsText = t !== ThemePalettes.epure
             val backs = listOf(t.bg, t.surface, t.surface2, t.surface3).toMutableList()
             // Sample the actual sRGB interpolation, not just the gradient endpoints.
             for (stops in listOf(t.bgGradient, t.surfaceGradient)) {
@@ -49,12 +53,21 @@ class ThemeCatalogTest {
                     backs += color
                 }
             }
-            for (back in backs) for (text in listOf(t.text, t.text2, t.text3, t.accent))
+            for (back in backs) for (text in listOf(t.text, t.text2, t.text3) + if (accentIsText) listOf(t.accent) else emptyList())
                 assertTrue("${t.id}: contrast", ColourWheel.contrast(text, back) >= 4.5)
             assertTrue(ColourWheel.contrast(t.accent, t.onAccent) >= 4.5)
             assertNotEquals(t.danger, t.warn)
             assertNotEquals(t.danger, t.ok)
         }
+    }
+
+    @Test fun theRailThemeIsLightLiftedAndKeepsTheOrange() {
+        val t = ThemePalettes.epure
+        assertEquals(ThemePalette.Layout.RAIL, t.layout)
+        assertTrue(t.raisedControls)
+        assertEquals(ThemePalettes.original.accent, t.accent)
+        // Every other theme keeps the classic layout.
+        for (other in ThemePalettes.all) if (other !== t) assertEquals(other.id, ThemePalette.Layout.CLASSIC, other.layout)
     }
 
     @Test fun originalDefaultsRetainExistingRenderingRules() {

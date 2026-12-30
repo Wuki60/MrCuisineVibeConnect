@@ -38,6 +38,7 @@ import app.toque.ui.ImageLoader
 import app.toque.ui.MainActivity
 import app.toque.ui.PlanCard
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.Ui
 
 /**
@@ -47,7 +48,11 @@ import app.toque.ui.Ui
  * l'utilisent suivent ; la note et les corrections sont à l'utilisateur et restent en place quand le catalogue est synchronisé.
  */
 class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedServings: Int = 0) : Screen(a) {
-    override val title = recipe.title
+    /** The layout this screen was built with (the theme can change while it still lives). */
+    private val rail = Ui.rail
+    // Rail layout: the overview shows the title itself, large; the bar carries it on the other tabs.
+    override val title: String get() = if (rail && tab == Tab.OVERVIEW) "" else recipe.title
+    override val railItem get() = SideRail.Item.RECIPES
     private lateinit var favIcon: Icon
     private lateinit var favLabel: TextView
     private var adjustments = a.app.recipes.adjustmentsOf(recipe.id)
@@ -61,36 +66,13 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
     private val stepsList by lazy { Ui.vertical(c) }
 
     override fun build(): View {
+        if (rail) return buildRail()
         val root = Ui.horizontal(c, Gravity.TOP)
         root.setPadding(Ui.u(24), Ui.u(6), Ui.u(24), Ui.u(18))
 
         // ---- colonne gauche : rien n'y défile, la photo prend la hauteur qui reste.
         val left = Ui.vertical(c)
-        val header = FrameLayout(c)
-        header.background = Ui.gradient(Ui.placeholderColors(recipe.title), 24f)
-        header.addView(Ui.text(c, Ui.initials(recipe.title), 70f, 0x44FFFFFF, Ui.THIN), Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
-        val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-        header.addView(img, Ui.flp())
-        header.clipToOutline = true
-        header.outlineProvider = object : android.view.ViewOutlineProvider() {
-            override fun getOutline(view: View, outline: android.graphics.Outline) =
-                outline.setRoundRect(0, 0, view.width, view.height, Ui.uf(24f))
-        }
-        ImageLoader.load(img, a.app.recipes.imageFile(recipe.image), Ui.u(420))
-        // Toucher la photo l'affiche en grand ; toucher n'importe où la referme.
-        val photoFile = a.app.recipes.imageFile(recipe.image)
-        if (photoFile != null && photoFile.exists()) header.setOnClickListener { showPhoto(photoFile) }
-        // Recette IA : toucher la case sans photo en demande une ; un appui long sur la photo en demande une autre.
-        if (recipe.aiAssisted && UserRecipes.isUser(recipe.id)) {
-            if (photoFile == null) header.setOnClickListener { askImage(replace = false) }
-            else header.setOnLongClickListener { askImage(replace = true); true }
-            header.addView(imageBadge, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.u(10) })
-            refreshImageBadge()
-        }
-        header.addView(receivedBadge, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply {
-            leftMargin = Ui.u(10); topMargin = Ui.u(10)
-        })
-        refreshReceived()
+        val header = photoBox(24f)
         left.addView(header, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
 
         val meta = Ui.horizontal(c)
@@ -100,35 +82,12 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         meta.addView(Ui.chip(c, when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") }, Icon.Kind.STAR))
         left.addView(meta, Ui.lp(t = 12))
 
-        // Auteur et note du site.
-        val byline = ArrayList<String>()
-        val community = recipe.source == RecipeSource.COMMUNITY
-        if (recipe.source == RecipeSource.USER) byline += tr("Ma recette")
-        else if (recipe.source == RecipeSource.MEALIE) byline += tr("Depuis Mealie")
-        else if (recipe.source == RecipeSource.TANDOOR) byline += tr("Depuis Tandoor")
-        else if (recipe.source == RecipeSource.LIDL_COMMUNITY) {
-            byline += tr("Communauté Lidl")
-            if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
-        }
-        else if (community) byline += if (recipe.author.isNotBlank()) tr("Communauté toqueapp.org · par %s", recipe.author) else tr("Communauté toqueapp.org")
-        else if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
-        if (recipe.aiAssisted) byline += tr("Générée par IA")
-        // Recette de la communauté : sa langue seulement si ce n'est pas celle de l'interface.
-        if (recipe.language.isNotBlank() && !(community && recipe.language.substringBefore('-') == I18n.code.substringBefore('-')))
-            byline += tr("Recette en %s", java.util.Locale.forLanguageTag(recipe.language).getDisplayLanguage(I18n.locale))
-        if (recipe.ratingCount > 0) byline += "★ " + tr("%s/5 · %d notes", rating(recipe.rating), recipe.ratingCount)
+        val byline = bylineLines()
         // Une ligne chacun : sur une seule, la note était coupée (« 124… ») dès que l'auteur est long.
         byline.forEachIndexed { i, line ->
             left.addView(Ui.ellipsize(Ui.text(c, line, 16f, Ui.TEXT2)), Ui.lp(t = if (i == 0) 10 else 2))
         }
-        // Recette perso, compte toqueapp.org relié : où elle en est sur le site ; toucher pour choisir.
-        if (recipe.source == RecipeSource.USER && !recipe.aiAssisted) SitePublish.status(a, recipe)?.let { line ->
-            val t = Ui.ellipsize(Ui.text(c, line, 16f, Ui.ACCENT_INK))
-            t.setPadding(0, Ui.u(6), 0, Ui.u(6))
-            t.isClickable = true
-            t.setOnClickListener { SitePublish.ask(a, recipe) { t.text = SitePublish.status(a, recipe) ?: "" } }
-            left.addView(t, Ui.lp(t = 2))
-        }
+        publishLine()?.let { left.addView(it, Ui.lp(t = 2)) }
 
         val actions = Ui.horizontal(c)
         actions.addView(Ui.button(c, tr("Cuisiner"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66, textSize = 22f) {
@@ -188,20 +147,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         tabsRow.addView(plan, LinearLayout.LayoutParams(Ui.u(48), Ui.u(48)))
         card.addView(tabsRow)
         card.addView(paneBox, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
-        // Assistant IA prêt (cloud activé, clé enregistrée) seulement : sinon la fiche reste celle d'avant.
-        // Changer la recette en le disant (si la voix est prête aussi) ou en l'écrivant.
-        val ai = AiSettings(c)
-        if (ai.textReady) {
-            val change = Ui.horizontal(c)
-            if (ai.speechReady) change.addView(Ui.button(c, tr("Modifier par la voix"), Ui.Style.GHOST, Icon.Kind.MIC, height = 52, textSize = 17f, padH = 12) {
-                val original = shown
-                a.push(VoiceSearchScreen(a, tr("Modifier par la voix"), tr("Dites ce qu'il faut changer dans la recette.")) { text -> a.replace(AiRequestScreen(a, text, original = original, target = aiTarget())) })
-            }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
-            change.addView(Ui.button(c, tr("Modifier par le texte"), Ui.Style.GHOST, Icon.Kind.EDIT, height = 52, textSize = 17f, padH = 12) {
-                a.push(AiRequestScreen(a, "", original = shown, target = aiTarget()))
-            }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-            card.addView(change, Ui.lp(t = 8))
-        }
+        aiChangeRow()?.let { card.addView(it, Ui.lp(t = 8)) }
         root.addView(card, LinearLayout.LayoutParams(0, Ui.MATCH, 0.58f))
         // Sans liste d'ingrédients (ni pesée hors liste), la fiche s'ouvre sur les étapes.
         selectTab(if (recipe.ingredients.isEmpty() && recipe.unlistedWeighings().isEmpty()) Tab.STEPS else tab)
@@ -209,13 +155,228 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         return root
     }
 
+    /** La case photo : la photo ou son repli, ses pastilles ; un toucher l'affiche en grand. */
+    private fun photoBox(radius: Float): FrameLayout {
+        val header = FrameLayout(c)
+        header.background = Ui.gradient(Ui.placeholderColors(recipe.title), radius)
+        header.addView(Ui.text(c, Ui.initials(recipe.title), 70f, 0x44FFFFFF, Ui.THIN), Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        val img = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        header.addView(img, Ui.flp())
+        header.clipToOutline = true
+        header.outlineProvider = object : android.view.ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: android.graphics.Outline) =
+                outline.setRoundRect(0, 0, view.width, view.height, Ui.uf(radius))
+        }
+        ImageLoader.load(img, a.app.recipes.imageFile(recipe.image), Ui.u(420))
+        // Toucher la photo l'affiche en grand ; toucher n'importe où la referme.
+        val photoFile = a.app.recipes.imageFile(recipe.image)
+        if (photoFile != null && photoFile.exists()) header.setOnClickListener { showPhoto(photoFile) }
+        // Recette IA : toucher la case sans photo en demande une ; un appui long sur la photo en demande une autre.
+        if (recipe.aiAssisted && UserRecipes.isUser(recipe.id)) {
+            if (photoFile == null) header.setOnClickListener { askImage(replace = false) }
+            else header.setOnLongClickListener { askImage(replace = true); true }
+            header.addView(imageBadge, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL).apply { bottomMargin = Ui.u(10) })
+            refreshImageBadge()
+        }
+        header.addView(receivedBadge, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply {
+            leftMargin = Ui.u(10); topMargin = Ui.u(10)
+        })
+        refreshReceived()
+        return header
+    }
+
+    /** Auteur, origine, langue et note du site : une ligne chacun. */
+    private fun bylineLines(): List<String> {
+        val byline = ArrayList<String>()
+        val community = recipe.source == RecipeSource.COMMUNITY
+        if (recipe.source == RecipeSource.USER) byline += tr("Ma recette")
+        else if (recipe.source == RecipeSource.MEALIE) byline += tr("Depuis Mealie")
+        else if (recipe.source == RecipeSource.TANDOOR) byline += tr("Depuis Tandoor")
+        else if (recipe.source == RecipeSource.LIDL_COMMUNITY) {
+            byline += tr("Communauté Lidl")
+            if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
+        }
+        else if (community) byline += if (recipe.author.isNotBlank()) tr("Communauté toqueapp.org · par %s", recipe.author) else tr("Communauté toqueapp.org")
+        else if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
+        if (recipe.aiAssisted) byline += tr("Générée par IA")
+        // Recette de la communauté : sa langue seulement si ce n'est pas celle de l'interface.
+        if (recipe.language.isNotBlank() && !(community && recipe.language.substringBefore('-') == I18n.code.substringBefore('-')))
+            byline += tr("Recette en %s", java.util.Locale.forLanguageTag(recipe.language).getDisplayLanguage(I18n.locale))
+        if (recipe.ratingCount > 0) byline += "★ " + tr("%s/5 · %d notes", rating(recipe.rating), recipe.ratingCount)
+        return byline
+    }
+
+    /** Recette perso, compte toqueapp.org relié : où elle en est sur le site ; toucher pour choisir. Sinon null. */
+    private fun publishLine(): View? {
+        if (recipe.source != RecipeSource.USER || recipe.aiAssisted) return null
+        val line = SitePublish.status(a, recipe) ?: return null
+        val t = Ui.ellipsize(Ui.text(c, line, 16f, Ui.ACCENT_INK))
+        t.setPadding(0, Ui.u(6), 0, Ui.u(6))
+        t.isClickable = true
+        t.setOnClickListener { SitePublish.ask(a, recipe) { t.text = SitePublish.status(a, recipe) ?: "" } }
+        return t
+    }
+
+    /**
+     * Assistant IA prêt (cloud activé, clé enregistrée) seulement, sinon null : changer la recette en le
+     * disant (si la voix est prête aussi) ou en l'écrivant.
+     */
+    private fun aiChangeRow(): View? {
+        val ai = AiSettings(c)
+        if (!ai.textReady) return null
+        val change = Ui.horizontal(c)
+        if (ai.speechReady) change.addView(Ui.button(c, tr("Modifier par la voix"), Ui.Style.GHOST, Icon.Kind.MIC, height = 52, textSize = 17f, padH = 12) {
+            changeByVoice()
+        }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
+        change.addView(Ui.button(c, tr("Modifier par le texte"), Ui.Style.GHOST, Icon.Kind.EDIT, height = 52, textSize = 17f, padH = 12) {
+            changeByText()
+        }, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        return change
+    }
+
+    private fun changeByVoice() {
+        val original = shown
+        a.push(VoiceSearchScreen(a, tr("Modifier par la voix"), tr("Dites ce qu'il faut changer dans la recette.")) { text -> a.replace(AiRequestScreen(a, text, original = original, target = aiTarget())) })
+    }
+
+    private fun changeByText() = a.push(AiRequestScreen(a, "", original = shown, target = aiTarget()))
+
+    // ---- Rail layout ([app.toque.ui.ThemePalette.Layout.RAIL]) ----
+    // The same page arranged differently: an overview (photo, title, portions), then the ingredients,
+    // the steps, the reviews and the rest, one tab each along the bottom, and a round button to cook.
+
+    private fun buildRail(): View {
+        val root = FrameLayout(c)
+        val column = Ui.vertical(c)
+        // No space under the tabs: they are touch targets down to the edge of the screen.
+        column.setPadding(Ui.u(24), Ui.u(4), 0, 0)
+        val paneBox = FrameLayout(c)
+        val tabsRow = Ui.horizontal(c, Gravity.BOTTOM)
+        fun addTab(t: Tab, label: String, count: Int, content: View) {
+            val pane = Ui.scroll(c, content)
+            paneBox.addView(pane, Ui.flp())
+            val v = tabView(label, count) { selectTab(t) }
+            tabsRow.addView(v.row, Ui.lp(Ui.WRAP, Ui.WRAP, r = 2))
+            tabs[t] = v
+            panes[t] = pane
+        }
+
+        // Overview: the photo takes the height, the rest sits beside it.
+        val overview = Ui.horizontal(c, Gravity.TOP)
+        val photo = photoBox(18f)
+        photo.minimumHeight = Ui.u(280)
+        overview.addView(photo, LinearLayout.LayoutParams(Ui.u(380), Ui.MATCH).apply { bottomMargin = Ui.u(10) })
+        val info = Ui.vertical(c)
+        val lines = bylineLines().toMutableList()
+        val kind = listOf(recipe.category, when (recipe.difficulty) { 1 -> tr("Facile"); 2 -> tr("Moyen"); else -> tr("Difficile") })
+            .filter { it.isNotBlank() }.joinToString(" · ")
+        // The first line also says what kind of dish it is and how hard.
+        if (lines.isEmpty()) lines += kind else lines[0] = listOf(lines[0], kind).filter { it.isNotBlank() }.joinToString(" · ")
+        for (line in lines) if (line.isNotBlank()) info.addView(Ui.ellipsize(Ui.text(c, line, 16f, Ui.TEXT2)), Ui.lp(t = 2))
+        info.addView(Ui.ellipsize(Ui.text(c, recipe.title, 38f, Ui.TEXT, Ui.LIGHT).apply { setLineSpacing(0f, 1.05f) }, 3), Ui.lp(t = 6))
+        publishLine()?.let { info.addView(it, Ui.lp(t = 4)) }
+        if (recipe.totalMinutes > 0) {
+            val row = Ui.horizontal(c)
+            row.addView(Icon(c, Icon.Kind.CLOCK, Ui.TEXT2), LinearLayout.LayoutParams(Ui.u(22), Ui.u(22)).apply { rightMargin = Ui.u(10) })
+            row.addView(Ui.text(c, "${recipe.totalMinutes} min", 18f, Ui.TEXT))
+            info.addView(row, Ui.lp(t = 16))
+        }
+        if (recipe.servings > 0) info.addView(servingsRow, Ui.lp(t = 10))
+        info.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
+        // The lesser actions, as round buttons: favourite, edit (or make it mine), plan.
+        val actions = Ui.horizontal(c)
+        val fav = Ui.circleButton(c, "", Icon.Kind.STAR, 52, Ui.Style.SECONDARY) { toggleFavorite() }
+        fav.contentDescription = tr("Favori")
+        favIcon = fav.getChildAt(0) as Icon
+        favLabel = Ui.text(c)
+        actions.addView(fav, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        val mine = recipe.source == RecipeSource.USER
+        val edit = Ui.circleButton(c, "", Icon.Kind.EDIT, 52, Ui.Style.SECONDARY) { if (mine) editMine() else makeMyVersion() }
+        edit.contentDescription = if (mine) tr("Modifier la recette") else tr("Ma version")
+        actions.addView(edit, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        val plan = Ui.circleButton(c, "", Icon.Kind.CALENDAR, 52, Ui.Style.SECONDARY) { PlanCard.show(a, recipe) }
+        plan.contentDescription = tr("Planifier")
+        actions.addView(plan)
+        info.addView(actions, Ui.lp(t = 10, b = 12))
+        overview.addView(info, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { leftMargin = Ui.u(28); rightMargin = Ui.u(24) })
+
+        renderIngredients()
+        renderSteps()
+        // The round button floats over the end of a list: the lists leave it room.
+        for (list in listOf(ingredientsBox, stepsList)) list.setPadding(0, 0, Ui.u(24), Ui.u(110))
+        addTab(Tab.OVERVIEW, tr("Aperçu"), 0, overview)
+        addTab(Tab.INGREDIENTS, tr("Ingrédients"), recipe.allIngredients.size, ingredientsBox)
+        addTab(Tab.STEPS, tr("Étapes"), recipe.steps.size, stepsList)
+        reviewsApiId = McOnline.apiIdOf(recipe.id)
+        if (reviewsApiId != null) {
+            reviewsBox.addView(section(if (recipe.ratingCount > 0)
+                tr("Avis · %s/5 (%d notes)", rating(recipe.rating), recipe.ratingCount) else tr("Avis")))
+            reviewsBox.addView(reviewsState, Ui.lp(t = 10))
+            reviewsBox.setPadding(0, 0, Ui.u(24), Ui.u(110))
+            addTab(Tab.REVIEWS, tr("Avis"), recipe.ratingCount, reviewsBox)
+        }
+        // The rest, as a list under the personal note: plan the recipe, put its ingredients on the
+        // shopping list, edit it, and change it with the assistant when that is set up.
+        val more = Ui.vertical(c)
+        more.setPadding(0, Ui.u(2), Ui.u(150), Ui.u(20))
+        more.addView(noteBox, LinearLayout.LayoutParams(Ui.u(MORE_WIDTH), Ui.WRAP))
+        val list = Ui.vertical(c)
+        list.addView(actionRow(Icon.Kind.CALENDAR, tr("Planifier")) { PlanCard.show(a, recipe) })
+        list.addView(actionRow(Icon.Kind.CART, tr("Ajouter aux courses")) { addToList() })
+        list.addView(actionRow(Icon.Kind.EDIT, if (mine) tr("Modifier la recette") else tr("Ma version")) { if (mine) editMine() else makeMyVersion() })
+        val ai = AiSettings(c)
+        if (ai.textReady) {
+            if (ai.speechReady) list.addView(actionRow(Icon.Kind.MIC, tr("Modifier par la voix")) { changeByVoice() })
+            list.addView(actionRow(Icon.Kind.SORT, tr("Modifier par le texte")) { changeByText() })
+        }
+        more.addView(list, LinearLayout.LayoutParams(Ui.u(MORE_WIDTH), Ui.WRAP))
+        addTab(Tab.MORE, tr("Plus"), 0, more)
+
+        column.addView(paneBox, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        column.addView(tabsRow, Ui.lp(Ui.MATCH, Ui.WRAP, r = 150))
+        root.addView(column, Ui.flp())
+        val cookButton = Ui.circleButton(c, tr("Cuisiner"), Icon.Kind.PLAY, COOK_SIZE, Ui.Style.PRIMARY, textSize = 17f) { cook() }
+        root.addView(cookButton, Ui.flp(Ui.u(Ui.circleWidth(COOK_SIZE)), Ui.u(Ui.circleHeight(COOK_SIZE)), Gravity.BOTTOM or Gravity.END).apply {
+            rightMargin = Ui.u(21)
+            bottomMargin = Ui.u(6)
+        })
+        selectTab(tab)
+        refreshFavorite()
+        return root
+    }
+
+    /** Rail layout, "More" tab: one action as a plain line (icon and label) with a hairline under it. */
+    private fun actionRow(icon: Icon.Kind, label: String, onClick: () -> Unit): View {
+        val box = Ui.vertical(c)
+        val row = Ui.horizontal(c)
+        row.minimumHeight = Ui.u(54)
+        row.setPadding(Ui.u(4), 0, Ui.u(4), 0)
+        row.addView(Icon(c, icon, Ui.TEXT), LinearLayout.LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(14) })
+        row.addView(Ui.ellipsize(Ui.text(c, label, 17f, Ui.TEXT)), LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        box.addView(row, Ui.lp(Ui.MATCH, Ui.WRAP))
+        box.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(1)))
+        box.background = Ui.pressable(Ui.round(0, 10f), 10f)
+        box.contentDescription = label
+        box.isClickable = true
+        box.setOnClickListener { onClick() }
+        return box
+    }
+
+    /** Rail layout: the ingredients go on the shopping list for the number of people shown, as from the planning card. */
+    private fun addToList() {
+        val people = a.app.recipes.adjustmentsOf(recipe.id).servings.takeIf { it > 0 } ?: recipe.servings
+        val added = a.app.plan.addToList(recipe, if (recipe.servings > 0) people else 0)
+        if (added) a.toast(tr("Ajouté à la liste de courses")) else a.toast(tr("Aucun ingrédient à ajouter"), Ui.WARN)
+    }
+
     // ------------------------------------------------------------------ onglets
 
-    private enum class Tab { INGREDIENTS, STEPS, REVIEWS }
-    private class TabView(val row: LinearLayout, val label: TextView, val count: TextView?)
+    /** OVERVIEW and MORE exist in the rail layout only. */
+    private enum class Tab { OVERVIEW, INGREDIENTS, STEPS, REVIEWS, MORE }
+    private class TabView(val row: LinearLayout, val label: TextView, val count: TextView?, val bar: View? = null)
 
     /** Onglet ouvert ; il reste le même tant que l'écran vit (chaque onglet garde aussi sa position). */
-    private var tab = Tab.INGREDIENTS
+    private var tab = if (rail) Tab.OVERVIEW else Tab.INGREDIENTS
     private val tabs = LinkedHashMap<Tab, TabView>()
     private val panes = LinkedHashMap<Tab, android.widget.ScrollView>()
     private var reviewsApiId: Long? = null
@@ -225,6 +386,32 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
 
     /** Onglet à la façon des puces de choix, en 48 de haut ; [count] en plus clair (0 : rien). */
     private fun tabView(label: String, count: Int, onClick: () -> Unit): TabView {
+        if (rail) {
+            // A text tab: its label, its count in a small badge, and an accent line under the open one.
+            // A wide and tall target that reaches the bottom edge of the screen: a finger finds it at once.
+            val box = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
+            box.minimumWidth = Ui.u(96)
+            box.setPadding(Ui.u(18), Ui.u(14), Ui.u(18), Ui.u(6))
+            val line = Ui.horizontal(c, Gravity.CENTER)
+            val l = Ui.text(c, label, 19f, Ui.TEXT2, Ui.MEDIUM).apply { setSingleLine() }
+            line.addView(l)
+            val n = if (count > 0) Ui.text(c, count.toString(), 14f, Ui.TEXT2, Ui.MEDIUM).apply {
+                setSingleLine()
+                gravity = Gravity.CENTER
+                minWidth = Ui.u(26)
+                setPadding(Ui.u(6), Ui.u(2), Ui.u(6), Ui.u(2))
+                background = Ui.round(Ui.SURFACE3, 12f)
+            } else null
+            if (n != null) line.addView(n, Ui.lp(Ui.WRAP, Ui.WRAP, l = 8))
+            box.addView(line, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(34)))
+            val bar = View(c)
+            bar.background = Ui.round(Ui.ACCENT, 1.5f)
+            box.addView(bar, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(3)).apply { topMargin = Ui.u(8) })
+            box.background = Ui.pressable(Ui.round(0, 12f), 12f)
+            box.isClickable = true
+            box.setOnClickListener { onClick() }
+            return TabView(box, l, n, bar)
+        }
         val row = Ui.horizontal(c, Gravity.CENTER)
         row.minimumHeight = Ui.u(48)
         row.setPadding(Ui.u(22), 0, Ui.u(22), 0)
@@ -242,11 +429,18 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         tab = t
         for ((k, v) in tabs) {
             val on = k == t
+            v.row.isSelected = on
+            if (rail) {
+                v.label.setTextColor(if (on) Ui.TEXT else Ui.TEXT2)
+                v.bar?.visibility = if (on) View.VISIBLE else View.INVISIBLE
+                continue
+            }
             v.row.background = Ui.pressable(if (on) Ui.round(Ui.ACCENT, 24f) else Ui.round(Ui.SURFACE2, 24f, Ui.STROKE, 1f), 24f)
             v.label.setTextColor(if (on) onAccent else Ui.TEXT)
             v.count?.setTextColor(if (on) (onAccent and 0x00FFFFFF) or (0xB3 shl 24) else Ui.TEXT2)
-            v.row.isSelected = on
         }
+        // Rail layout: the bar's title follows the tab (see [title]).
+        if (rail && a.current === this) a.refreshTitle()
         for ((k, p) in panes) p.visibility = if (k == t) View.VISIBLE else View.GONE
         // Avis : lus à la première ouverture de l'onglet.
         if (t == Tab.REVIEWS && !reviewsStarted) {
@@ -285,7 +479,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             for (i in g.items) {
                 val k = index++
                 val original = if (i.originalQty.isNotBlank()) quantity(i.originalQty, i.unit) else null
-                ing.addView(ingredientRow(i.display, original, if (i.qty.isNotBlank()) ({ editQuantity(i, k) }) else null), Ui.lp(t = 4))
+                ing.addView(ingredientRow(i.display, original, i.name, if (i.qty.isNotBlank()) ({ editQuantity(i, k) }) else null), Ui.lp(t = 4))
             }
         }
         if (shown.ingredients.isEmpty()) ing.addView(Ui.text(c, tr("Pas de liste d'ingrédients."), 17f, Ui.TEXT3), Ui.lp(t = 8))
@@ -295,7 +489,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             ing.addView(Ui.text(c, tr("Aussi dans les étapes"), 17f, Ui.ACCENT_INK, Ui.MEDIUM), Ui.lp(t = 14, b = 2))
             for ((si, name, w) in unlisted) {
                 val original = if (w.originalGrams > 0) "${w.originalGrams} g" else null
-                ing.addView(ingredientRow("${w.grams} g $name", original) { editWeigh(si, name, w) }, Ui.lp(t = 4))
+                ing.addView(ingredientRow("${w.grams} g $name", original, name) { editWeigh(si, name, w) }, Ui.lp(t = 4))
             }
         }
     }
@@ -309,6 +503,25 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
 
     private fun renderNote() {
         noteBox.removeAllViews()
+        if (rail) {
+            // "More" tab: the note as plain text above the actions (a touch edits it), or the line that adds one.
+            if (adjustments.note.isBlank()) {
+                noteBox.addView(actionRow(Icon.Kind.PLUS, tr("Ajouter une note")) { editNote() })
+                return
+            }
+            val box = Ui.vertical(c)
+            val text = Ui.vertical(c)
+            text.setPadding(Ui.u(4), Ui.u(6), Ui.u(4), Ui.u(12))
+            text.addView(Ui.text(c, tr("Ma note"), 14f, Ui.TEXT2))
+            text.addView(Ui.ellipsize(Ui.text(c, adjustments.note, 17f, Ui.TEXT).apply { setLineSpacing(0f, 1.2f) }, 4), Ui.lp(t = 3))
+            box.addView(text)
+            box.addView(View(c).apply { setBackgroundColor(Ui.STROKE) }, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(1)))
+            box.background = Ui.pressable(Ui.round(0, 10f), 10f)
+            box.isClickable = true
+            box.setOnClickListener { editNote() }
+            noteBox.addView(box)
+            return
+        }
         noteBox.addView(section(tr("Ma note")))
         if (adjustments.note.isBlank()) {
             noteBox.addView(Ui.button(c, tr("Ajouter une note"), Ui.Style.GHOST, Icon.Kind.PLUS, height = 46, textSize = 16f) { editNote() },
@@ -324,20 +537,39 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
     }
 
     /** Ligne d'ingrédient ; [original] : valeur de la recette quand elle a été adaptée. */
-    private fun ingredientRow(label: String, original: String?, onClick: (() -> Unit)?): View {
+    private fun ingredientRow(label: String, original: String?, name: String = "", onClick: (() -> Unit)?): View {
         val row = Ui.horizontal(c, Gravity.TOP)
         val changed = original != null
-        row.addView(Ui.text(c, "•", 18f, if (changed) Ui.ACCENT_INK else Ui.TEXT3), Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
         val col = Ui.vertical(c)
-        col.addView(Ui.text(c, label, 18f, if (changed) Ui.ACCENT_INK else Ui.TEXT).apply { setLineSpacing(0f, 1.1f) })
+        val line = Ui.text(c, label, 18f, if (changed) Ui.ACCENT_INK else Ui.TEXT).apply { setLineSpacing(0f, 1.1f) }
+        var lower = 0
+        // Rail layout: the symbol of the ingredient in place of the bullet ([name] is what it is found from).
+        // Its middle is on the middle of the capitals of the first line, whatever follows below.
+        if (rail) {
+            val side = Ui.u(app.toque.ui.IngredientIcon.SIZE)
+            val middle = capMiddle(line)
+            row.addView(app.toque.ui.IngredientIcon(c, app.toque.ui.IngredientIcons.kind(name)),
+                LinearLayout.LayoutParams(side, side).apply { rightMargin = Ui.u(14); topMargin = maxOf(0, middle - side / 2) })
+            lower = maxOf(0, side / 2 - middle)
+        } else row.addView(Ui.text(c, "•", 18f, if (changed) Ui.ACCENT_INK else Ui.TEXT3), Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        col.addView(line)
         if (original != null) col.addView(Ui.text(c, tr("Recette : %s", original), 14f, Ui.TEXT3), Ui.lp(t = 2))
-        row.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        row.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { topMargin = lower })
         if (onClick != null) {
             row.background = Ui.pressable(Ui.round(0, 12f), 12f)
             row.setOnClickListener { onClick() }
         }
-        row.setPadding(0, Ui.u(4), 0, Ui.u(4))
+        // Rail layout: the same distance from row to row as before the symbol got smaller, for the finger.
+        row.setPadding(0, Ui.u(if (rail) 6 else 4), 0, Ui.u(if (rail) 6 else 4))
         return row
+    }
+
+    /** How far below its top a text has the middle of its capitals, on its first line. */
+    private fun capMiddle(tv: TextView): Int {
+        val fm = tv.paint.fontMetricsInt
+        val h = android.graphics.Rect()
+        tv.paint.getTextBounds("H", 0, 1, h)
+        return (if (tv.includeFontPadding) -fm.top else -fm.ascent) - h.height() / 2
     }
 
     /** La recette accepte un réglage du propriétaire par étape (Mealie) : une étape touchée l'ouvre. */
@@ -741,7 +973,16 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
 
     /** Molette : fait défiler l'onglet ouvert ; l'appui lance « Cuisiner ». */
     override fun onKnob(delta: Int): Boolean {
-        panes[tab]?.smoothScrollBy(0, delta * Ui.u(160))
+        val pane = panes[tab]
+        // Rail layout: the page opens on the overview, so the knob also walks the tabs. At the end of
+        // a tab (or on one that does not scroll), one more notch opens the next one.
+        if (rail && delta != 0 && pane?.canScrollVertically(if (delta > 0) 1 else -1) != true) {
+            val order = tabs.keys.toList()
+            val next = order.getOrNull(order.indexOf(tab) + if (delta > 0) 1 else -1)
+            if (next != null) selectTab(next)
+            return true
+        }
+        pane?.smoothScrollBy(0, delta * Ui.u(160))
         return true
     }
 
@@ -848,6 +1089,13 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         unsubAdjusted = null
         unsubImages?.invoke()
         unsubImages = null
+    }
+
+    private companion object {
+        /** Rail layout: diameter of the round button that starts the recipe. */
+        const val COOK_SIZE = 104
+        /** Rail layout: width of the list on the "More" tab. */
+        const val MORE_WIDTH = 640
     }
 
     /** Reprend les adaptations enregistrées si elles ont changé hors de cette page. */

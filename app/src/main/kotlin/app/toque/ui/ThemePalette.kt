@@ -39,8 +39,15 @@ data class ThemePalette(
     val ringTint: RingLook.Tint = RingLook.Tint.WHITE,
     val ringStandbyTint: RingLook.Tint = RingLook.Tint.WHITE,
     val faultBorder: Int = 0xFF6B2529.toInt(),
+    /** Screen layouts the theme asks for; screens branch on it the way they do on [raisedControls]. */
+    val layout: Layout = Layout.CLASSIC,
 ) {
     enum class Direction { DIAGONAL, VERTICAL }
+    /**
+     * CLASSIC: the layouts every theme had so far. RAIL: a side rail for the main places, photo rows
+     * on Home, round main buttons. Only the look changes: both offer the same functions.
+     */
+    enum class Layout { CLASSIC, RAIL }
     /** Resolve on every read so changing language does not leave a cached label. */
     val displayName: String get() = tr(nameKey)
     init {
@@ -135,6 +142,23 @@ internal object ThemePalettes {
         cardHighlight = 0xFFFFFFFF.toInt(), cardElevation = 4f, raisedControls = true,
         accent = 0xFFFFB018.toInt(), onAccent = 0xFF30220C.toInt(),
     )
-    val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic)
+    /** Pale and quiet: soft cool background, lightly raised tiles and buttons, Toque's orange kept for what matters. */
+    val epure = light.copy(
+        id = "epure", nameKey = trKey("Épuré"),
+        bg = 0xFFEAF0F2.toInt(), surface = 0xFFF6F8F9.toInt(),
+        surface2 = 0xFFEEF2F4.toInt(), surface3 = 0xFFDCE3E8.toInt(),
+        stroke = 0xFFD3DAE0.toInt(), text = 0xFF2B3340.toInt(),
+        text2 = 0xFF4A5565.toInt(), text3 = 0xFF5A6472.toInt(),
+        bgGradient = listOf(0xFFF5F8F9.toInt(), 0xFFEAF0F2.toInt(), 0xFFE2EBEE.toInt()),
+        placeholders = listOf(
+            0xFFE6D3BE.toInt(), 0xFFCFE0D5.toInt(), 0xFFD8D3E8.toInt(), 0xFFE8D3D6.toInt(),
+            0xFFD0DDE8.toInt(), 0xFFE0DBC4.toInt(), 0xFFC9DEC9.toInt(), 0xFFE4D4C4.toInt(),
+        ),
+        cool = 0xFF1F6FA3.toInt(), danger = 0xFFB3261E.toInt(),
+        surfaceGradient = listOf(0xFFFDFEFE.toInt(), 0xFFF1F5F7.toInt()),
+        cardHighlight = 0xFFFFFFFF.toInt(), cardElevation = 2f, raisedControls = true,
+        layout = ThemePalette.Layout.RAIL,
+    )
+    val all: List<ThemePalette> = listOf(original, light, flatDark, christmas, softClassic, epure)
     fun resolve(id: String): ThemePalette = all.firstOrNull { it.id == id } ?: original
 }

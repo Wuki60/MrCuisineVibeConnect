@@ -53,6 +53,8 @@ import app.toque.ui.screens.CookScreen
 import app.toque.ui.screens.HomeScreen
 import app.toque.ui.screens.KnobSetupScreen
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.PlannerScreen
+import app.toque.ui.screens.RecipesScreen
 import app.toque.ui.screens.SettingsScreen
 import app.toque.ui.screens.SiteLinkScreen
 import java.text.SimpleDateFormat
@@ -69,6 +71,8 @@ class MainActivity : Activity() {
     private lateinit var overlay: FrameLayout
     private lateinit var topBar: TopBar
     private lateinit var machineBar: MachineBar
+    /** Rail layout only: the side rail, beside the column on the main places (see [Screen.railItem]). */
+    private var rail: SideRail? = null
     private val visibleFrame = Rect()
     private val rootLoc = IntArray(2)
     private val imm by lazy { getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager }
@@ -159,6 +163,10 @@ class MainActivity : Activity() {
         }
         column.addView(machineBar, Ui.lp(Ui.MATCH, Ui.WRAP))
         root.addView(column, Ui.flp())
+        if (Ui.rail) rail = SideRail(this).also {
+            it.visibility = View.GONE
+            root.addView(it, Ui.flp(Ui.u(SideRail.WIDTH), Ui.MATCH, Gravity.START))
+        }
         overlay = FrameLayout(this)
         overlay.visibility = View.GONE
         root.addView(overlay, Ui.flp())
@@ -479,7 +487,15 @@ class MainActivity : Activity() {
         val bottom = machineBarSpace()
         setBottomMargin(column, columnKeyboardMargin())
         timerAlarm.spare(keyboardMargin + bottom)
-        if (overlayShown) setBottomMargin(overlay, keyboardMargin + if (overlaySparesBar) bottom else 0)
+        if (overlayShown) {
+            setBottomMargin(overlay, keyboardMargin + if (overlaySparesBar) bottom else 0)
+            // Rail layout: a window as tall as the screen keeps a gap above and below. Not over the
+            // keyboard, where every line counts.
+            if (Ui.rail) {
+                val gap = if (keyboardMargin > 0) 0 else Ui.u(12)
+                if (overlay.paddingTop != gap) overlay.setPadding(0, gap, 0, gap)
+            }
+        }
         toastView?.let { setBottomMargin(it, maxOf(Ui.u(110), keyboardMargin + bottom + Ui.u(16))) }
     }
 
@@ -655,6 +671,8 @@ class MainActivity : Activity() {
         for (i in stack.size - 1 downTo 1) if (!stack[i].canLeave { home() }) return
         hideKeyboard()
         while (stack.size > 1) stack.removeAt(stack.size - 1).onHide()
+        // Rail layout: asked for by name, Home starts from its top (coming back to it keeps the place).
+        (stack.first() as? HomeScreen)?.toTop()
         show(stack.first())
     }
 
@@ -666,14 +684,64 @@ class MainActivity : Activity() {
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
         content.addView(v, Ui.flp())
-        topBar.setTitle(s.title, s.titleCounter, stack.size > 1)
+        topBar.setTitle(s.title, s.titleCounter, stack.size > 1, s.barShowsDate)
+        placeRail(s)
         s.onShow()
         s.onKeyboard(false)
         s.onSnapshot(snapshot)
     }
 
+    /** Rail layout: the rail shows beside the main places and the column makes room for it. */
+    private fun placeRail(s: Screen) {
+        val r = rail ?: return
+        val item = s.railItem
+        r.visibility = if (item != null) View.VISIBLE else View.GONE
+        r.select(item)
+        val left = if (item != null) Ui.u(SideRail.WIDTH) else 0
+        if (column.paddingLeft != left) column.setPadding(left, 0, 0, 0)
+    }
+
+    /** The cells of the side rail for Home's rotary knob; empty outside the rail layout. */
+    val railTargets: List<View> get() = rail?.targets ?: emptyList()
+
+    /**
+     * Rail layout: go to one of the main places. Whatever is open above Home is left first (a screen
+     * with unsaved changes asks, as for the home button), so the back arrow always leads to Home.
+     */
+    fun openPlace(item: SideRail.Item) {
+        // Already there? The place itself, not a screen that only belongs to it (Programs under Cook).
+        val here = current
+        val there = when (item) {
+            SideRail.Item.HOME -> here is HomeScreen
+            SideRail.Item.SEARCH, SideRail.Item.RECIPES -> here is RecipesScreen && here.railItem == item
+            SideRail.Item.COOK -> here is ManualScreen
+            SideRail.Item.WEEK -> here is PlannerScreen
+            SideRail.Item.SETTINGS -> here is SettingsScreen
+        }
+        if (there) return
+        for (i in stack.size - 1 downTo 1) if (!stack[i].canLeave { openPlace(item) }) return
+        hideKeyboard()
+        val onHome = stack.size == 1
+        while (stack.size > 1) stack.removeAt(stack.size - 1).onHide()
+        val next: Screen? = when (item) {
+            SideRail.Item.HOME -> null
+            SideRail.Item.SEARCH -> RecipesScreen(this, focusSearch = true)
+            SideRail.Item.RECIPES -> RecipesScreen(this)
+            SideRail.Item.COOK -> ManualScreen(this)
+            SideRail.Item.WEEK -> PlannerScreen(this)
+            SideRail.Item.SETTINGS -> SettingsScreen(this)
+        }
+        if (next == null) {
+            if (!onHome) show(stack.first())
+        } else {
+            if (onHome) stack.first().onHide()
+            stack += next
+            show(next)
+        }
+    }
+
     fun refreshTitle() {
-        current?.let { topBar.setTitle(it.title, it.titleCounter, stack.size > 1) }
+        current?.let { topBar.setTitle(it.title, it.titleCounter, stack.size > 1, it.barShowsDate) }
     }
 
     override fun onBackPressed() {

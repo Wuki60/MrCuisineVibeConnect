@@ -19,6 +19,7 @@ import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.Ui
 
 /**
@@ -28,6 +29,7 @@ import app.toque.ui.Ui
  */
 class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(a) {
     override val title = tr("Programmes")
+    override val railItem get() = SideRail.Item.COOK
 
     private data class Prog(
         val feature: Feature, val icon: Icon.Kind, val name: String, val text: String,
@@ -309,7 +311,12 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
                 isSelected -> Ui.ACCENT_INK to 1.5f
                 else -> Ui.STROKE to 1f
             }
-            p.card.background = Ui.round(if (isEditing) Ui.SURFACE2 else Ui.SURFACE, 26f, strokeColor, strokeWidth)
+            if (Ui.rail) {
+                // Rail layout: a lifted tile; the selection ring is drawn over its face, clear of its shadow.
+                p.card.background = Ui.softSurface(22f)
+                p.card.foreground = if (strokeWidth <= 1f) null else android.graphics.drawable.InsetDrawable(
+                    Ui.round(0, 22f, strokeColor, strokeWidth), Ui.u(Ui.SOFT_SIDE), 0, Ui.u(Ui.SOFT_SIDE), Ui.u(Ui.SOFT_BELOW))
+            } else p.card.background = Ui.round(if (isEditing) Ui.SURFACE2 else Ui.SURFACE, 26f, strokeColor, strokeWidth)
             p.value.setTextColor(if (isEditing) Ui.ACCENT_INK else Ui.TEXT)
             p.unit.setTextColor(if (isEditing) Ui.ACCENT_INK else Ui.TEXT2)
             val btnFg = if (isEditing) Ui.ACCENT_INK else Ui.TEXT

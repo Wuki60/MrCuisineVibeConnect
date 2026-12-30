@@ -1,9 +1,12 @@
 package app.toque.ui.screens
 
 import android.content.Context
+import android.graphics.Outline
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
@@ -11,11 +14,13 @@ import app.toque.core.plan.MealPlan
 import app.toque.core.plan.PlannedMeal
 import app.toque.core.recipes.Portions
 import app.toque.ui.Icon
+import app.toque.ui.ImageLoader
 import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
 import app.toque.ui.PlanCard
 import app.toque.ui.PlanText
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 import app.toque.ui.WallClock
@@ -28,6 +33,7 @@ import app.toque.ui.WallClock
  */
 class PlannerScreen(a: MainActivity) : Screen(a) {
     override val title = tr("Planning")
+    override val railItem get() = SideRail.Item.WEEK
 
     private val store get() = a.app.plan
     /** Premier jour de la semaine affichée. */
@@ -42,6 +48,10 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
     private lateinit var hint: View
     private var hintSpace = 0
     private var hintWanted = false
+    /** Rail layout: the height (px) the days have, the help line included; 0 before the first layout. */
+    private var laneRoom = 0
+    /** Rail layout: how the recipes of each day were drawn (see [cellSpec]). */
+    private var drawn: List<CellSpec> = emptyList()
     /** Ce que la molette parcourt : les recettes et les « + », colonne après colonne. */
     private var targets: List<View> = emptyList()
     private val knob by lazy { KnobFocus(view, CellsKnob()) }
@@ -153,30 +163,42 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         grid.removeAllViews()
         val made = ArrayList<View>()
         val repo = a.app.recipes
+        // Rail layout: each day is a lane of the full height, and its "+" sits at the lane's foot, so
+        // the seven of them line up whatever each day holds.
+        val lanes = Ui.rail
+        val specs = (0 until 7).map { if (lanes) cellSpec(plan.on(first + it).size) else CellSpec(0, 2, true) }
+        drawn = specs
         for (i in 0 until 7) {
             val day = first + i
+            val spec = specs[i]
             val col = Ui.vertical(c)
             val isToday = day == today
+            if (lanes) {
+                col.background = if (isToday) Ui.round(Ui.SURFACE, 14f, Ui.ACCENT_INK, 1.5f) else Ui.round(Ui.SURFACE2, 14f, Ui.STROKE, 1f)
+                col.setPadding(Ui.u(4), Ui.u(8), Ui.u(4), Ui.u(5))
+            }
             val name = Ui.text(c, PlanText.day(day), 16f, if (isToday) Ui.ACCENT_INK else Ui.TEXT2, Ui.MEDIUM).apply { setSingleLine() }
             col.addView(name, Ui.lp(l = 4, b = 6))
             val meals = plan.on(day)
             for (m in meals) {
                 val missing = repo.loaded && repo.index.entry(m.recipeId) == null
-                val cell = mealCell(m, missing, isToday)
+                val cell = if (spec.photo > 0) photoCell(m, missing, spec) else mealCell(m, missing, isToday)
                 col.addView(cell, Ui.lp(b = 6))
                 made += cell
             }
+            if (lanes) col.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
             if (meals.size < MealPlan.MAX_PER_DAY) {
                 val plus = FrameLayout(c)
-                plus.addView(Icon(c, Icon.Kind.PLUS, Ui.TEXT3), Ui.flp(Ui.u(20), Ui.u(20), Gravity.CENTER))
-                plus.background = Ui.pressable(Ui.round(0, 16f, Ui.STROKE, 1.5f), 16f)
+                plus.addView(Icon(c, Icon.Kind.PLUS, if (lanes) Ui.TEXT2 else Ui.TEXT3), Ui.flp(Ui.u(20), Ui.u(20), Gravity.CENTER))
+                plus.background = if (lanes) Ui.pressable(Ui.round(0, 10f, Ui.OUTLINE, 1.5f), 10f)
+                else Ui.pressable(Ui.round(0, 16f, Ui.STROKE, 1.5f), 16f)
                 plus.contentDescription = tr("Ajouter une recette : %s", PlanText.day(day))
                 plus.isClickable = true
                 plus.setOnClickListener { a.push(RecipesScreen(a, planDay = day)) }
-                col.addView(plus, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(if (meals.isEmpty()) 84 else 48)))
+                col.addView(plus, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(if (lanes) LANE_PLUS else if (meals.isEmpty()) 84 else 48)))
                 made += plus
             }
-            grid.addView(col, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { if (i > 0) leftMargin = Ui.u(8) })
+            grid.addView(col, LinearLayout.LayoutParams(0, if (lanes) Ui.MATCH else Ui.WRAP, 1f).apply { if (i > 0) leftMargin = Ui.u(8) })
         }
         targets = made
         if (knob.shown) {
@@ -193,8 +215,89 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
     private fun placeHint() {
         val shown = hint.visibility == View.VISIBLE
         val room = grid.height + if (shown) hintSpace else 0
+        // Rail layout: the photos are sized for this height. It is known after the first layout and
+        // changes with the cooking bar: the week is drawn again when that changes a day.
+        if (Ui.rail && grid.height > 0 && room != laneRoom) {
+            laneRoom = room
+            if (WallClock.known && drawn.size == 7) {
+                val plan = store.plan
+                if ((0 until 7).map { cellSpec(plan.on(first + it).size) } != drawn) render()
+            }
+        }
         val show = hintWanted && grid.height > 0 && grid.need + hintSpace <= room
         if (show != shown) hint.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    /** Rail layout: how a planned recipe is drawn. [photo]: height of its photo, 0 for none. */
+    private data class CellSpec(val photo: Int, val titleLines: Int, val sub: Boolean)
+
+    /**
+     * Rail layout: what a day with [count] recipes leaves each of them decides how they are drawn: the
+     * photo as high as it can be, then a title on one line instead of two, then no line under it, and
+     * with too little room no photo at all.
+     */
+    private fun cellSpec(count: Int): CellSpec {
+        if (count <= 0) return CellSpec(PHOTO_MAX, 2, true)
+        // The help line shows whenever the days leave it room: they are drawn for the height it leaves them.
+        val room = ((if (laneRoom > 0) laneRoom else Ui.u(LANE_ROOM)) - hintSpace) / Ui.scale
+        val plus = if (count < MealPlan.MAX_PER_DAY) LANE_PLUS else 0
+        val per = ((room - LANE_OWN - plus) / count).toInt() - CELL_GAP
+        return when {
+            per >= TEXT_FULL + PHOTO_MIN -> CellSpec(minOf(PHOTO_MAX, per - TEXT_FULL), 2, true)
+            per >= TEXT_SHORT + PHOTO_MIN -> CellSpec(minOf(PHOTO_MAX, per - TEXT_SHORT), 1, true)
+            per >= TEXT_TITLE + PHOTO_MIN -> CellSpec(minOf(PHOTO_MAX, per - TEXT_TITLE), 1, false)
+            else -> CellSpec(0, 2, true)
+        }
+    }
+
+    /** Rail layout: a planned recipe as a small card, its photo above its title. Same touches as [mealCell]. */
+    private fun photoCell(m: PlannedMeal, missing: Boolean, spec: CellSpec): View {
+        val cell = Ui.vertical(c)
+        val faded = missing || m.cooked
+        // Today is told by its lane: the cards are the same on every day.
+        cell.background = Ui.pressable(Ui.softSurface(12f), 12f)
+        // The lifted tile keeps its shadow inside the view: the photo and the texts stay on its face.
+        cell.setPadding(Ui.u(Ui.SOFT_SIDE), 0, Ui.u(Ui.SOFT_SIDE), Ui.u(7 + Ui.SOFT_BELOW))
+        val box = FrameLayout(c)
+        box.background = Ui.gradient(Ui.placeholderColors(m.title), 0f)
+        box.addView(Ui.text(c, Ui.initials(m.title), 22f, 0x66FFFFFF, Ui.THIN), Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        box.addView(image, Ui.flp())
+        // Round at the top only, like the tile it sits on.
+        box.clipToOutline = true
+        box.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) =
+                outline.setRoundRect(0, 0, view.width, view.height + Ui.u(12), Ui.uf(12f))
+        }
+        if (faded) box.alpha = 0.5f
+        val repo = a.app.recipes
+        val file = if (repo.loaded) repo.index.entry(m.recipeId)?.let { repo.imageFile(it.image) } else null
+        ImageLoader.load(image, file, Ui.u(PHOTO_LOAD))
+        cell.addView(box, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(spec.photo)))
+        cell.addView(Ui.ellipsize(Ui.text(c, m.title, 15f, if (faded) Ui.TEXT3 else Ui.TEXT, Ui.MEDIUM).apply { setLineSpacing(0f, 1.05f) }, spec.titleLines),
+            Ui.lp(l = 7, t = 6, r = 5))
+        val line = when {
+            missing -> tr("Recette introuvable")
+            m.cooked -> tr("Cuisinée")
+            m.servings > 0 -> Portions.label(m.servings, m.unit)
+            else -> ""
+        }
+        if (spec.sub && line.isNotEmpty()) {
+            val sub = Ui.horizontal(c)
+            if (m.cooked) sub.addView(Icon(c, Icon.Kind.CHECK, Ui.OK), LinearLayout.LayoutParams(Ui.u(15), Ui.u(15)).apply { rightMargin = Ui.u(4) })
+            sub.addView(Ui.ellipsize(Ui.text(c, line, 13f, if (missing) Ui.WARN else Ui.TEXT2)))
+            cell.addView(sub, Ui.lp(l = 7, t = 3, r = 5))
+        }
+        cell.contentDescription = m.title
+        cell.isClickable = true
+        cell.setOnClickListener { PlanCard.open(a, m) }
+        cell.isLongClickable = true
+        cell.setOnLongClickListener {
+            PlanCard.edit(a, m, first)
+            true
+        }
+        cell.tag = m
+        return cell
     }
 
     /** Une recette prévue : son titre, et dessous le nombre de personnes, ou « Cuisinée ». */
@@ -202,7 +305,10 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         val cell = Ui.vertical(c)
         cell.setPadding(Ui.u(10), Ui.u(8), Ui.u(8), Ui.u(8))
         val lit = today && !m.cooked && !missing
-        cell.background = Ui.pressable(if (lit) Ui.round(Ui.ACCENT_DIM, 16f) else Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f), 16f)
+        cell.background = if (Ui.rail && !lit) Ui.pressable(Ui.softSurface(12f), 12f).also {
+            // The lifted tile keeps its shadow inside the view: the text clears it.
+            cell.setPadding(Ui.u(7 + Ui.SOFT_SIDE), Ui.u(7), Ui.u(5 + Ui.SOFT_SIDE), Ui.u(7 + Ui.SOFT_BELOW))
+        } else Ui.pressable(if (lit) Ui.round(Ui.ACCENT_DIM, 16f) else Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f), 16f)
         val faded = missing || m.cooked
         cell.addView(Ui.ellipsize(Ui.text(c, m.title, 15f, if (faded) Ui.TEXT3 else Ui.TEXT, Ui.MEDIUM).apply { setLineSpacing(0f, 1.05f) }, 2))
         val sub = Ui.horizontal(c)
@@ -325,5 +431,20 @@ class PlannerScreen(a: MainActivity) : Screen(a) {
         const val WEEKS_AHEAD = 12
         /** Espace entre la semaine et la ligne d'aide. */
         private const val HINT_GAP = 8
+        /** Rail layout: height of the "+" at the foot of each day. */
+        private const val LANE_PLUS = 44
+        /** Rail layout: the height of the days when the cooking bar is not shown, assumed before the first layout. */
+        private const val LANE_ROOM = 441
+        /** Rail layout: what a day keeps of its height for its padding and its name, with a little slack. */
+        private const val LANE_OWN = 42
+        private const val CELL_GAP = 6
+        /** Rail layout: the photo of a planned recipe, between these heights. */
+        private const val PHOTO_MAX = 62
+        private const val PHOTO_MIN = 40
+        private const val PHOTO_LOAD = 130
+        /** Rail layout: height of a recipe's card without its photo: title on two lines and a line under it, on one line, alone. */
+        private const val TEXT_FULL = 78
+        private const val TEXT_SHORT = 59
+        private const val TEXT_TITLE = 39
     }
 }

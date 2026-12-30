@@ -28,6 +28,7 @@ import app.toque.ui.MainActivity
 import app.toque.ui.MaxHeightScroll
 import app.toque.ui.QrView
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 
@@ -43,6 +44,7 @@ import app.toque.ui.Ui
  */
 class ShoppingScreen(a: MainActivity) : Screen(a) {
     override val title = tr("Liste de courses")
+    override val railItem get() = SideRail.Item.WEEK
     override val titleCounter: String? get() = store.shopping.open.takeIf { it > 0 }?.toString()
 
     private val store get() = a.app.plan

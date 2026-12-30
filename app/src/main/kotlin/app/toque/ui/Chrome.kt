@@ -10,23 +10,33 @@ import android.graphics.drawable.InsetDrawable
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.View
 import android.widget.TextView
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import app.toque.Prefs
+import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.JobState
 import app.toque.core.machine.Limits
 import app.toque.core.machine.LinkState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.Snapshot
+import java.text.SimpleDateFormat
+import java.util.Date
 
 /** Écran de l'appli (vue construite une fois, réutilisée). */
 abstract class Screen(val a: MainActivity) {
     abstract val title: String
     open val titleCounter: String? get() = null
+    /** Rail layout: while this screen is shown, the bar gives the day before its time ("Mi. 30. Dez.  11:15"). */
+    open val barShowsDate: Boolean get() = false
+    /** Rail layout: the place of the side rail this screen belongs to; null hides the rail (cooking, tools). */
+    open val railItem: SideRail.Item? get() = null
     val view: View by lazy { build() }
     val c: Context get() = a
 
@@ -67,12 +77,16 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         orientation = HORIZONTAL
         isBaselineAligned = true
     }
-    private val titleView = Ui.ellipsize(Ui.text(a, "", 24f, Ui.TEXT, Ui.MEDIUM)).apply {
+    private val titleView = Ui.ellipsize(Ui.text(a, "", 24f, Ui.TEXT, if (Ui.rail) Ui.REGULAR else Ui.MEDIUM)).apply {
         includeFontPadding = false
     }
     private val counterView = Ui.text(a, "", 18f, Ui.TEXT2, Ui.LIGHT).apply {
         includeFontPadding = false
     }
+    /** Rail layout: the screen asks for the day before the time, and the title leaves it the room (see [fitDate]). */
+    private var dateWanted = false
+    private var dateFits = true
+    private val leftSlot = Ui.horizontal(a, Gravity.CENTER_VERTICAL)
     private val temp = barChip("", Icon.Kind.THERMO, Ui.TEXT2)
     private val tempIcon = temp.getChildAt(0) as Icon
     /** Triangle rouge sur la température, qui clignote tant que le bol est chaud (≥ 60 °C). */
@@ -110,7 +124,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         setPadding(Ui.u(14), 0, Ui.u(16), 0)
         addView(Icon(a, Icon.Kind.TIMER, Ui.ACCENT_INK), LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(8) })
     }
-    private val timerText = Ui.text(a, "", CHIP_TEXT, Ui.ACCENT_INK, Ui.MEDIUM)
+    private val timerText = Ui.text(a, "", chipText, Ui.ACCENT_INK, Ui.MEDIUM)
     private val timerCount = Ui.text(a, "", 15f, Ui.ON_ACCENT, Ui.BOLD).apply {
         gravity = Gravity.CENTER
         background = Ui.round(Ui.ACCENT, 13f)
@@ -120,7 +134,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     private val tick = object : Runnable {
         override fun run() {
             // « --:-- » tant que l'heure n'est pas réglée (voir WallClock).
-            Ui.chipText(clock).text = WallClock.text()
+            Ui.chipText(clock).text = clockText()
             handler.postDelayed(this, WallClock.nextMs(10_000))
         }
     }
@@ -141,9 +155,10 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         backGroup.addView(back, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)))
         backGroup.addView(titleBox, LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.u(6) })
         backGroup.setOnClickListener { a.back() }
-        val leftSlot = Ui.horizontal(a, Gravity.CENTER_VERTICAL)
         leftSlot.addView(backGroup, LayoutParams(Ui.WRAP, Ui.WRAP))
         addView(leftSlot, LayoutParams(0, Ui.WRAP, 1f))
+        // The chips on the right come and go (lid open, timer): the room left for the title changes with them.
+        leftSlot.addOnLayoutChangeListener { _, l, _, r, _, ol, _, or, _ -> if (r - l != or - ol && dateWanted) post { fitDate() } }
         roundButton(timerButton) { TimerPanel.open(a) }
         timerButton.contentDescription = tr("Minuteur")
         addView(timerButton, LayoutParams(Ui.u(TOUCH), Ui.u(TOUCH)).apply { rightMargin = Ui.u(6) })
@@ -184,7 +199,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
      */
     private fun roundButton(icon: Icon, onClick: () -> Unit) {
         val r = ITEM / 2f
-        icon.background = InsetDrawable(Ui.pressable(Ui.round(Ui.SURFACE2, r, Ui.STROKE, 1f), r), Ui.u((TOUCH - ITEM) / 2))
+        // Rail layout: the back arrow stands alone, the other round buttons are lifted like every button there.
+        val face = if (!Ui.rail) Ui.round(Ui.SURFACE2, r, Ui.STROKE, 1f) else if (icon === back) Ui.round(0, r) else Ui.softSurface(r)
+        icon.background = InsetDrawable(Ui.pressable(face, r), Ui.u((TOUCH - ITEM) / 2))
         // Après le fond : un fond qui porte une marge impose sinon la sienne à la vue.
         icon.setPadding(Ui.u(15), Ui.u(15), Ui.u(15), Ui.u(15))
         icon.setOnClickListener { onClick() }
@@ -192,7 +209,10 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
 
     /** Pastille de la barre : aussi haute que les boutons ronds, pour une barre homogène. */
     private fun barChip(label: String, icon: Icon.Kind, color: Int, bg: Int = Ui.SURFACE2): LinearLayout =
-        Ui.chip(a, label, icon, color, bg, CHIP_TEXT).apply { setPadding(Ui.u(16), 0, Ui.u(18), 0) }
+        // Rail layout: state, temperature and time are plain text on the background; alerts keep their wash.
+        Ui.chip(a, label, icon, color, if (Ui.rail && bg == Ui.SURFACE2) 0 else bg, chipText).apply {
+            setPadding(Ui.u(if (Ui.rail) 8 else 16), 0, Ui.u(if (Ui.rail) 10 else 18), 0)
+        }
 
     private fun chipParams(right: Int) = LayoutParams(Ui.WRAP, Ui.u(ITEM)).apply { rightMargin = Ui.u(right) }
 
@@ -240,7 +260,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         timerCount.visibility = if (running.size > 1) View.VISIBLE else View.GONE
     }
 
-    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean) {
+    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean, showDate: Boolean = false) {
         titleView.text = t
         if (!counter.isNullOrBlank()) {
             counterView.text = counter
@@ -248,9 +268,51 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         } else {
             counterView.visibility = View.GONE
         }
-        back.visibility = if (canGoBack) View.VISIBLE else View.INVISIBLE
+        // Rail layout: no empty arrow slot on a main place, the title starts at the edge of the content.
+        back.visibility = if (canGoBack) View.VISIBLE else if (Ui.rail) View.GONE else View.INVISIBLE
+        if (Ui.rail) titleBox.setPadding(if (canGoBack) 0 else Ui.u(8), 0, 0, 0)
         backGroup.isClickable = canGoBack
         home.visibility = if (canGoBack) View.VISIBLE else View.GONE
+        val wanted = showDate && Ui.rail
+        if (wanted != dateWanted) {
+            dateWanted = wanted
+            Ui.chipText(clock).text = clockText()
+        }
+        fitDate()
+    }
+
+    /** The time of the bar; where the screen asks for it and the clock is set, the day before it, more quietly. */
+    private fun clockText(): CharSequence {
+        val time = WallClock.text()
+        if (!dateWanted || !dateFits || !WallClock.known) return time
+        val day = dayText()
+        return SpannableString("$day  $time").apply {
+            setSpan(ForegroundColorSpan(Ui.TEXT2), 0, day.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+
+    /** "Mi. 30. Dez.": the short day of the language, without the comma some put after the weekday. */
+    private fun dayText(): String =
+        SimpleDateFormat(android.text.format.DateFormat.getBestDateTimePattern(I18n.locale, "EEEdMMM"), I18n.locale)
+            .format(Date()).replace(",", "").replaceFirstChar { it.uppercaseChar() }
+
+    /**
+     * The day in the clock gives way when the title does not have its room beside the chips (a long
+     * greeting, several notices), and comes back once there is room for both.
+     */
+    private fun fitDate() {
+        var fits = true
+        if (dateWanted && leftSlot.width > 0) {
+            val arrow = if (back.visibility == View.GONE) 0 else Ui.u(TOUCH)
+            var need = arrow + Ui.u(6 + 8) + titleBox.paddingLeft + titleView.paint.measureText(titleView.text.toString())
+            if (counterView.visibility == View.VISIBLE) need += Ui.u(10) + counterView.paint.measureText(counterView.text.toString())
+            val spare = leftSlot.width - need
+            // Once hidden, the day comes back only where it fits as well.
+            fits = if (dateFits) spare >= 0 else spare >= Ui.chipText(clock).paint.measureText(dayText() + "  ")
+        }
+        if (fits == dateFits) return
+        dateFits = fits
+        Ui.chipText(clock).text = clockText()
     }
 
     /** Affiche le bouton « Masquer le clavier » et libère la place occupée par la liaison et l'heure. */
@@ -340,6 +402,8 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         /** Hauteur de la barre, espace du haut compris. */
         const val HEIGHT = TOUCH + TOP_GAP
         private const val CHIP_TEXT = 18f
+        /** Text of the bar's chips: a little smaller in the rail layout, where they are not pills. */
+        private val chipText: Float get() = if (Ui.rail) 16f else CHIP_TEXT
     }
 }
 
