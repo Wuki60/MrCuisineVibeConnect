@@ -472,6 +472,37 @@ class CompanionScreensTest {
         shot("12-reglages-couleurs-molette")
     }
 
+    @Test fun lidlCatalogueChangesShowPersistentSyncAction() {
+        start()
+        val settings = SettingsScreen(activity, SettingsScreen.Family.RECIPES)
+        activity.push(settings)
+        idle(3)
+        val button = findText(settings.view, "Synchroniser maintenant")!!.parent as View
+        assertFalse(button.isShown)
+        openFamily(settings, "Inclure les recettes des membres")
+        assertTrue(activity.prefs.includeMemberRecipes)
+        assertTrue(button.isShown)
+        assertTrue(button.isEnabled)
+        shot("lidl-catalogue-sync-pending")
+        settings.pane.fullScroll(View.FOCUS_DOWN)
+        idle(3)
+        assertTrue(button.isShown)
+        shot("lidl-catalogue-sync-pending-scrolled")
+        openFamily(settings, "Mealie")
+        assertFalse(button.isShown)
+        openFamily(settings, "Lidl")
+        assertTrue(button.isShown)
+        app.toque.recipes.SyncProgress.start("sync")
+        assertFalse(button.isEnabled)
+        app.toque.recipes.SyncProgress.finished()
+        idle(3)
+        assertTrue(button.isEnabled)
+        activity.prefs.lidlCatalogueSynced(activity.prefs.lidlCatalogueRevision)
+        app.toque.recipes.SyncProgress.finished()
+        idle(3)
+        assertFalse(button.isShown)
+    }
+
     /**
      * Mealie : la page des réglages (non relié, puis relié), l'écran pour relier, la liste avec la
      * pastille et la fiche d'une recette reçue (réglage proposé à vérifier). Aucun réseau : le serveur

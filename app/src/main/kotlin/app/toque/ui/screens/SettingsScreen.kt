@@ -85,6 +85,8 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var syncText: TextView
     private lateinit var syncBtn: View
     private lateinit var stopSyncBtn: View
+    private lateinit var pendingSyncRow: View
+    private lateinit var pendingSyncBtn: View
     /** Absent sur un robot dont la base de l'appli d'origine n'est pas encore lue (Smart). */
     private var importBtn: View? = null
     private lateinit var bowlText: TextView
@@ -172,10 +174,22 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             }
         }
         pane = Ui.scroll(c, box)
-        val card = FrameLayout(c)
+        val card = Ui.vertical(c)
         card.background = Ui.round(Ui.SURFACE, 24f)
         card.clipToOutline = true   // la page défile sous les coins arrondis, sans les dépasser
-        card.addView(pane, Ui.flp())
+        card.addView(pane, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
+        pendingSyncBtn = Ui.button(c, tr("Synchroniser maintenant"), Ui.Style.PRIMARY, Icon.Kind.SYNC,
+            height = 52, textSize = 17f, padH = 14) {
+            sync(online = true)
+            // Ramène l'avancement et le bouton Arrêter à l'écran.
+            pane.smoothScrollTo(0, 0)
+        }
+        pendingSyncRow = setting(Ui.text(c, tr("Modifications du catalogue en attente de synchronisation"), 17f, Ui.TEXT), pendingSyncBtn).apply {
+            setPadding(Ui.u(24), Ui.u(8), Ui.u(24), Ui.u(8))
+            background = Ui.round(Ui.SURFACE3, 0f)
+            visibility = View.GONE
+        }
+        card.addView(pendingSyncRow, Ui.lp())
         root.addView(card, LinearLayout.LayoutParams(0, Ui.MATCH, 1f))
 
         renderMode()
@@ -248,6 +262,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             (row.getChildAt(0) as Icon).color = if (on) Ui.ACCENT_INK else Ui.TEXT2
             (row.getChildAt(1) as TextView).typeface = if (on) Ui.BOLD else Ui.MEDIUM
         }
+        refreshPendingSync()
         pane.scrollTo(0, 0)
         if (atEnd) pane.post { pane.scrollTo(0, pane.getChildAt(0).height) }
         // La ligne de la famille reste visible quand le menu lui-même défile.
@@ -539,6 +554,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
                 Ui.lp(Ui.WRAP, Ui.WRAP, r = if (s == Source.values().last()) 0 else 8))
             sourcePages[s.ordinal].visibility = if (source == s) View.VISIBLE else View.GONE
         }
+        refreshPendingSync()
     }
 
     /** Recettes Lidl, téléchargées de monsieur-cuisine.com. */
@@ -573,7 +589,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }
         p.addView(choice(tr("Langue des recettes"), dropdown(recipeLangs, a.prefs.recipeLanguage) { code ->
             a.prefs.recipeLanguage = code
-            a.toast(tr("Pris en compte à la prochaine synchronisation"))
+            refreshPendingSync()
         }), Ui.lp(t = 8, b = 8))
         line(p)
         p.addView(toggle(tr("Synchro automatique chaque nuit"), a.prefs.autoSync) { a.prefs.autoSync = it }, Ui.lp(t = 8, b = 8))
@@ -582,7 +598,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
             p.addView(toggle(tr("Inclure les recettes du Monsieur Cuisine Smart"), a.prefs.includeSmartRecipes) {
                 a.prefs.includeSmartRecipes = it
                 a.app.recipes.refreshLater()
-                if (it) a.toast(tr("Pris en compte à la prochaine synchronisation"))
+                refreshPendingSync()
             }, Ui.lp(t = 8))
             p.addView(hint(tr("Ajoute les recettes du Smart compatibles avec votre Connect.")),
                 Ui.lp(t = 4, b = 8))
@@ -591,14 +607,14 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         p.addView(toggle(tr("Inclure les recettes des membres"), a.prefs.includeMemberRecipes) {
             a.prefs.includeMemberRecipes = it
             a.app.recipes.refreshLater()
-            if (it) a.toast(tr("Pris en compte à la prochaine synchronisation"))
+            refreshPendingSync()
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Ajoute les recettes des membres de monsieur-cuisine.com pour les robots sélectionnés. Retrouvez-les dans le filtre « Communauté Lidl ».")),
             Ui.lp(t = 4, b = 8))
         line(p)
         p.addView(toggle(tr("Recettes des autres langues"), a.prefs.foreignRecipes) {
             a.prefs.foreignRecipes = it
-            a.toast(tr("Pris en compte à la prochaine synchronisation"))
+            refreshPendingSync()
         }, Ui.lp(t = 8))
         p.addView(hint(tr("Ajoute les recettes qui n'existent pas dans votre langue, prises en anglais, français, allemand, espagnol… Chacune n'apparaît qu'une fois, avec sa langue sur la vignette.")),
             Ui.lp(t = 4, b = 8))
@@ -1446,7 +1462,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun sync(online: Boolean) {
-        if (SyncProgress.running) return
+        if (SyncProgress.running || (online && OnlineSync.isRunning)) return
         if (!online && a.prefs.mode != Prefs.Mode.HARDWARE) {
             a.toast(tr("Disponible une fois Toque installé sur le robot (mode Machine réelle)"), Ui.WARN)
             return
@@ -1506,7 +1522,15 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }.start()
     }
 
+    private fun refreshPendingSync() {
+        if (!::pendingSyncRow.isInitialized) return
+        pendingSyncRow.visibility = if (family == Family.RECIPES && source == Source.LIDL && a.prefs.lidlCataloguePending)
+            View.VISIBLE else View.GONE
+        Ui.setButtonEnabled(pendingSyncBtn, !SyncProgress.running && !OnlineSync.isRunning)
+    }
+
     private fun refreshSync() {
+        refreshPendingSync()
         val progress = SyncProgress.message
         val running = progress != null
         // Pendant une synchronisation : rien à relancer, et un bouton pour l'arrêter.
