@@ -68,6 +68,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                 // Recettes cuisinées : nombre de fois et dernière fois (ms), pour « Récentes » et
                 // « Les plus cuisinées ».
                 db.execSQL("CREATE TABLE IF NOT EXISTS cooked (id TEXT PRIMARY KEY, count INTEGER NOT NULL, last INTEGER NOT NULL)")
+                // Recettes gardées « à essayer » : le moment où elles l'ont été (ms), pour les montrer la dernière d'abord.
+                db.execSQL("CREATE TABLE IF NOT EXISTS to_try (id TEXT PRIMARY KEY, added INTEGER NOT NULL)")
                 summariesOk = try {
                     createSummaries(db)
                     true
@@ -105,6 +107,11 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     /** Une recette cuisinée [count] fois, la dernière à [lastMs]. */
     class Usage(val count: Int, val lastMs: Long)
     private val cooked = ConcurrentHashMap<String, Usage>()
+    /** Recettes gardées « à essayer » (ni favorites ni planifiées) : identifiant → moment de l'ajout (ms). */
+    private val toTry = ConcurrentHashMap<String, Long>()
+    /** Dernière demande de signet par recette, tant que son écriture n'est pas finie. */
+    private val toTryAsked = ConcurrentHashMap<String, Long>()
+    private val toTrySeq = java.util.concurrent.atomic.AtomicLong()
     /** Adaptations personnelles (note, quantités, pesées), par identifiant de recette. */
     private val adjustments = ConcurrentHashMap<String, RecipeAdjustments>()
     @Volatile private var adjustmentsLoaded = false
@@ -288,6 +295,10 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }
         cooked.clear()
         cooked.putAll(usage)
+        val marks = HashMap<String, Long>()
+        db.rawQuery("SELECT id, added FROM to_try", null).use { c -> while (c.moveToNext()) marks[c.getString(0)] = c.getLong(1) }
+        toTry.clear()
+        toTry.putAll(marks)
     }
 
     // ------------------------------------------------------------------ fiches courtes (table SUMMARIES)
@@ -743,6 +754,39 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }.get()
     }
 
+    fun isToTry(id: String): Boolean = toTry.containsKey(id)
+
+    /**
+     * Signet touché : la recette entre dans les recettes « à essayer » ou en sort. En mémoire tout de suite
+     * (liste et accueil exacts), écrit en arrière-plan ; l'index ne change pas.
+     */
+    fun setToTry(id: String, on: Boolean) {
+        val now = System.currentTimeMillis()
+        val seq = toTrySeq.incrementAndGet()
+        toTryAsked[id] = seq
+        if (on) toTry[id] = now else toTry.remove(id)
+        notifyChanged()
+        exec.execute {
+            val db = helper.writableDatabase
+            if (on) {
+                db.insertWithOnConflict("to_try", null, ContentValues().apply {
+                    put("id", id)
+                    put("added", now)
+                }, SQLiteDatabase.CONFLICT_REPLACE)
+            } else db.execSQL("DELETE FROM to_try WHERE id = ?", arrayOf(id))
+            // Un chargement passé entre-temps a relu la table : on réapplique, sauf si le signet a été touché depuis.
+            if (toTryAsked.remove(id, seq)) {
+                if (on) toTry[id] = now else toTry.remove(id)
+            }
+        }
+    }
+
+    /** Recettes à essayer, la dernière gardée d'abord (seulement celles du catalogue). */
+    fun toTryIds(limit: Int = Int.MAX_VALUE): List<String> {
+        val ix = index
+        return toTry.entries.filter { ix.entry(it.key) != null }.sortedByDescending { it.value }.take(limit).map { it.key }
+    }
+
     /** Favoris parmi les recettes de la communauté. */
     fun communityFavorites(): Set<String> = synchronized(favorites) { favorites.filterTo(HashSet()) { CommunityRecipes.isCommunity(it) } }
 
@@ -839,7 +883,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     fun removeCommunityExcept(keep: Set<String>) {
         exec.submit {
             val db = helper.writableDatabase
-            val gone = titles(db).keys.filter { CommunityRecipes.isCommunity(it) && it !in keep && !isFavorite(it) }
+            val gone = titles(db).keys.filter { CommunityRecipes.isCommunity(it) && it !in keep && !isFavorite(it) && !isToTry(it) }
             if (gone.isEmpty()) return@submit
             db.beginTransaction()
             try {
@@ -948,7 +992,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }
     }
 
-    /** Supprime une recette perso, avec sa note, ses corrections, son favori et ses cuissons. */
+    /** Supprime une recette perso, avec sa note, ses corrections, son favori, son signet et ses cuissons. */
     fun deleteUser(id: String) {
         if (!UserRecipes.isUser(id)) return
         // Son image créée par l'IA ou envoyée d'un téléphone part avec elle (les photos des autres sources ont leur propre ménage).
@@ -958,11 +1002,13 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         adjustmentsTouched += id
         adjustments.remove(id)
         cooked.remove(id)
+        toTry.remove(id)
+        toTryAsked.remove(id)
         synchronized(favorites) { favorites -= id }
         change(Change(0, id, null, null)) { db ->
             db.beginTransaction()
             try {
-                for (table in listOf("recipes", "favorites", "adjustments", "cooked")) db.delete(table, "id = ?", arrayOf(id))
+                for (table in listOf("recipes", "favorites", "adjustments", "cooked", "to_try")) db.delete(table, "id = ?", arrayOf(id))
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()
@@ -1029,7 +1075,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
     }
 
     /**
-     * Favoris et adaptations des recettes retirées ([gone] : id → titre), reportés sur la recette
+     * Favoris, signets « à essayer » et adaptations des recettes retirées ([gone] : id → titre), reportés sur la recette
      * restante de même titre : passer des recettes de l'appli d'origine à celles du site (ou
      * l'inverse) ne les fait pas disparaître. Les anciennes lignes restent, pour un retour en arrière.
      */
@@ -1042,7 +1088,9 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         db.rawQuery("SELECT id, count, last FROM cooked", null).use { c ->
             while (c.moveToNext()) usage[c.getString(0)] = Usage(c.getInt(1), c.getLong(2))
         }
-        val wanted = gone.filterKeys { it in favs || adjustments.containsKey(it) || usage.containsKey(it) }
+        val marks = HashMap<String, Long>()
+        db.rawQuery("SELECT id, added FROM to_try", null).use { c -> while (c.moveToNext()) marks[c.getString(0)] = c.getLong(1) }
+        val wanted = gone.filterKeys { it in favs || adjustments.containsKey(it) || usage.containsKey(it) || marks.containsKey(it) }
         if (wanted.isEmpty()) return
         val byTitle = HashMap<String, String>()
         // getOrPut et non putIfAbsent : HashMap.putIfAbsent n'existe pas sur Android 6 (API 23).
@@ -1051,6 +1099,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             val target = byTitle[RecipeAdjustments.titleKey(title)] ?: continue
             if (target == id) continue
             if (id in favs) db.execSQL("INSERT OR IGNORE INTO favorites (id) VALUES (?)", arrayOf(target))
+            marks[id]?.let { at -> db.execSQL("INSERT OR IGNORE INTO to_try (id, added) VALUES (?, ?)", arrayOf<Any>(target, at)) }
             usage[id]?.let { u ->
                 val t = usage[target]
                 val merged = Usage(u.count + (t?.count ?: 0), maxOf(u.lastMs, t?.lastMs ?: 0L))

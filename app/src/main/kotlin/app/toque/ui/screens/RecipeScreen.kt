@@ -50,6 +50,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
     override val title = recipe.title
     private lateinit var favIcon: Icon
     private lateinit var favLabel: TextView
+    private lateinit var toTryIcon: Icon
     private var adjustments = a.app.recipes.adjustmentsOf(recipe.id)
     /** La recette telle qu'elle est affichée et cuisinée : celle de la source + les corrections + le nombre de personnes. */
     private var shown = recipe.adjusted(adjustments)
@@ -91,6 +92,19 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             leftMargin = Ui.u(10); topMargin = Ui.u(10)
         })
         refreshReceived()
+        // Dans le coin de la photo : garder la recette pour plus tard, sans jour (« À essayer »). La ligne des
+        // actions et celle des onglets sont pleines dès que les mots sont longs.
+        val keep = FrameLayout(c)
+        toTryIcon = Icon(c, Icon.Kind.BOOKMARK, Ui.TEXT)
+        keep.addView(toTryIcon, Ui.flp(Ui.u(24), Ui.u(24), Gravity.CENTER))
+        keep.background = Ui.pressable(Ui.round(Ui.SURFACE, 24f, Ui.STROKE, 1f), 24f)
+        keep.contentDescription = tr("À essayer")
+        keep.isClickable = true
+        keep.setOnClickListener { toggleToTry() }
+        header.addView(keep, Ui.flp(Ui.u(48), Ui.u(48), Gravity.TOP or Gravity.END).apply {
+            topMargin = Ui.u(10)
+            rightMargin = Ui.u(10)
+        })
         left.addView(header, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
 
         val meta = Ui.horizontal(c)
@@ -206,6 +220,7 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         // Sans liste d'ingrédients (ni pesée hors liste), la fiche s'ouvre sur les étapes.
         selectTab(if (recipe.ingredients.isEmpty() && recipe.unlistedWeighings().isEmpty()) Tab.STEPS else tab)
         refreshFavorite()
+        refreshToTry()
         return root
     }
 
@@ -737,6 +752,20 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         favIcon.set(if (f) Icon.Kind.STAR_FILLED else Icon.Kind.STAR)
         favIcon.color = if (f) Ui.ACCENT_INK else Ui.TEXT
         favLabel.text = tr("Favori")
+    }
+
+    /** Le signet : la recette entre dans les recettes « à essayer » ou en sort ; rien d'autre ne change. */
+    private fun toggleToTry() {
+        val now = !a.app.recipes.isToTry(recipe.id)
+        a.app.recipes.setToTry(recipe.id, now)
+        refreshToTry()
+        a.toast(if (now) tr("Ajoutée aux recettes à essayer") else tr("Retirée des recettes à essayer"))
+    }
+
+    private fun refreshToTry() {
+        val on = a.app.recipes.isToTry(recipe.id)
+        toTryIcon.set(if (on) Icon.Kind.BOOKMARK_FILLED else Icon.Kind.BOOKMARK)
+        toTryIcon.color = if (on) Ui.ACCENT_INK else Ui.TEXT
     }
 
     /** Molette : fait défiler l'onglet ouvert ; l'appui lance « Cuisiner ». */

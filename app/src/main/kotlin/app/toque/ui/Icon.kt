@@ -14,6 +14,7 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
         SETTINGS, PLUS, MINUS, CHECK, CLOSE, KNEAD, STEAM, FLAME, BOLT, SYNC, LID, WARNING, HOME, WHISK,
         CHEVRON, LINK, INFO, POT, TIMER, DROP, EDIT, TRASH, PEOPLE, DOWNLOAD, UPLOAD, GLOBE, BELL,
         PHONE, WARNING_FILLED, SCREEN, KNOB, KEYBOARD_HIDE, COFFEE, FILTER, SORT, MIC, CALENDAR, CART, SPLIT,
+        BOOKMARK, BOOKMARK_FILLED,
     }
 
     init {
@@ -292,6 +293,13 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
                 p.moveTo(8.5f, 12f); p.lineTo(13.5f, 17.5f); p.lineTo(20f, 17.5f)
                 p.moveTo(17.5f, 4f); p.lineTo(20f, 6.5f); p.lineTo(17.5f, 9f)
                 p.moveTo(17.5f, 15f); p.lineTo(20f, 17.5f); p.lineTo(17.5f, 20f)
+                canvas.drawPath(p, stroke)
+            }
+            // Un signet : la recette gardée pour plus tard (plein : elle l'est).
+            Kind.BOOKMARK, Kind.BOOKMARK_FILLED -> {
+                p.moveTo(6.5f, 5.5f); p.quadTo(6.5f, 3.5f, 8.5f, 3.5f); p.lineTo(15.5f, 3.5f); p.quadTo(17.5f, 3.5f, 17.5f, 5.5f)
+                p.lineTo(17.5f, 20.5f); p.lineTo(12f, 16.2f); p.lineTo(6.5f, 20.5f); p.close()
+                if (kind == Kind.BOOKMARK_FILLED) canvas.drawPath(p, fill)
                 canvas.drawPath(p, stroke)
             }
         }

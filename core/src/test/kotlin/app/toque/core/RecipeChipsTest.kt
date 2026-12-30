@@ -40,12 +40,18 @@ class RecipeChipsTest {
     private val index = SearchIndex(recipes)
     private val recent = listOf("6", "perso-veloute", "1", "inconnue")
     private val frequent = listOf("1", "6")
+    /** Recettes gardées « à essayer », la dernière d'abord ; l'une n'est plus au catalogue. */
+    private val toTry = listOf("8", "2", "inconnue")
 
     /** La sélection telle que RecipesScreen la faisait avant RecipeChip (référence du robot). */
     private fun robotBefore(q: String, f: RecipeFilter, usage: String): List<String> {
         val found = if (q.contains(',')) index.withIngredients(q.split(','), f) else index.search(q, f)
         if (usage == "") return found.map { it.entry.id }
-        val ids = if (usage == "recent") recent else frequent
+        val ids = when (usage) {
+            "recent" -> recent
+            "frequent" -> frequent
+            else -> toTry
+        }
         val byId = index.entries.associateBy { it.id }
         val keep = if (q.isBlank()) null else found.mapTo(HashSet()) { it.entry.id }
         return ids.filter { keep == null || it in keep }.mapNotNull { id -> byId[id]?.let { SearchIndex.Hit(it, 0.0, 0) } }.map { it.entry.id }
@@ -56,6 +62,7 @@ class RecipeChipsTest {
         RecipeChip.Kind.RECENT -> robotBefore(q, RecipeFilter(), "recent")
         RecipeChip.Kind.FREQUENT -> robotBefore(q, RecipeFilter(), "frequent")
         RecipeChip.Kind.FAVORITES -> robotBefore(q, RecipeFilter(favoritesOnly = true), "")
+        RecipeChip.Kind.TO_TRY -> robotBefore(q, RecipeFilter(), "to_try")
         RecipeChip.Kind.USER -> robotBefore(q, RecipeFilter(source = RecipeSource.USER), "")
         RecipeChip.Kind.COMMUNITY -> robotBefore(q, RecipeFilter(source = RecipeSource.COMMUNITY), "")
         RecipeChip.Kind.LIDL_COMMUNITY -> robotBefore(q, RecipeFilter(source = RecipeSource.LIDL_COMMUNITY), "")
@@ -90,30 +97,30 @@ class RecipeChipsTest {
 
     @Test fun chipListOrderAndLabels() {
         val chips = RecipeChip.list(index)
-        assertEquals(listOf("all", "recent", "frequent", "favorites", "user", "quick", "category:Desserts", "category:Entrées",
+        assertEquals(listOf("all", "recent", "frequent", "favorites", "to_try", "user", "quick", "category:Desserts", "category:Entrées",
             "category:Pâtes", "category:Plats", "category:Soupes"), chips.map { it.key })
-        assertEquals(listOf("Toutes", "Récentes", "Fréquentes", "Favoris", "Mes recettes", "30 min max", "Desserts", "Entrées",
+        assertEquals(listOf("Toutes", "Récentes", "Fréquentes", "Favoris", "À essayer", "Mes recettes", "30 min max", "Desserts", "Entrées",
             "Pâtes", "Plats", "Soupes"), chips.map { it.label })
         // Sans recette perso : pas de « Mes recettes », sauf si c'est la pastille choisie.
         val lidl = SearchIndex(recipes.filter { it.source != RecipeSource.USER })
         assertFalse(RecipeChip.USER in RecipeChip.list(lidl))
-        assertEquals(4, RecipeChip.list(lidl, RecipeChip.USER).indexOf(RecipeChip.USER))
+        assertEquals(5, RecipeChip.list(lidl, RecipeChip.USER).indexOf(RecipeChip.USER))
         // 30 catégories au plus, dans l'ordre alphabétique (accents ignorés).
         val many = SearchIndex((1..40).map { r("c$it", "Recette $it", "Catégorie %02d".format(it), 10) })
         val cats = RecipeChip.list(many).filter { it.kind == RecipeChip.Kind.CATEGORY }.map { it.category }
         assertEquals((1..30).map { "Catégorie %02d".format(it) }, cats)
-        assertEquals(35, RecipeChip.list(many).size)
-        assertEquals(36, RecipeChip.list(many, RecipeChip.USER).size)
+        assertEquals(36, RecipeChip.list(many).size)
+        assertEquals(37, RecipeChip.list(many, RecipeChip.USER).size)
     }
 
     /** Recettes venues de toqueapp.org (0.8.1) : leur pastille, entre « Mes recettes » et « 30 min max ». */
     @Test fun communityChipComesWithCommunityRecipes() {
         // Sans recette de la communauté : pas de pastille, sauf si c'est celle choisie.
         assertFalse(RecipeChip.COMMUNITY in RecipeChip.list(index))
-        assertEquals(5, RecipeChip.list(index, RecipeChip.COMMUNITY).indexOf(RecipeChip.COMMUNITY))
+        assertEquals(6, RecipeChip.list(index, RecipeChip.COMMUNITY).indexOf(RecipeChip.COMMUNITY))
         val both = SearchIndex(recipes + Recipe(id = "toqueapp-12", title = "Soupe du voisin", category = "Soupes", totalMinutes = 20,
             source = RecipeSource.COMMUNITY))
-        assertEquals(listOf("all", "recent", "frequent", "favorites", "user", "community", "quick"), RecipeChip.list(both).take(7).map { it.key })
+        assertEquals(listOf("all", "recent", "frequent", "favorites", "to_try", "user", "community", "quick"), RecipeChip.list(both).take(8).map { it.key })
         assertEquals("Communauté", RecipeChip.COMMUNITY.label)
         assertEquals(listOf("toqueapp-12"), RecipeChip.select(both, RecipeChip.COMMUNITY, "").map { it.entry.id })
         assertEquals(listOf("toqueapp-12"), RecipeChip.select(both, RecipeChip.COMMUNITY, "soupe").map { it.entry.id })
@@ -129,15 +136,34 @@ class RecipeChipsTest {
         assertNull(CatalogChipWire("inconnu").toChip())
     }
 
+    /** « À essayer » : les recettes gardées pour plus tard, la dernière d'abord ; le texte ne fait que filtrer. */
+    @Test fun toTryChipFollowsTheOrderTheRecipesWereKept() {
+        assertEquals(4, RecipeChip.list(index).indexOf(RecipeChip.TO_TRY))
+        assertEquals("À essayer", RecipeChip.TO_TRY.label)
+        assertTrue(RecipeChip.TO_TRY.byUsage)
+        fun shown(q: String) = RecipeChip.select(index, RecipeChip.TO_TRY, q, toTryIds = { toTry }).map { it.entry.id }
+        // Une recette qui n'est plus au catalogue n'est pas montrée.
+        assertEquals(listOf("8", "2"), shown(""))
+        assertEquals(listOf("2"), shown("risotto"))
+        assertEquals(emptyList<String>(), shown("xyzzy"))
+        // Rien de gardé : une liste vide, pas tout le catalogue.
+        assertEquals(emptyList<String>(), RecipeChip.select(index, RecipeChip.TO_TRY, "").map { it.entry.id })
+        // Sur le fil : la même clé dans les deux sens, et la page que le téléphone reçoit.
+        assertEquals(RecipeChip.TO_TRY, CatalogChipWire.of(RecipeChip.TO_TRY).toChip())
+        assertEquals(CatalogFilter.TO_TRY, CatalogFilter.of(RecipeChip.TO_TRY))
+        assertEquals(RecipeChip.TO_TRY, CatalogQuery(filter = CatalogFilter.TO_TRY).chip)
+        assertEquals(listOf("8", "2"), CatalogSearch.page(index, CatalogQuery(filter = CatalogFilter.TO_TRY), toTryIds = toTry).items.map { it.id })
+    }
+
     @Test fun everyChipSelectsLikeTheRobotDid() {
         val chips = RecipeChip.list(index) + RecipeChip.category("Inconnue")
         for (chip in chips) for (q in texts) {
-            val now = RecipeChip.select(index, chip, q, { recent }, { frequent }).map { it.entry.id }
+            val now = RecipeChip.select(index, chip, q, { recent }, { frequent }, toTryIds = { toTry }).map { it.entry.id }
             assertEquals("${chip.key} « $q »", before(chip, q), now)
             // Le téléphone : même liste (catalogue de moins de 500 recettes), page par page.
             val query = CatalogQuery(q, CatalogFilter.of(chip), 0, 50, chip.category)
             assertEquals(chip, query.chip)
-            assertEquals("${chip.key} « $q » (téléphone)", now, CatalogSearch.page(index, query, recent, frequent).items.map { it.id })
+            assertEquals("${chip.key} « $q » (téléphone)", now, CatalogSearch.page(index, query, recent, frequent, toTry).items.map { it.id })
         }
         // Quelques contrôles lisibles.
         assertEquals(listOf("3", "5", "6"), RecipeChip.select(index, RecipeChip.category("Desserts"), "").map { it.entry.id })

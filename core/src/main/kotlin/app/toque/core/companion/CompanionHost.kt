@@ -47,7 +47,9 @@ enum class CatalogFilter(val key: String) {
     /** Les pastilles du robot (RecipeChip) : « Mes recettes », « Communauté » (toqueapp.org), « 30 min max », une catégorie. */
     USER("user"), COMMUNITY("community"), QUICK("quick"), CATEGORY("category"),
     /** Recettes d'un serveur Mealie (un téléphone plus ancien ignore cette pastille). */
-    MEALIE("mealie"), IMPORTED("imported"), LIDL_COMMUNITY("lidl_community");
+    MEALIE("mealie"), IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"),
+    /** Recettes gardées « à essayer » sur le robot (un téléphone plus ancien ignore cette pastille). */
+    TO_TRY("to_try");
 
     companion object {
         fun of(key: String?): CatalogFilter? = if (key.isNullOrEmpty()) ALL else values().firstOrNull { it.key == key }
@@ -398,9 +400,10 @@ object CatalogSearch {
         query: CatalogQuery,
         recentIds: List<String> = emptyList(),
         frequentIds: List<String> = emptyList(),
+        toTryIds: List<String> = emptyList(),
     ): CatalogPageWire {
         val chip = query.chip
-        val list = RecipeChip.select(index, chip, query.text.trim(), { recentIds }, { frequentIds }, limit = Int.MAX_VALUE).map { it.entry }
+        val list = RecipeChip.select(index, chip, query.text.trim(), { recentIds }, { frequentIds }, limit = Int.MAX_VALUE, toTryIds = { toTryIds }).map { it.entry }
         val from = query.offset.coerceIn(0, list.size)
         val items = list.subList(from, minOf(list.size, from + query.limit.coerceAtLeast(0))).map { e ->
             RecipeSummary(e.id, e.title, e.category, e.totalMinutes, e.favorite, e.source == app.toque.core.recipes.RecipeSource.USER,

@@ -194,6 +194,8 @@ distributions pas encore essayées.
   toutes les recettes. Recherche par ingrédients (« poulet, curry »), filtres, favoris.
   Listes **Récentes** (dernières recettes cuisinées) et **Fréquentes** (les plus cuisinées), aussi
   accessibles d'un appui sous la barre de recherche de l'accueil.
+  **À essayer** : le signet d'une recette la garde pour plus tard, quand elle n'est ni favorite ni
+  planifiée ; la liste (la dernière gardée d'abord) est une pastille des recettes, à un appui depuis l'accueil.
 - **Planning de la semaine et liste de courses** : le bouton calendrier d'une recette la pose sur un
   jour, pour le nombre de personnes voulu ; le planning montre la semaine en sept colonnes (plusieurs
   recettes par jour, un appui long pour déplacer ou retirer ; une recette retirée emporte ses
