@@ -40,9 +40,10 @@ class ChipSelectionTest {
     private val index = SearchIndex(recipes)
     private val recent = listOf("6", "perso-veloute", "1")
     private val frequent = listOf("1", "6")
+    private val toTry = listOf("9", "2", "perso-tarte")
 
     private fun ids(s: ChipSelection, q: String = "", sort: RecipeSort = RecipeSort.TITLE) =
-        s.select(index, q, sort, { recent }, { frequent }).map { it.entry.id }
+        s.select(index, q, sort, { recent }, { frequent }, { toTry }).map { it.entry.id }
 
     private val desserts = RecipeChip.category("Desserts")
 
@@ -73,6 +74,13 @@ class ChipSelectionTest {
         assertEquals(ChipSelection(favorites = true), rec.tap(RecipeChip.FAVORITES))
         assertEquals(ChipSelection(category = "Desserts"), rec.tap(desserts))
         assertEquals(ChipSelection(), rec.tap(RecipeChip.RECENT))
+        // « À essayer » : une vue elle aussi, seule comme Récentes.
+        val kept = s.tap(RecipeChip.TO_TRY)
+        assertEquals(ChipSelection(usage = RecipeChip.Kind.TO_TRY), kept)
+        assertTrue(kept.byUsage && kept.isOn(RecipeChip.TO_TRY) && !kept.isOn(RecipeChip.RECENT) && !kept.isOn(RecipeChip.ALL))
+        assertEquals(kept, rec.tap(RecipeChip.TO_TRY))
+        assertEquals(ChipSelection(favorites = true), kept.tap(RecipeChip.FAVORITES))
+        assertEquals(ChipSelection(), kept.tap(RecipeChip.TO_TRY))
         // Éteindre le dernier filtre : retour à Toutes.
         assertTrue(ChipSelection(favorites = true).tap(RecipeChip.FAVORITES).isAll)
     }
@@ -97,7 +105,7 @@ class ChipSelectionTest {
     @Test fun oneChipSelectsLikeThePhone() {
         val texts = listOf("", "soupe", "riz", "lait, riz", "pomes", "xyzzy")
         for (chip in RecipeChip.list(index) + RecipeChip.category("Inconnue")) for (q in texts) {
-            val phone = RecipeChip.select(index, chip, q, { recent }, { frequent }).map { it.entry.id }
+            val phone = RecipeChip.select(index, chip, q, { recent }, { frequent }, toTryIds = { toTry }).map { it.entry.id }
             assertEquals("${chip.key} « $q »", phone, ids(ChipSelection.of(chip), q))
             assertTrue(ChipSelection.of(chip).isOn(chip))
         }
@@ -132,6 +140,8 @@ class ChipSelectionTest {
         val rec = ChipSelection.of(RecipeChip.RECENT)
         for (sort in RecipeSort.values()) assertEquals(recent, ids(rec, sort = sort))
         assertEquals(frequent, ids(ChipSelection.of(RecipeChip.FREQUENT), sort = RecipeSort.DURATION))
+        for (sort in RecipeSort.values()) assertEquals(toTry, ids(ChipSelection.of(RecipeChip.TO_TRY), sort = sort))
+        assertEquals(listOf("perso-tarte"), ids(ChipSelection.of(RecipeChip.TO_TRY), "tarte"))
     }
 
     @Test fun chipsKeepTheChosenOnes() {

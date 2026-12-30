@@ -100,16 +100,23 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         search.setOnClickListener { a.push(RecipesScreen(a, focusSearch = true)) }
         left.addView(search, Ui.lp(Ui.MATCH, Ui.u(72), t = 34))
 
-        // Raccourcis sous la recherche : dernières recettes cuisinées, et les plus cuisinées.
+        // Raccourcis sous la recherche : dernières recettes cuisinées, les plus cuisinées, et celles gardées
+        // « à essayer ». Trois sur la ligne : des marges plus fines laissent leur place aux deux mots.
         shortcuts = Ui.horizontal(c)
-        val recent = Ui.button(c, tr("Récentes"), Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 56, textSize = 18f) {
+        val recent = Ui.button(c, tr("Récentes"), Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 56, textSize = 18f, padH = 12) {
             a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.RECENT))
         }
-        shortcuts.addView(recent, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
-        val most = Ui.button(c, tr("Fréquentes"), Ui.Style.SECONDARY, Icon.Kind.FLAME, height = 56, textSize = 18f) {
+        shortcuts.addView(recent, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(10) })
+        val most = Ui.button(c, tr("Fréquentes"), Ui.Style.SECONDARY, Icon.Kind.FLAME, height = 56, textSize = 18f, padH = 12) {
             a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.MOST))
         }
         shortcuts.addView(most, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        // Le signet seul, rond comme le bouton du planning dessous : la ligne est étroite.
+        val toTry = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.BOOKMARK, height = 56, textSize = 18f, padH = 16) {
+            a.push(RecipesScreen(a, initialUsage = RecipesScreen.Usage.TO_TRY))
+        }
+        toTry.contentDescription = tr("À essayer")
+        shortcuts.addView(toTry, LinearLayout.LayoutParams(Ui.WRAP, Ui.WRAP).apply { leftMargin = Ui.u(10) })
         left.addView(shortcuts, Ui.lp(Ui.MATCH, Ui.WRAP, t = 14))
         planRow = planRow()
         left.addView(planRow, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
@@ -143,6 +150,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         knobTargets += search to 36f
         knobTargets += recent to 28f
         knobTargets += most to 28f
+        knobTargets += toTry to 28f
         knobTargets += weekButton to 28f
         knobTargets += todayButton to 28f
         knobTargets += listButton to 28f

@@ -14,7 +14,9 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         MEALIE("mealie"),
         /** Recipes of a Tandoor server (added last: its rank moves no key). */
         TANDOOR("tandoor"),
-        IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"), VEGETARIAN("vegetarian");
+        IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"), VEGETARIAN("vegetarian"),
+        /** Recettes gardées pour plus tard, ni favorites ni planifiées (ajoutée après les autres : son rang ne déplace aucune clé). */
+        TO_TRY("to_try");
 
         companion object {
             fun of(key: String): Kind? = values().firstOrNull { it.key == key }
@@ -30,6 +32,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.RECENT -> tr("Récentes")
         Kind.FREQUENT -> tr("Fréquentes")
         Kind.FAVORITES -> tr("Favoris")
+        Kind.TO_TRY -> tr("À essayer")
         Kind.USER -> tr("Mes recettes")
         Kind.COMMUNITY -> tr("Communauté")
         Kind.IMPORTED -> tr("Recettes Lidl officielles")
@@ -41,8 +44,11 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.CATEGORY -> category
     }
 
-    /** Récentes et Fréquentes : l'ordre vient des cuissons, la recherche ne fait que filtrer. */
-    val byUsage: Boolean get() = kind == Kind.RECENT || kind == Kind.FREQUENT
+    /**
+     * Récentes et Fréquentes : l'ordre vient des cuissons, la recherche ne fait que filtrer. De même
+     * « À essayer », dans l'ordre où les recettes ont été gardées (la dernière d'abord).
+     */
+    val byUsage: Boolean get() = kind == Kind.RECENT || kind == Kind.FREQUENT || kind == Kind.TO_TRY
 
     /** Filtre de recherche équivalent. */
     val filter: RecipeFilter get() = when (kind) {
@@ -64,6 +70,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         val RECENT = RecipeChip(Kind.RECENT)
         val FREQUENT = RecipeChip(Kind.FREQUENT)
         val FAVORITES = RecipeChip(Kind.FAVORITES)
+        val TO_TRY = RecipeChip(Kind.TO_TRY)
         val USER = RecipeChip(Kind.USER)
         val COMMUNITY = RecipeChip(Kind.COMMUNITY)
         val IMPORTED = RecipeChip(Kind.IMPORTED)
@@ -80,13 +87,14 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         const val MAX_CATEGORIES = 30
 
         /**
-         * Les pastilles, dans l'ordre de l'écran : les fixes, « Mes recettes » (s'il y a une recette
+         * Les pastilles, dans l'ordre de l'écran : les fixes, « À essayer », « Mes recettes » (s'il y a une recette
          * perso, ou si c'est la pastille choisie), « Communauté » (de même, pour les recettes venues de
          * toqueapp.org), « Mealie » (de même), « 30 min max », puis les 30 premières catégories.
          */
         fun list(index: SearchIndex, selected: RecipeChip? = null): List<RecipeChip> {
             val out = ArrayList<RecipeChip>(FIXED.size + 4 + MAX_CATEGORIES)
             out += FIXED
+            out += TO_TRY
             if (selected?.kind == Kind.USER || index.entries.any { it.source == RecipeSource.USER }) out += USER
             if (selected?.kind == Kind.COMMUNITY || index.entries.any { it.source == RecipeSource.COMMUNITY }) out += COMMUNITY
             val members = index.entries.any { it.source == RecipeSource.LIDL_COMMUNITY }
@@ -103,7 +111,8 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         /**
          * Ce que montre la pastille [chip] avec le texte [query] : recherche tolérante (ou par
          * ingrédients séparés par des virgules) dans le filtre de la pastille ; pour Récentes et
-         * Fréquentes, l'ordre des cuissons, que le texte ne fait que filtrer. [limit] borne la
+         * Fréquentes, l'ordre des cuissons, et pour « À essayer » celui de [toTryIds], que le texte
+         * ne fait que filtrer. [limit] borne la
          * recherche ; le robot montre tout (sa grille recycle ses cases), le téléphone charge page par page.
          */
         fun select(
@@ -113,11 +122,16 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
             recentIds: () -> List<String> = { emptyList() },
             frequentIds: () -> List<String> = { emptyList() },
             limit: Int = Int.MAX_VALUE,
+            toTryIds: () -> List<String> = { emptyList() },
         ): List<SearchIndex.Hit> {
             val f = chip.filter
             val found = if (query.contains(',')) index.withIngredients(query.split(','), f) else index.search(query, f, limit)
             if (!chip.byUsage) return found
-            val ids = if (chip.kind == Kind.RECENT) recentIds() else frequentIds()
+            val ids = when (chip.kind) {
+                Kind.RECENT -> recentIds()
+                Kind.FREQUENT -> frequentIds()
+                else -> toTryIds()
+            }
             val byId = HashMap<String, SearchIndex.Entry>()
             for (e in index.entries) byId[e.id] = e
             val keep = if (query.isBlank()) null else found.mapTo(HashSet()) { it.entry.id }

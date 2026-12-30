@@ -305,6 +305,86 @@ class RecipeRepoTest {
         assertEquals(setOf("r3", "r5"), ids(again.index.search("", RecipeFilter(favoritesOnly = true))).toSet())
     }
 
+    /** Recettes « à essayer » : gardées tout de suite, la dernière d'abord, sans toucher à l'index, et relues au démarrage. */
+    @Test fun recipesToTryAreInstantOrderedAndWritten() {
+        oldDatabase(catalogue(80), emptyList(), emptyMap(), emptyMap())
+        val repo = newRepo()
+        repo.load()
+        waitFor("index complet") { repo.index.full }
+        val builds = repo.builds.get()
+        assertEquals(emptyList<String>(), repo.toTryIds())
+        for (id in listOf("r12", "r30", "r3")) {
+            repo.setToTry(id, true)
+            Thread.sleep(5)
+        }
+        assertTrue(repo.isToTry("r12") && repo.isToTry("r30") && repo.isToTry("r3"))
+        assertEquals(listOf("r3", "r30", "r12"), repo.toTryIds())
+        assertEquals(listOf("r3", "r30"), repo.toTryIds(2))
+        // Un signet ne touche à rien d'autre : ni favorite, ni cuisinée.
+        assertFalse(repo.isFavorite("r12"))
+        assertNull(repo.usage("r12"))
+        assertEquals(0, repo.index.entries.count { it.favorite })
+        repo.setToTry("r30", false)
+        assertEquals(listOf("r3", "r12"), repo.toTryIds())
+        // Une recette absente du catalogue n'est pas montrée.
+        repo.setToTry("inconnue", true)
+        assertEquals(listOf("r3", "r12"), repo.toTryIds())
+        Thread.sleep(300)
+        assertEquals(builds, repo.builds.get())
+        // Écrits dans la base, dans le même ordre.
+        closeAll()
+        val again = newRepo()
+        again.load()
+        waitFor("liste") { again.loaded }
+        assertEquals(listOf("r3", "r12"), again.toTryIds())
+        assertFalse(again.isToTry("r30"))
+    }
+
+    /** Deux appuis rapprochés sur le même signet : l'écriture du premier, finie en retard, ne revient pas sur le second. */
+    @Test fun aLateWriteNeverComesBackOnANewerBookmark() {
+        oldDatabase(catalogue(40), emptyList(), emptyMap(), emptyMap())
+        val repo = newRepo()
+        repo.load()
+        waitFor("index complet") { repo.index.full }
+        repeat(300) { i ->
+            repo.setToTry("r12", true)
+            repo.setToTry("r12", false)
+            assertFalse("tour $i", repo.isToTry("r12"))
+            repo.setToTry("r3", false)
+            repo.setToTry("r3", true)
+            assertTrue("tour $i", repo.isToTry("r3"))
+        }
+        closeAll()
+        val again = newRepo()
+        again.load()
+        waitFor("liste") { again.loaded }
+        assertEquals(listOf("r3"), again.toTryIds())
+    }
+
+    /** Un signet suit sa recette : sous un autre identifiant après une synchro (même titre), et il part avec une recette perso supprimée. */
+    @Test fun recipesToTryFollowTheirRecipe() {
+        fun recipe(id: String, title: String) = Recipe(id = id, title = title, steps = listOf(Step("Mixer.")))
+        val mine = UserRecipes.ID_PREFIX + "essai"
+        val repo = newRepo()
+        repo.upsertAll(listOf(recipe("ancienne", "Soupe d'avant"), recipe("autre", "Gratin"), recipe(mine, "Ma tarte")))
+        repo.setToTry("ancienne", true)
+        repo.setToTry(mine, true)
+        assertEquals(setOf("ancienne", mine), repo.toTryIds().toSet())
+
+        repo.replaceAll(listOf(recipe("nouvelle", "Soupe d'avant"), recipe("autre", "Gratin")))
+        assertEquals(setOf("nouvelle", mine), repo.toTryIds().toSet())
+        assertFalse(repo.isToTry("autre"))
+
+        repo.deleteUser(mine)
+        assertEquals(listOf("nouvelle"), repo.toTryIds())
+        closeAll()
+        val again = newRepo()
+        again.load()
+        waitFor("liste") { again.loaded }
+        assertEquals(listOf("nouvelle"), again.toTryIds())
+        assertFalse(again.isToTry(mine))
+    }
+
     /**
      * Recettes de la communauté (toqueapp.org, Toque 0.8.1) dans le catalogue rapide : leur origine survit aux
      * fiches courtes, la synchro Lidl ne les retire pas, et celles retirées du site partent, sauf les favorites.

@@ -75,8 +75,8 @@ enum class RecipeSort(val key: String) {
 
 /**
  * Pastilles choisies dans la liste de recettes du robot : plusieurs filtres à la fois (une catégorie,
- * « 30 min max », Favoris, Mes recettes ou Communauté), ou une vue par les cuissons (Récentes, Fréquentes),
- * qui est un ordre et reste seule. Aucune pastille : « Toutes ». Le téléphone, lui, envoie une seule pastille
+ * « 30 min max », Favoris, Mes recettes ou Communauté), ou une vue par les cuissons (Récentes, Fréquentes)
+ * ou par les recettes gardées (« À essayer »), qui est un ordre et reste seule. Aucune pastille : « Toutes ». Le téléphone, lui, envoie une seule pastille
  * ([RecipeChip.select]) ; [of] donne la sélection équivalente.
  */
 data class ChipSelection(
@@ -84,7 +84,7 @@ data class ChipSelection(
     val quick: Boolean = false,
     val favorites: Boolean = false,
     val user: Boolean = false,
-    /** [RecipeChip.Kind.RECENT] ou [RecipeChip.Kind.FREQUENT] ; null : pas de vue par les cuissons. */
+    /** [RecipeChip.Kind.RECENT], [RecipeChip.Kind.FREQUENT] ou [RecipeChip.Kind.TO_TRY] ; null : pas de vue par les cuissons. */
     val usage: RecipeChip.Kind? = null,
     /** Recettes de la communauté (toqueapp.org) ; jamais avec [user] : une recette n'a qu'une origine. */
     val community: Boolean = false,
@@ -156,7 +156,7 @@ data class ChipSelection(
     /** La pastille [chip] est allumée. */
     fun isOn(chip: RecipeChip): Boolean = when (chip.kind) {
         RecipeChip.Kind.ALL -> isAll
-        RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT -> usage == chip.kind
+        RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT, RecipeChip.Kind.TO_TRY -> usage == chip.kind
         RecipeChip.Kind.FAVORITES -> favorites
         RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
         RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> isOrigin(chip)
@@ -174,7 +174,8 @@ data class ChipSelection(
         val filters = if (usage != null) ChipSelection() else this
         return when (chip.kind) {
             RecipeChip.Kind.ALL -> ChipSelection()
-            RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT -> if (usage == chip.kind) ChipSelection() else ChipSelection(usage = chip.kind)
+            RecipeChip.Kind.RECENT, RecipeChip.Kind.FREQUENT, RecipeChip.Kind.TO_TRY ->
+                if (usage == chip.kind) ChipSelection() else ChipSelection(usage = chip.kind)
             RecipeChip.Kind.FAVORITES -> filters.copy(favorites = !filters.favorites)
             RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
             RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR -> filters.withOrigin(if (filters.origin == chip) null else chip)
@@ -213,9 +214,10 @@ data class ChipSelection(
         sort: RecipeSort = RecipeSort.TITLE,
         recentIds: () -> List<String> = { emptyList() },
         frequentIds: () -> List<String> = { emptyList() },
+        toTryIds: () -> List<String> = { emptyList() },
     ): List<SearchIndex.Hit> {
         val u = usage
-        if (u != null) return RecipeChip.select(index, RecipeChip(u), query, recentIds, frequentIds)
+        if (u != null) return RecipeChip.select(index, RecipeChip(u), query, recentIds, frequentIds, toTryIds = toTryIds)
         val f = filter
         val found = if (query.contains(',')) index.withIngredients(query.split(','), f) else index.search(query, f, Int.MAX_VALUE)
         return RecipeSort.apply(found, sort)

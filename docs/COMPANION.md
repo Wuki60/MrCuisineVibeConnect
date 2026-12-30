@@ -365,7 +365,7 @@ section 5.
 | param | default | values |
 |---|---|---|
 | `q` | "" | free text, ≤ 100 characters (tolerant search: accents, plurals, typos) |
-| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `tandoor`, `vegetarian`, `quick`, `category` |
+| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `to_try`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `tandoor`, `vegetarian`, `quick`, `category` |
 | `category` | — | with `filter=category` only (required then): a category name, 1–100 characters, no control character |
 | `offset` | 0 | 0–100000 |
 | `limit` | 20 | clamped to 1–50 (the phone asks 48) |
@@ -383,12 +383,15 @@ robot's screen stops at 500 recipes; the API pages through all of them.
   with text, by relevance (tolerant search; text with commas: by ingredients, most matched first).
 - `recent` / `frequent`: the robot's order (last cooked / most cooked, 60 at most), filtered by the
   text if any.
+- `to_try`: the recipes kept on the robot to try later (the bookmark of a recipe page), the one kept
+  last first, filtered by the text if any. An older phone skips the chip. The list is changed on the
+  robot only.
 
 A category that no longer exists gives an empty page, not an error. Reply:
 ```json
 {"total":25,"offset":0,"items":[{"id":"perso-veloute-de-potimarron","title":"Velouté de potimarron","category":"Soupes",
  "totalMinutes":35,"favorite":true,"user":true,"hasImage":true,"machineSteps":3,"rating":0}],
- "filters":[{"filter":"all"},{"filter":"recent"},{"filter":"frequent"},{"filter":"favorites"},{"filter":"user"},
+ "filters":[{"filter":"all"},{"filter":"recent"},{"filter":"frequent"},{"filter":"favorites"},{"filter":"to_try"},{"filter":"user"},
   {"filter":"quick"},{"filter":"category","category":"Desserts"},{"filter":"category","category":"Soupes"}]}
 ```
 `user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Two fields are there only
@@ -398,7 +401,7 @@ recipe says vegetarian or vegan. Errors:
 `filter=category`, `category` given with another filter).
 
 `filters` (first page only, `offset=0`; absent on the next pages): the robot's chips, in the order of
-its screen. Always `all`, `recent`, `frequent`, `favorites`; then `user` when the catalogue holds a
+its screen. Always `all`, `recent`, `frequent`, `favorites`, `to_try`; then `user` when the catalogue holds a
 personal recipe or `user` is the requested filter; `community` likewise, for recipes received from
 toqueapp.org (a phone that does not know this filter drops the entry: those recipes stay under `all` and
 in the search). When the catalogue contains contributions from members of monsieur-cuisine.com,

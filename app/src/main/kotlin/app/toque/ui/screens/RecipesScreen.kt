@@ -59,8 +59,8 @@ class RecipesScreen(
     /** Ouverte par le « + » d'un jour du planning : toucher une recette propose de la poser ce jour-là. */
     private val planDay: Int? = null,
 ) : Screen(a) {
-    /** Listes tirées des cuissons : dernières recettes cuisinées, ou les plus cuisinées. */
-    enum class Usage { NONE, RECENT, MOST }
+    /** Listes tirées des cuissons (dernières recettes cuisinées, ou les plus cuisinées), ou des recettes gardées « à essayer ». */
+    enum class Usage { NONE, RECENT, MOST, TO_TRY }
 
     private var recipeCount = -1
     override val title = when {
@@ -68,6 +68,7 @@ class RecipesScreen(
         favorites -> tr("Favoris")
         initialUsage == Usage.RECENT -> tr("Récentes")
         initialUsage == Usage.MOST -> tr("Fréquentes")
+        initialUsage == Usage.TO_TRY -> tr("À essayer")
         else -> tr("Recettes")
     }
     override val titleCounter: String?
@@ -86,6 +87,7 @@ class RecipesScreen(
     private var selection = when {
         initialUsage == Usage.RECENT -> ChipSelection.of(RecipeChip.RECENT)
         initialUsage == Usage.MOST -> ChipSelection.of(RecipeChip.FREQUENT)
+        initialUsage == Usage.TO_TRY -> ChipSelection.of(RecipeChip.TO_TRY)
         favorites -> ChipSelection.of(RecipeChip.FAVORITES)
         else -> kept.selection
     }
@@ -569,13 +571,13 @@ class RecipesScreen(
         val loaded = repo.loaded
         refreshSort()
         searchExec.execute {
-            val hits = if (spec == null) sel.select(index, q, order, { repo.recentIds() }, { repo.mostCookedIds() })
+            val hits = if (spec == null) sel.select(index, q, order, { repo.recentIds() }, { repo.mostCookedIds() }, { repo.toTryIds() })
                 else if (!index.full) emptyList()
                 else {
                     val found = spec.select(index, sel.filter)
                     if (sel.byUsage) {
                         val byId = found.associateBy { it.entry.id }
-                        sel.select(index, "", order, { repo.recentIds() }, { repo.mostCookedIds() }).mapNotNull { byId[it.entry.id] }
+                        sel.select(index, "", order, { repo.recentIds() }, { repo.mostCookedIds() }, { repo.toTryIds() }).mapNotNull { byId[it.entry.id] }
                     } else RecipeSort.apply(found, order)
                 }
             view.post {
@@ -621,6 +623,8 @@ class RecipesScreen(
                 tr("Les recettes Lidl apparaîtront après la première synchronisation.\nRéglages › Recettes › Lidl › Synchroniser.")
             none -> tr("Les recettes Lidl apparaîtront après la première synchronisation, une fois Toque installé sur le robot.")
             waitingFull -> tr("Recherche dans les ingrédients…")
+            selection.usage == RecipeChip.Kind.TO_TRY && query.isBlank() ->
+                tr("Aucune recette à essayer pour l'instant.\nTouchez le signet d'une recette pour la garder ici.")
             selection.byUsage && query.isBlank() -> tr("Aucune recette cuisinée pour l'instant.\nLes recettes apparaissent ici dès leur première cuisson.")
             selection == ChipSelection.of(RecipeChip.FAVORITES) && query.isBlank() -> tr("Aucun favori pour l'instant.\nTouchez l'étoile d'une recette pour l'ajouter.")
             selection == ChipSelection.of(RecipeChip.COMMUNITY) && query.isBlank() ->

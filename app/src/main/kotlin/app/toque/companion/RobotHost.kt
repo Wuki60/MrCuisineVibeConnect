@@ -133,7 +133,7 @@ class RobotHost(
 
     override fun catalog(query: CatalogQuery): CatalogPageWire {
         val repo = app.recipes
-        return CatalogSearch.page(repo.index, query, repo.recentIds(), repo.mostCookedIds())
+        return CatalogSearch.page(repo.index, query, repo.recentIds(), repo.mostCookedIds(), repo.toTryIds())
     }
 
     /**
