@@ -40,7 +40,7 @@ robot without sending anything to its motor base and asks you to confirm it.
 > The interface is available in **English**, **French**, **German**, **Spanish**, **Catalan**,
 > **Polish**, **Ukrainian**, **Portuguese (Portugal)** and **Italian**, and other languages can be added with a single
 > file (see below). A language that arrives with an update does not change the Lidl catalogue already
-> downloaded (*Settings › Recipes › Lidl*).
+> downloaded (*Settings › Recipes*).
 
 ## Community site: [toqueapp.org](https://toqueapp.org)
 
@@ -240,10 +240,12 @@ distributions not tested yet.
   other Lidl recipes. Tick several at once if you like. Below them come the **authors** of more than one
   recipe; an author can also be found by searching, and the list can be sorted by author. A **Vegetarian** chip
   appears when recipes carry that label. Everything combines with search, favourites, duration and categories.
-- **Recipes from other languages** (option in *Settings › Recipes › Lidl*): the recipes that don't
-  exist in your language are added from English, French, German, Spanish…, each one only once, with
-  its language on the thumbnail, and their categories take the names of your language. The language
-  of the Lidl catalogue can also be chosen (for example Spanish recipes with a Catalan interface).
+- **Recipe language** and **Recipes from other languages** (in *Settings › Recipes*) apply to Lidl
+  and toqueapp.org. Choose the recipe language independently of the interface. With other languages
+  enabled, recipes without a version in the chosen language are added, with their language on the
+  thumbnail. Lidl recipes appear only once and their categories use the chosen language. Community
+  recipes with unknown language are also included. Changes take effect at the next sync of each
+  source; toqueapp.org favourites remain available in any language.
 - **Sounds**: a bell rings when the weight to add is reached (sound to choose in *Settings*), and a
   loud tune plays when the recipe's last program ends. A setting you confirmed ("I checked this
   setting") is remembered for the next time you cook the recipe; *Settings › Cooking and scale* can stop asking for

@@ -39,7 +39,7 @@ robot sans rien envoyer à sa base moteur et demande de le confirmer.
 >
 > L'interface existe en **français**, **anglais**, **allemand**, **espagnol**, **catalan**,
 > **polonais**, **ukrainien**, **portugais (Portugal)** et **italien** (*Réglages › Langue et heure*). Une langue
-> arrivée avec une mise à jour ne change pas le catalogue Lidl déjà téléchargé (*Réglages › Recettes › Lidl*).
+> arrivée avec une mise à jour ne change pas le catalogue Lidl déjà téléchargé (*Réglages › Recettes*).
 
 ## Le site communautaire : [toqueapp.org](https://toqueapp.org)
 
@@ -251,11 +251,12 @@ distributions pas encore essayées.
   les **auteurs** qui ont plusieurs recettes ; un auteur se trouve aussi par la recherche, et la liste se trie par
   auteur. Une pastille **Végétarien** apparaît quand des recettes portent cette étiquette. Tout se combine avec la
   recherche, les favoris, la durée et les catégories.
-- **Recettes des autres langues** (option dans Réglages › Recettes › Lidl) : les recettes absentes
-  dans votre langue sont ajoutées en anglais, français, allemand, espagnol…, une seule fois
-  chacune, avec leur langue sur la vignette, et leurs catégories prennent les noms de votre langue.
-  La langue du catalogue Lidl peut aussi être choisie (par exemple les recettes espagnoles avec
-  l'interface en catalan).
+- **Langue des recettes** et **Recettes des autres langues** (dans *Réglages › Recettes*) s'appliquent
+  à Lidl et toqueapp.org. La langue des recettes se choisit indépendamment de celle de l'interface.
+  L'option des autres langues ajoute les recettes sans version dans la langue choisie, avec leur
+  langue sur la vignette, ainsi que les recettes de la communauté de langue inconnue. Les recettes
+  Lidl n'apparaissent qu'une fois et leurs catégories prennent les noms de la langue choisie. Les
+  changements s'appliquent à la prochaine synchro de chaque source ; les favoris toqueapp.org restent disponibles.
 - **Sons** : une cloche sonne quand la quantité à peser est atteinte (son au choix dans les
   Réglages), et une mélodie forte retentit à la fin du dernier programme de la recette. Un réglage
   vérifié (« J'ai vérifié ce réglage ») est mémorisé pour les prochaines fois ; *Réglages › Cuisson et balance*

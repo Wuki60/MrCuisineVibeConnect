@@ -472,6 +472,42 @@ class CompanionScreensTest {
         shot("12-reglages-couleurs-molette")
     }
 
+    @Test fun recipeLanguageSettingsAreSharedByLidlAndToqueapp() {
+        val prefs = androidx_free_app().prefs
+        prefs.language = "de"
+        prefs.recipeLanguage = "de-DE"
+        I18n.select("de")
+        try {
+            start()
+            prefs.siteCommunity = true
+            val settings = SettingsScreen(activity, SettingsScreen.Family.RECIPES)
+            activity.push(settings)
+            idle(3)
+            val language = findText(settings.view, "Rezeptsprache")
+            val foreign = findText(settings.view, "Rezepte aus anderen Sprachen")
+            assertTrue(shown(language))
+            assertTrue(shown(foreign))
+            assertFalse(prefs.foreignRecipes)
+            shot("231-recipes-lidl-de")
+            openFamily(settings, "toqueapp.org")
+            assertTrue(language === findText(settings.view, "Rezeptsprache"))
+            assertTrue(foreign === findText(settings.view, "Rezepte aus anderen Sprachen"))
+            assertTrue(shown(language))
+            assertTrue(shown(foreign))
+            assertTrue(shown(findText(settings.view, "Community-Rezepte empfangen")))
+            shot("231-recipes-community-de")
+            openFamily(settings, "Rezepte aus anderen Sprachen")
+            assertTrue(prefs.foreignRecipes)
+            shot("231-recipes-community-all-de")
+            openFamily(settings, "Lidl")
+            assertTrue(prefs.foreignRecipes)
+        } finally {
+            prefs.language = I18n.AUTO
+            I18n.select("fr")
+            prefs.siteCommunity = false
+        }
+    }
+
     /**
      * Mealie : la page des réglages (non relié, puis relié), l'écran pour relier, la liste avec la
      * pastille et la fiche d'une recette reçue (réglage proposé à vérifier). Aucun réseau : le serveur

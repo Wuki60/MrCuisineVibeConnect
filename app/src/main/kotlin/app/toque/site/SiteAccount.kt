@@ -8,6 +8,7 @@ import app.toque.ToqueApp
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.CommunityRecipes
+import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.Recipe
 import app.toque.core.site.SiteSync
 import app.toque.core.site.ToqueSite
@@ -47,6 +48,9 @@ class SiteAccount(private val app: ToqueApp) {
         override var lang: String
             get() = prefs.siteLang
             set(v) { prefs.siteLang = v }
+        override var foreignRecipes: Boolean
+            get() = prefs.siteForeignRecipes
+            set(v) { prefs.siteForeignRecipes = v }
         override var fullMs: Long
             get() = prefs.siteFullMs
             set(v) { prefs.siteFullMs = v }
@@ -135,7 +139,7 @@ class SiteAccount(private val app: ToqueApp) {
                 prefs.siteFormat = FORMAT
             }
             val r = try {
-                SiteSync(client, store).run(prefs.siteCommunity, ToqueSite.langFor(I18n.code))
+                SiteSync(client, store).run(prefs.siteCommunity, McOnline.recipeLanguage(I18n.code, prefs.recipeLanguage), prefs.foreignRecipes)
             } catch (e: Exception) {
                 app.log.crash("site", e)
                 SiteSync.Result(false, 0, 0, 0, tr("toqueapp.org : erreur (%s)", e.message ?: e.toString()))

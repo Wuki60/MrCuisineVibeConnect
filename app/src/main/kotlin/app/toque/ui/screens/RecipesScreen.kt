@@ -29,6 +29,7 @@ import app.toque.core.ai.AiSearch
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.ChipSelection
+import app.toque.core.recipes.McOnline
 import app.toque.core.recipes.RecipeChip
 import app.toque.core.recipes.RecipeSort
 import app.toque.core.recipes.RecipeSource
@@ -911,7 +912,8 @@ class RecipesScreen(
         return if (e.source == RecipeSource.USER) e.author.trim().let { if (it.length > 14) it.take(13).trim() + "…" else it }.ifEmpty { tr("Perso") }
         else if (e.source == RecipeSource.MEALIE) "Mealie"
         else if (e.source == RecipeSource.TANDOOR) "Tandoor"
-        else if (e.source == RecipeSource.COMMUNITY && lang == I18n.code.substringBefore('-')) ""
+        else if (e.source == RecipeSource.COMMUNITY && !a.prefs.foreignRecipes &&
+            lang.equals(McOnline.recipeLanguage(I18n.code, a.prefs.recipeLanguage).substringBefore('-'), ignoreCase = true)) ""
         else lang.uppercase()
     }
 

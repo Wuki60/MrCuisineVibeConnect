@@ -113,8 +113,9 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         else if (community) byline += if (recipe.author.isNotBlank()) tr("Communauté toqueapp.org · par %s", recipe.author) else tr("Communauté toqueapp.org")
         else if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
         if (recipe.aiAssisted) byline += tr("Générée par IA")
-        // Recette de la communauté : sa langue seulement si ce n'est pas celle de l'interface.
-        if (recipe.language.isNotBlank() && !(community && recipe.language.substringBefore('-') == I18n.code.substringBefore('-')))
+        // Recette de la communauté : sa langue si les autres langues sont incluses ou si elle diffère du réglage.
+        if (recipe.language.isNotBlank() && !(community && !a.prefs.foreignRecipes &&
+                recipe.language.substringBefore('-').equals(McOnline.recipeLanguage(I18n.code, a.prefs.recipeLanguage).substringBefore('-'), ignoreCase = true)))
             byline += tr("Recette en %s", java.util.Locale.forLanguageTag(recipe.language).getDisplayLanguage(I18n.locale))
         if (recipe.ratingCount > 0) byline += "★ " + tr("%s/5 · %d notes", rating(recipe.rating), recipe.ratingCount)
         // Une ligne chacun : sur une seule, la note était coupée (« 124… ») dès que l'auteur est long.
