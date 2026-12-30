@@ -27,7 +27,7 @@ import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 
 class HomeScreen(a: MainActivity) : Screen(a) {
-    // Pas de titre sur l'accueil : la barre du haut ne garde que l'état de la machine et l'heure.
+    // Pas de titre sur l'accueil : l'heure est déjà affichée en grand.
     override val title = ""
     private lateinit var clock: TextView
     private lateinit var date: TextView
@@ -79,6 +79,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         greeting = Ui.fitText(c, 24f, 16f, Ui.TEXT2, Ui.LIGHT)
         left.addView(greeting, Ui.lp(t = 8))
         clock = Ui.text(c, "", 132f, Ui.TEXT, Ui.THIN)
+        clock.setOnClickListener { a.onClockTap() }
         left.addView(clock, Ui.lp(t = 2))
         date = Ui.text(c, "", 22f, Ui.TEXT2, Ui.LIGHT)
         left.addView(date, Ui.lp(t = 2))
