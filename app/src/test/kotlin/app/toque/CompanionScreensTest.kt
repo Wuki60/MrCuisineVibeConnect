@@ -436,6 +436,95 @@ class CompanionScreensTest {
         }
     }
 
+    /** L'accueil garde sa grande horloge ; la liaison réelle ne s'affiche qu'en cas de problème. */
+    @Test fun homeClockAndMachineStatus() {
+        start()
+        fun findBar(v: View): TopBar? = if (v is TopBar) v else if (v is ViewGroup)
+            (0 until v.childCount).firstNotNullOfOrNull { findBar(v.getChildAt(it)) } else null
+        val root = activity.window.decorView
+        val bar = findBar(root)!!
+        val clock = findText(bar, app.toque.ui.WallClock.text())!!
+        val homeClock = findText(activity.current!!.view, app.toque.ui.WallClock.text())!!
+        assertTrue(shown(homeClock))
+        assertTrue(homeClock.isClickable)
+        assertFalse(shown(clock))
+        activity.push(ManualScreen(activity))
+        assertTrue(shown(clock))
+        bar.setKeyboardVisible(true)
+        assertFalse(shown(clock))
+        bar.setKeyboardVisible(false)
+        assertTrue(shown(clock))
+        activity.home()
+        assertFalse(shown(clock))
+
+        val ready = Snapshot(link = LinkState.READY, hasSample = true, actualTempC = 22)
+        val prefs = activity.prefs
+        val originalMode = prefs.mode
+        try {
+            prefs.mode = Prefs.Mode.HARDWARE
+            bar.update(ready)
+            assertFalse(shown(findText(bar, "Base prête")))
+            val temperature = findText(bar, "22 °C")!!
+            assertTrue(shown(temperature))
+            shotOf(root, "237-home-ready", 1024, 600)
+
+            bar.update(ready.copy(link = LinkState.ARMING))
+            assertTrue(shown(findText(bar, "Connexion…")))
+            bar.update(ready.copy(link = LinkState.OFFLINE))
+            assertTrue(shown(findText(bar, "Base absente")))
+            bar.update(ready.copy(link = LinkState.LOST))
+            assertTrue(shown(findText(bar, "Liaison perdue")))
+            bar.setKeyboardVisible(true)
+            assertTrue(shown(findText(bar, "Liaison perdue")))
+            bar.setKeyboardVisible(false)
+            assertFalse(shown(clock))
+            shotOf(root, "237-home-link-lost", 1024, 600)
+            val fault = ready.copy(faultCode = "BOARD_ERROR", faultMessage = "Erreur moteur", actualTempC = 72, lidOpen = true)
+            bar.update(fault)
+            assertTrue(shown(findText(bar, "Alerte")))
+            assertTrue(shown(findText(bar, "Couvercle ouvert")))
+            assertTrue(shown(bar.hotWarning))
+            val machineBar = (bar.parent as ViewGroup).getChildAt(2) as MachineBar
+            machineBar.update(fault)
+            activity.current!!.onSnapshot(fault)
+            assertTrue(shown(findText(root, "Erreur moteur")))
+            shotOf(root, "237-home-fault", 1024, 600)
+            machineBar.update(ready)
+            activity.current!!.onSnapshot(ready)
+            bar.update(ready)
+            assertFalse(shown(findText(bar, "Base prête")))
+            assertTrue((temperature.parent as View).performClick())
+            assertTrue(shown(findText(root, "Base moteur · Base prête\nTempérature · 22 °C")))
+
+            prefs.mode = Prefs.Mode.DEMO
+            bar.update(ready)
+            assertTrue(shown(findText(bar, "Démo · Base prête")))
+            prefs.mode = Prefs.Mode.TWIN
+            bar.update(ready)
+            assertTrue(shown(findText(bar, "Jumeau · Base prête")))
+        } finally {
+            prefs.mode = originalMode
+        }
+    }
+
+    @Test fun androidSettingsCanBeOpenedFromEitherClock() {
+        start()
+        org.robolectric.shadows.ShadowSettings.setCanDrawOverlays(true)
+        val shadow = shadowOf(activity)
+        val homeClock = findText(activity.current!!.view, app.toque.ui.WallClock.text())!!
+        repeat(4) { homeClock.performClick() }
+        assertNull(shadow.peekNextStartedActivity())
+        homeClock.performClick()
+        waitFor("paramètres Android depuis l'accueil") { shadow.peekNextStartedActivity() != null }
+        assertEquals(android.provider.Settings.ACTION_SETTINGS, shadow.nextStartedActivity.action)
+        activity.push(ManualScreen(activity))
+        val time = findText(activity.window.decorView, app.toque.ui.WallClock.text())!!
+        assertTrue(shown(time))
+        repeat(5) { (time.parent as View).performClick() }
+        waitFor("paramètres Android depuis la barre") { shadow.peekNextStartedActivity() != null }
+        assertEquals(android.provider.Settings.ACTION_SETTINGS, shadow.nextStartedActivity.action)
+    }
+
     /** Bandeau du haut : triangle rouge clignotant sur la température quand le bol est chaud ; réglage des couleurs de la molette. */
     @Test fun hotBowlHeaderAndKnobColours() {
         start()

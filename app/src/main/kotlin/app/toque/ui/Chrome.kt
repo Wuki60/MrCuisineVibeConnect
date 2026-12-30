@@ -85,8 +85,9 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
     private val lid = barChip(tr("Couvercle ouvert"), Icon.Kind.LID, Ui.WARN, Ui.WARN_DIM)
     private val bowl = barChip(tr("Bol retiré"), Icon.Kind.POT, Ui.WARN, Ui.WARN_DIM)
     private val link = barChip("", Icon.Kind.LINK, Ui.TEXT2)
-    /** La pastille de liaison n'a que son icône (vrai robot, base prête, aucune alerte). */
-    private var linkQuiet = false
+    /** Sur le vrai robot, la liaison ne prend de place que si elle n’est pas prête. */
+    private var showLink = true
+    private var showClock = true
     private val clock = barChip("", Icon.Kind.CLOCK, Ui.TEXT)
     private val hideKeyboard = barChip(tr("Masquer le clavier"), Icon.Kind.KEYBOARD_HIDE, Ui.ACCENT_INK, Ui.ACCENT_DIM).apply {
         val r = ITEM / 2f
@@ -124,8 +125,6 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
             handler.postDelayed(this, WallClock.nextMs(10_000))
         }
     }
-    private var adminTaps = 0
-    private var adminFirst = 0L
 
     init {
         orientation = HORIZONTAL
@@ -167,14 +166,12 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         hotWarning.contentDescription = tr("Bol chaud")
         hotWarning.visibility = View.GONE
         temp.addView(hotWarning, 0, LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(6) })
-        // Accès caché aux réglages Android : 5 appuis rapides sur l'heure.
-        clock.setOnClickListener {
-            val now = System.currentTimeMillis()
-            if (now - adminFirst > 3_000) { adminFirst = now; adminTaps = 0 }
-            if (++adminTaps >= 5) {
-                adminTaps = 0
-                a.openAndroidSettings()
-            }
+        // Accès caché aux réglages Android : également disponible sur la grande horloge de l'accueil.
+        clock.setOnClickListener { a.onClockTap() }
+        // Un appui sur une pastille explique les indications de la machine, même si la liaison est masquée.
+        for (chip in listOf(temp, lid, bowl, link)) {
+            chip.background = Ui.pressable(chip.background, ITEM / 2f)
+            chip.setOnClickListener { showStatus() }
         }
     }
 
@@ -240,7 +237,7 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         timerCount.visibility = if (running.size > 1) View.VISIBLE else View.GONE
     }
 
-    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean) {
+    fun setTitle(t: String, counter: String? = null, canGoBack: Boolean, showClock: Boolean = true) {
         titleView.text = t
         if (!counter.isNullOrBlank()) {
             counterView.text = counter
@@ -251,6 +248,8 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
         back.visibility = if (canGoBack) View.VISIBLE else View.INVISIBLE
         backGroup.isClickable = canGoBack
         home.visibility = if (canGoBack) View.VISIBLE else View.GONE
+        this.showClock = showClock
+        refreshKeyboardBar()
     }
 
     /** Affiche le bouton « Masquer le clavier » et libère la place occupée par la liaison et l'heure. */
@@ -262,8 +261,8 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
 
     private fun refreshKeyboardBar() {
         hideKeyboard.visibility = if (keyboardOpen) View.VISIBLE else View.GONE
-        clock.visibility = if (keyboardOpen) View.GONE else View.VISIBLE
-        link.visibility = if (!keyboardOpen || linkAlert) View.VISIBLE else View.GONE
+        clock.visibility = if (showClock && !keyboardOpen) View.VISIBLE else View.GONE
+        link.visibility = if (showLink && (!keyboardOpen || linkAlert)) View.VISIBLE else View.GONE
         if (!keyboardOpen) return
         // Plusieurs alertes ouvertes en même temps : la pastille garde sa seule icône pour ne jamais pousser Accueil hors de 1024 px.
         val alerts = (if (lid.visibility == View.VISIBLE) 1 else 0) +
@@ -296,10 +295,11 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
             tempIcon.color = col
         } else if (temp.visibility != View.GONE) temp.visibility = View.GONE
         showHot(s.hot)
-        linkAlert = s.hasFault || s.link == LinkState.LOST
-        refreshKeyboardBar()
         val mode = a.prefs.mode
         val simulated = mode != Prefs.Mode.HARDWARE
+        showLink = simulated || !s.ready
+        linkAlert = s.hasFault || s.link == LinkState.LOST || s.link == LinkState.OFFLINE
+        refreshKeyboardBar()
         val (label, color) = when {
             s.hasFault -> tr("Alerte") to Ui.DANGER
             s.link == LinkState.READY -> {
@@ -312,22 +312,26 @@ class TopBar(private val a: MainActivity) : LinearLayout(a) {
             }
             s.link == LinkState.ARMING -> tr("Connexion…") to Ui.WARN
             s.link == LinkState.LOST -> tr("Liaison perdue") to Ui.DANGER
-            else -> tr("Base absente") to Ui.TEXT3
+            else -> tr("Base absente") to Ui.WARN
         }
         val ltv = Ui.chipText(link)
         Ui.setText(ltv, label)
         if (ltv.currentTextColor != color) ltv.setTextColor(color)
         (link.getChildAt(0) as Icon).color = color
-        // #131 : sur le vrai robot, quand tout va bien, l'icône verte suffit et laisse la place aux titres ; le
-        // texte revient au moindre souci (connexion, liaison perdue, alerte) et reste en démo et en jumeau.
-        val quiet = !s.hasFault && s.link == LinkState.READY && !simulated
-        if (quiet != linkQuiet) {
-            linkQuiet = quiet
-            ltv.visibility = if (quiet) View.GONE else View.VISIBLE
-            (link.getChildAt(0).layoutParams as LayoutParams).rightMargin = Ui.u(if (quiet) 0 else 6)
-            link.setPadding(Ui.u(if (quiet) 14 else 16), 0, Ui.u(if (quiet) 14 else 18), 0)
-        }
-        if (link.contentDescription != label) link.contentDescription = label
+        val linkDescription = "${tr("Base moteur")} · $label"
+        if (link.contentDescription != linkDescription) link.contentDescription = linkDescription
+        val tempDescription = "${tr(if (s.hot) "Bol chaud" else "Température")} · ${Ui.chipText(temp).text}"
+        if (temp.contentDescription != tempDescription) temp.contentDescription = tempDescription
+    }
+
+    private fun showStatus() {
+        val s = a.snapshot
+        val lines = mutableListOf("${tr("Base moteur")} · ${Ui.chipText(link).text}")
+        if (s.hasFault) lines.add(s.faultMessage)
+        if (temp.visibility == View.VISIBLE) lines.add(temp.contentDescription.toString())
+        if (lid.visibility == View.VISIBLE) lines.add(Ui.chipText(lid).text.toString())
+        if (bowl.visibility == View.VISIBLE) lines.add(Ui.chipText(bowl).text.toString())
+        a.toast(lines.joinToString("\n"))
     }
 
     companion object {

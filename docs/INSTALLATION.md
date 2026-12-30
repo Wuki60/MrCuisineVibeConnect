@@ -154,8 +154,8 @@ USB cable and perform the next steps and updates over Wi-Fi (`tools\install-robo
 
 The robot has no Android Home or Back button. Toque opens by itself when the robot starts, and
 whenever it opens another app (the stock app, the Android settings), a **Back to Toque** button
-stays on top of it (you can drag it). Hidden access to the Android settings: tap the clock at the
-top right 5 times quickly.
+stays on top of it (you can drag it). Hidden access to the Android settings: tap the large clock on the home screen (or the clock at the
+top right on other screens) 5 times quickly.
 
 To open Toque from the PC: `adb shell am start -n app.toque/.ui.MainActivity`.
 

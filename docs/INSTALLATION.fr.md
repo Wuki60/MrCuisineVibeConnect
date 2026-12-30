@@ -159,7 +159,8 @@ par Wi-Fi (`tools\install-robot.ps1 -Ip <IP du robot>`).
 Le robot n'a ni bouton Accueil ni bouton Retour Android. Toque s'ouvre tout seul au démarrage du
 robot, et quand il ouvre une autre appli (l'appli d'origine, les paramètres Android), un bouton
 **« Retour à Toque »** reste affiché par-dessus (on peut le déplacer). Accès caché aux paramètres
-Android : 5 appuis rapides sur l'heure en haut à droite.
+Android : 5 appuis rapides sur la grande horloge de l'accueil (ou sur l'heure en haut à droite
+des autres écrans).
 
 Pour ouvrir Toque depuis le PC : `adb shell am start -n app.toque/.ui.MainActivity`.
 
