@@ -86,11 +86,13 @@ class OnlineSync(
     }
 
     private fun run(progress: (String) -> Unit): LidlSync.Report {
+        val catalogueRevision = prefs.lidlCatalogueRevision
         val language = McOnline.recipeLanguage(I18n.code, prefs.recipeLanguage)
         // Recettes destinées au robot choisi (Connect : MC2.0, Smart : MC3.0).
         val robot = RobotProfiles.active
         val device = robot.lidlDevice
         val members = prefs.includeMemberRecipes
+        val foreignRecipes = prefs.foreignRecipes
         val supplements = robot === RobotProfiles.MC_CONNECT && prefs.includeSmartRecipes
         // Même index sur le Connect avec ou sans supplément : seules les nouvelles fiches sont à lire.
         // Le supplément Smart n'est qu'un complément : s'il ne vient pas, la liste du Connect [own]
@@ -129,7 +131,7 @@ class OnlineSync(
         // 1 bis. Option : les recettes qui n'existent pas dans cette langue, prises dans une autre.
         // Si une liste ne vient pas, les recettes étrangères déjà là sont gardées telles quelles.
         var foreignFailed = false
-        if (prefs.foreignRecipes) {
+        if (foreignRecipes) {
             val others = ArrayList<List<McOnline.Entry>>()
             for (lang in McOnline.OTHER_LANGUAGES) {
                 if (lang == language) continue
@@ -233,6 +235,7 @@ class OnlineSync(
 
         // 4. Photos manquantes.
         photos(keep, progress)
+        checkStop()
 
         val n = repo.count
         val foreign = entries.count { McOnline.toqueId(it.apiId) in keep && it.language.isNotBlank() && it.language != language }
@@ -245,6 +248,8 @@ class OnlineSync(
             (if (smartFailed) " " + tr("(catalogue Smart injoignable : recettes Smart gardées)") else "") +
             (if (foreign > 0) " " + tr("(dont %d dans d'autres langues)", foreign) else "") +
             (if (failures > 0) " " + tr("(%d en échec, réessayées à la prochaine synchro)", failures) else "")
+        // Un résultat partiel garde le rappel : les options demandées ne sont pas encore toutes appliquées.
+        if (!smartFailed && !foreignFailed && failures == 0) prefs.lidlCatalogueSynced(catalogueRevision)
         return LidlSync.Report(true, tr("%d recettes Lidl à jour", n) + note, n)
     }
 
@@ -453,7 +458,7 @@ class OnlineSync(
             } ?: return
             val language = INDEX_LANGUAGE.find(head)?.groupValues?.get(1) ?: return
             val kept = McOnline.keptCatalogueLanguage(ui, I18n.code, recipes, language, INDEX_HAS_RECIPES.containsMatchIn(head)) ?: return
-            prefs.recipeLanguage = kept
+            prefs.keepRecipeLanguage(kept)
             log.write("synchro", "langue des recettes gardée : $kept (interface ${I18n.code})")
         }
     }

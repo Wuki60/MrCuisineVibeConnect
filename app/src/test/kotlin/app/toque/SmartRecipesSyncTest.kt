@@ -58,6 +58,48 @@ class SmartRecipesSyncTest {
 
     private fun sync() = OnlineSync(app, prefs, repo, Logbook(app), ::fetch).sync()
 
+    @Test fun catalogueChangesRemainPendingUntilACompleteOnlineSync() {
+        assertTrue(sync().ok)
+        assertFalse(prefs.lidlCataloguePending)
+        prefs.recipeLanguage = "fr-FR"
+        assertFalse(prefs.lidlCataloguePending)
+
+        prefs.includeSmartRecipes = true
+        prefs.includeMemberRecipes = true
+        prefs.includeMemberRecipes = false
+        assertTrue(Prefs(app).lidlCataloguePending)
+
+        failSmart = true
+        assertTrue(sync().ok) // Le catalogue principal est à jour, pas le supplément demandé.
+        assertTrue(prefs.lidlCataloguePending)
+        failSmart = false
+        SyncProgress.start("sync")
+        SyncProgress.requestStop()
+        assertFalse(sync().ok)
+        assertTrue(prefs.lidlCataloguePending)
+        assertTrue(sync().ok)
+        assertFalse(Prefs(app).lidlCataloguePending)
+
+        prefs.foreignRecipes = true
+        assertTrue(prefs.lidlCataloguePending)
+        prefs.recipeLanguage = "de-DE"
+        assertTrue(prefs.lidlCataloguePending)
+    }
+
+    @Test fun catalogueChangeDuringSyncRequiresAnotherSync() {
+        assertTrue(sync().ok)
+        prefs.includeSmartRecipes = true
+        val result = OnlineSync(app, prefs, repo, Logbook(app)) { url, lang ->
+            // La synchro a déjà relevé ses options quand elle demande la première liste.
+            if (url == McOnline.listUrl(1)) prefs.includeSmartRecipes = false
+            fetch(url, lang)
+        }.sync()
+        assertTrue(result.ok)
+        assertTrue(prefs.lidlCataloguePending)
+        assertTrue(sync().ok)
+        assertFalse(prefs.lidlCataloguePending)
+    }
+
     @Test fun syncAddsOnlyCompatibleRecipesAndKeepsTheConnectCache() {
         assertFalse(prefs.includeSmartRecipes)
         assertTrue(sync().ok)

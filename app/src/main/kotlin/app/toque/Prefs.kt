@@ -313,19 +313,51 @@ class Prefs(context: Context) {
     /** Dernière version proposée par l'alerte, et quand (« Plus tard » ne la repropose pas tout de suite). */
     var updateAskedVersion: String by stringPref("updateAskedVersion", "")
     var updateAskedMs: Long by longPref("updateAskedMs", 0L)
+    /** Révision des options Lidl : une synchro ne valide que les options relevées à son départ. */
+    val lidlCatalogueRevision: Long get() = p.getLong("lidlCatalogueRevision", 0L)
+    val lidlCataloguePending: Boolean get() = lidlCatalogueRevision != p.getLong("lidlCatalogueSyncedRevision", 0L)
+
+    fun lidlCatalogueSynced(revision: Long) {
+        p.edit().putLong("lidlCatalogueSyncedRevision", revision).apply()
+    }
+
+    private fun catalogueBoolPref(key: String) = object : ReadWriteProperty<Any?, Boolean> {
+        override fun getValue(thisRef: Any?, property: KProperty<*>): Boolean = p.getBoolean(key, false)
+        override fun setValue(thisRef: Any?, property: KProperty<*>, value: Boolean) {
+            synchronized(p) {
+                if (p.getBoolean(key, false) != value) {
+                    p.edit().putBoolean(key, value).putLong("lidlCatalogueRevision", lidlCatalogueRevision + 1).apply()
+                }
+            }
+        }
+    }
+
     /** Sur le Connect, compléter le catalogue Lidl avec les recettes compatibles du Smart. */
-    var includeSmartRecipes: Boolean by boolPref("includeSmartRecipes", false)
+    var includeSmartRecipes: Boolean by catalogueBoolPref("includeSmartRecipes")
 
     /** Recettes publiées par les membres de monsieur-cuisine.com, pour les catalogues sélectionnés. */
-    var includeMemberRecipes: Boolean by boolPref("includeMemberRecipes", false)
+    var includeMemberRecipes: Boolean by catalogueBoolPref("includeMemberRecipes")
 
     /** Ajouter les recettes en ligne publiées seulement dans une autre langue. */
-    var foreignRecipes: Boolean by boolPref("foreignRecipes", false)
+    var foreignRecipes: Boolean by catalogueBoolPref("foreignRecipes")
     /**
      * Langue du catalogue Lidl : « auto » (d'après l'interface ; le catalan → espagnol) ou un code
      * du site (es-ES, fr-FR, …). Indépendant de la langue de l'interface.
      */
-    var recipeLanguage: String by stringPref("recipeLanguage", "auto")
+    var recipeLanguage: String
+        get() = p.getString("recipeLanguage", "auto") ?: "auto"
+        set(value) {
+            synchronized(p) {
+                if (recipeLanguage != value) {
+                    p.edit().putString("recipeLanguage", value).putLong("lidlCatalogueRevision", lidlCatalogueRevision + 1).apply()
+                }
+            }
+        }
+
+    /** Migration au démarrage : conserve la langue du catalogue déjà téléchargé. */
+    fun keepRecipeLanguage(value: String) {
+        p.edit().putString("recipeLanguage", value).apply()
+    }
 
     // ------------------------------------------------------------------ toqueapp.org
 
