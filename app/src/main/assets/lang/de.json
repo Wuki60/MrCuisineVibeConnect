@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Schon auf der Liste",
   "Ajouter": "Hinzufügen",
   "Par auteur": "Nach Autor",
-  "Auteurs": "Autoren"
+  "Auteurs": "Autoren",
+  "jusqu'à %d °C": "bis %d °C",
+  "max %s": "max. %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Stopp bei Zieltemperatur: nur beim manuellen Kochen mit Hitze"
 }

@@ -333,10 +333,14 @@ object SafetyPolicy {
         if (spec.phases.any { it.untilTemperature && it.setting.program?.nettoyage != true })
             v += Violation("program", tr("Programme incohérent"))
         // Préchauffage : seulement en tête d'une vapeur, au réglage de la vapeur qui suit, 10 min au
-        // plus ; un seuil de température mesurée seulement pour lui.
-        if (spec.phases.withIndex().any { (i, p) -> (p.untilMeasuredC != null && !p.preheat) || (p.preheat &&
-                (i != 0 || spec.kind != JobKind.STEAM || spec.cyclic || spec.phases.size < 2 || p.durationMs > Limits.MAX_MS_STEAM_PREHEAT ||
-                    p.untilTemperature || p.setting != spec.phases[1].setting || spec.phases[1].preheat)) })
+        // plus ; un seuil de température mesurée seulement pour lui ou pour une cuisson manuelle chauffante.
+        if (spec.phases.withIndex().any { (i, p) ->
+                val validManualStop = p.untilMeasuredC != null && !p.preheat && spec.kind == JobKind.MANUAL && !spec.cyclic &&
+                    p.setting.heated && p.untilMeasuredC == p.setting.temperatureC
+                (p.untilMeasuredC != null && !p.preheat && !validManualStop) || (p.preheat &&
+                    (i != 0 || spec.kind != JobKind.STEAM || spec.cyclic || spec.phases.size < 2 || p.durationMs > Limits.MAX_MS_STEAM_PREHEAT ||
+                        p.untilTemperature || p.setting != spec.phases[1].setting || spec.phases[1].preheat))
+            })
             v += Violation("program", tr("Programme incohérent"))
         if (spec.totalMs < Limits.MIN_MS) v += Violation("too_short", tr("Durée trop courte"))
         // Fermentation : longue, donc seulement lame à l'arrêt et chauffe douce, d'un bout à l'autre.
@@ -395,11 +399,13 @@ object Programs {
         accessory: Accessory = Accessory.BLADE, hotBlendConfirmed: Boolean = false, label: String = JobKind.MANUAL.label,
         /** Smart : niveau de sa table (40 °C) ; [temperatureLevel] = niveau de Toque juste en dessous. */
         smartLevel: Int? = null,
+        /** Optional early-stop target temperature (°C) on a heated manual step; bounded by [durationMs]. */
+        untilMeasuredC: Int? = null,
     ) = JobSpec(
         kind = JobKind.MANUAL,
         label = label,
         phases = listOf(Phase(Setting(manualOperation(speed, temperatureLevel), speed, temperatureLevel, manualDirection(speed, direction),
-            smartLevel = smartLevel), durationMs)),
+            smartLevel = smartLevel), durationMs, untilMeasuredC = untilMeasuredC)),
         totalMs = durationMs,
         cyclic = false,
         accessory = accessory,

@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Já está na lista",
   "Ajouter": "Adicionar",
   "Par auteur": "Por autor",
-  "Auteurs": "Autores"
+  "Auteurs": "Autores",
+  "jusqu'à %d °C": "até %d °C",
+  "max %s": "máx. %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Paragem por temperatura: apenas cozedura manual com aquecimento"
 }

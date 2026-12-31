@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Już na liście",
   "Ajouter": "Dodaj",
   "Par auteur": "Według autora",
-  "Auteurs": "Autorzy"
+  "Auteurs": "Autorzy",
+  "jusqu'à %d °C": "do %d °C",
+  "max %s": "maks. %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Zatrzymanie po osiągnięciu temperatury: tylko gotowanie ręczne z grzaniem"
 }

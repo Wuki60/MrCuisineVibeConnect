@@ -57,6 +57,7 @@ recipes.
 | `reverse` | `true`: reverse rotation (speed 3 at most) |
 | `accessory` | `blade` (default) or `whisk` (speed 4 at most) |
 | `pulses` | `turbo`: suggested number of pulses |
+| `untilTempC` | `true` (optional, heated `manuel` only): stop as soon as `tempC` is reached (`seconds` remains the maximum safety timeout) |
 
 Settings follow the rules of your robot's *Manual cooking* screen: only its temperatures (37, 45, 50… in
 steps of 5 on the Connect; the Smart also has 40 °C), speed 3 at most while heating, 5 s to 99 min (15 min at
