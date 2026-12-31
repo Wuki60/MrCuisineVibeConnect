@@ -540,9 +540,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         } else if (m.program == StepProgram.TURBO) {
             line(Icon.Kind.BOLT, tr("Impulsions"), if (m.pulses > 0) "× ${m.pulses}" else tr("au besoin"))
         } else {
-            lineTime = line(Icon.Kind.CLOCK, tr("Durée"), Ui.duration(m.seconds))
+            lineTime = line(Icon.Kind.CLOCK, tr("Durée"), if (m.untilTempC && m.tempC > 0) tr("max %s", Ui.duration(m.seconds)) else Ui.duration(m.seconds))
             if (m.program == StepProgram.MANUAL) {
-                lineTemp = line(Icon.Kind.THERMO, tr("Température"), if (m.tempC > 0) "${Mcc.celsiusForLevel(m.temperatureLevel)} °C" else "—",
+                val targetC = if (m.smartLevel != null) m.tempC else Mcc.celsiusForLevel(m.temperatureLevel)
+                lineTemp = line(Icon.Kind.THERMO, tr("Température"),
+                    if (m.tempC > 0) (if (m.untilTempC) tr("jusqu'à %d °C", targetC) else "$targetC °C") else "—",
                     if (m.tempC > 0) Ui.tempColor(m.tempC) else Ui.TEXT2)
                 lineSpeed = line(Icon.Kind.SPEED, tr("Vitesse"), "${m.speed}")
                 // Toujours construite : un téléphone peut passer l'étape en cours en sens inverse.
@@ -832,7 +834,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val n = chainLength(first)
         if (n == 0) return null
         val machines = (first..first + n).map { machine(it) ?: return null }
-        if (machines.any { it.program != StepProgram.MANUAL || it.accessory != machines[0].accessory }) return null
+        if (machines.any { it.program != StepProgram.MANUAL || it.accessory != machines[0].accessory || it.untilTempC }) return null
         val phases = machines.map { it.toJob("", hotBlendOk)?.phases?.singleOrNull() ?: return null }
         val spec = JobSpec(
             kind = JobKind.MANUAL,
@@ -954,10 +956,10 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         val level = job?.jobTempLevel ?: m.temperatureLevel
         val speed = job?.jobSpeed ?: m.speed
         val reverse = job?.jobReverse ?: m.reverse
-        lineTime?.let { setIfChanged(it, Ui.duration(seconds)) }
+        lineTime?.let { setIfChanged(it, if (m.untilTempC && m.tempC > 0) tr("max %s", Ui.duration(seconds)) else Ui.duration(seconds)) }
         lineTemp?.let {
-            val t = Mcc.celsiusForLevel(level)
-            setIfChanged(it, if (level > 0) "$t °C" else "—")
+            val t = if (job == null && m.smartLevel != null) m.tempC else Mcc.celsiusForLevel(level)
+            setIfChanged(it, if (level > 0) (if (m.untilTempC) tr("jusqu'à %d °C", t) else "$t °C") else "—")
             it.setTextColor(if (level > 0) Ui.tempColor(t) else Ui.TEXT2)
         }
         lineSpeed?.let { setIfChanged(it, "$speed") }
@@ -1065,7 +1067,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
     /** Réglage en clair, indépendant de la langue (la clé des réglages adoptés). */
     private fun code(m: StepMachine): String =
-        "${m.program.key}/${m.seconds}/${m.speed}/${m.tempC}/${if (m.reverse) 1 else 0}/${m.accessory.name}/${m.pulses}"
+        "${m.program.key}/${m.seconds}/${m.speed}/${m.tempC}/${if (m.reverse) 1 else 0}/${m.accessory.name}/${m.pulses}" +
+            if (m.untilTempC) "/until" else ""
 
     private fun adaptKey(i: Int, from: StepMachine, to: StepMachine): String = stepKey(recipe.id, i) + "${code(from)}>${code(to)}"
 

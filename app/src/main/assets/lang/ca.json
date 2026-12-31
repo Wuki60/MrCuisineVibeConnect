@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Ja és a la llista",
   "Ajouter": "Afegeix",
   "Par auteur": "Per autor",
-  "Auteurs": "Autors"
+  "Auteurs": "Autors",
+  "jusqu'à %d °C": "fins a %d °C",
+  "max %s": "màx. %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Aturada per temperatura: només cocció manual amb escalfor"
 }

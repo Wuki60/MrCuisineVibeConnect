@@ -81,6 +81,8 @@ data class StepMachine(
     val accessory: Accessory = Accessory.BLADE,
     /** Turbo : nombre d'impulsions conseillées. */
     val pulses: Int = 0,
+    /** Heated manual step: stop as soon as target [tempC] is reached (bounded by [seconds] max timeout). */
+    val untilTempC: Boolean = false,
 ) {
     val temperatureLevel: Int get() = Mcc.levelAtMost(tempC)
 
@@ -116,8 +118,13 @@ data class StepMachine(
                 if (c > 0) append(" · ").append(c).append(" °C")
             }
             StepProgram.MANUAL -> buildString {
-                append(SafetyPolicy.formatDuration(seconds * 1000L))
-                if (tempC > 0) append(" · ").append(shownC).append(" °C")
+                if (untilTempC && tempC > 0) {
+                    append(tr("jusqu'à %d °C", shownC))
+                    if (seconds > 0) append(" (").append(tr("max %s", SafetyPolicy.formatDuration(seconds * 1000L))).append(')')
+                } else {
+                    append(SafetyPolicy.formatDuration(seconds * 1000L))
+                    if (tempC > 0) append(" · ").append(shownC).append(" °C")
+                }
                 append(" · ").append(if (speed == 0) tr("sans mélange") else tr("vitesse %d", speed))
                 if (reverse && speed > 0) append(" · ").append(tr("inverse"))
                 if (accessory == Accessory.WHISK) append(" · ").append(tr("fouet"))
@@ -132,6 +139,7 @@ data class StepMachine(
                 speed, temperatureLevel,
                 if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
                 ms, accessory, hotBlendConfirmed, label, smartLevel = smartLevel,
+                untilMeasuredC = if (untilTempC && tempC > 0) shownC else null,
             )
             StepProgram.KNEAD -> Programs.knead(ms).copy(label = label)
             StepProgram.STEAM -> Programs.steam(ms).copy(label = label)
@@ -157,6 +165,8 @@ data class StepMachine(
         if (!caps.has(program.feature)) v += Violation("feature", tr("%s : absent de ce robot", program.label))
         if (program == StepProgram.MANUAL && tempC != 0 && tempC !in caps.temperaturesC)
             v += Violation("temp_table", tr("Température %d °C absente de la machine", tempC))
+        if (untilTempC && (program != StepProgram.MANUAL || tempC <= 0))
+            v += Violation("until_temp", tr("Arrêt à température : cuisson manuelle chauffante uniquement"))
         val sp = smartProgram
         if (sp != null && programCelsius != null && !sp.allowsCelsius(tempC))
             v += Violation("temp_table", tr("%s : de %d à %d °C", program.label, sp.minCelsius, sp.maxCelsius))
@@ -321,11 +331,11 @@ object RecipeCodec {
     }
 
     /** Un réglage d'étape au format du fichier (aussi pour les réglages du propriétaire, voir [OwnStepSettings]). */
-    fun machineMap(mc: StepMachine): Map<String, Any?> = linkedMapOf(
+    fun machineMap(mc: StepMachine): Map<String, Any?> = linkedMapOf<String, Any?>(
         "program" to mc.program.key, "seconds" to mc.seconds, "speed" to mc.speed,
         "tempC" to mc.tempC, "reverse" to mc.reverse,
         "accessory" to mc.accessory.name.lowercase(), "pulses" to mc.pulses,
-    )
+    ).apply { if (mc.untilTempC) put("untilTempC", true) }
 
     /** Un réglage lu au format de [machineMap] ; null si le programme est inconnu. */
     fun parseMachine(m: Map<String, Any?>): StepMachine? {
@@ -339,6 +349,7 @@ object RecipeCodec {
             reverse = m.bool("reverse") ?: false,
             accessory = acc,
             pulses = (m.int("pulses") ?: 0).coerceAtLeast(0),
+            untilTempC = m.bool("untilTempC") ?: false,
         )
     }
 

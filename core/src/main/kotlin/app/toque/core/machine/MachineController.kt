@@ -914,7 +914,12 @@ class MachineController(
         if (!p.untilTemperature && c == null) return false
         val t = latest ?: return false
         if (seq <= j.phaseSeq || !fresh(now)) return false
-        if (c != null) return codec.temperatureReliable && t.actualTemperature >= c
+        if (c != null) {
+            if (codec.temperatureReliable) return t.actualTemperature >= c
+            if (p.preheat || !p.setting.heated) return false
+            val targetLevel = p.setting.smartLevel ?: app.toque.core.protocol.Smart.levelForToqueLevel(p.setting.temperatureLevel)
+            return t.actualTemperature >= c || (t.aboveTargetTemperature && t.targetTemperatureLevel == targetLevel)
+        }
         val level = p.setting.program?.level ?: return false
         return t.aboveTargetTemperature && t.targetTemperatureLevel == level
     }

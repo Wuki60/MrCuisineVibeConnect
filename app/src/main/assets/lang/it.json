@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Già nella lista",
   "Ajouter": "Aggiungi",
   "Par auteur": "Per autore",
-  "Auteurs": "Autori"
+  "Auteurs": "Autori",
+  "jusqu'à %d °C": "fino a %d °C",
+  "max %s": "max %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Arresto a temperatura: solo cottura manuale con calore"
 }

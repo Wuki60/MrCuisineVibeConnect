@@ -57,6 +57,7 @@ contenir plusieurs recettes.
 | `reverse` | `true` : sens inverse (vitesse 3 au plus) |
 | `accessory` | `blade` (lame, par défaut) ou `whisk` (fouet, vitesse 4 au plus) |
 | `pulses` | `turbo` : nombre d'impulsions conseillées |
+| `untilTempC` | `true` (facultatif, `manuel` chauffant uniquement) : s'arrête dès que `tempC` est atteinte (`seconds` reste la durée maximale de sécurité) |
 
 Les réglages suivent les règles de l'écran *Cuisson manuelle* de votre robot : seulement ses températures
 (37, 45, 50… par pas de 5 sur le Connect ; le Smart a aussi 40 °C), vitesse 3 au plus en chauffant,

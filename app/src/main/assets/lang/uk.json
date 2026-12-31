@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Уже в списку",
   "Ajouter": "Додати",
   "Par auteur": "За автором",
-  "Auteurs": "Автори"
+  "Auteurs": "Автори",
+  "jusqu'à %d °C": "до %d °C",
+  "max %s": "макс. %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Зупинка за температурою: лише ручне приготування з нагріванням"
 }

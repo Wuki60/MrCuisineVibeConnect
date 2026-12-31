@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Already on the list",
   "Ajouter": "Add",
   "Par auteur": "By author",
-  "Auteurs": "Authors"
+  "Auteurs": "Authors",
+  "jusqu'à %d °C": "until %d °C",
+  "max %s": "max %s",
+  "Arrêt à température : cuisson manuelle chauffante uniquement": "Stop at temperature: heated manual cooking only"
 }
