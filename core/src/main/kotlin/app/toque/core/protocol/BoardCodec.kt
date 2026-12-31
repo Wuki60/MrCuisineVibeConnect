@@ -39,6 +39,8 @@ interface BoardCodec {
         program: SmartProgram? = null,
         smartLevel: Int? = null,
         programCelsius: Int? = null,
+        /** Heating intensity 0..10 chosen by hand (K3502 only); null = the board's own choice. */
+        heatIntensity: Int? = null,
     ): ByteArray
 
     /** Trame d'arrêt, utilisable depuis n'importe quel fil (fermeture, plantage). */
@@ -54,7 +56,8 @@ interface BoardCodec {
     fun accepts(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction,
         program: SmartProgram? = null, smartLevel: Int? = null, programCelsius: Int? = null,
-    ): Boolean = supports(operation) && program == null && smartLevel == null && programCelsius == null
+        heatIntensity: Int? = null,
+    ): Boolean = supports(operation) && program == null && smartLevel == null && programCelsius == null && heatIntensity == null
 
     /**
      * Délai minimal entre le dernier état « moteur en marche » et un nouveau démarrage ou un
@@ -64,6 +67,9 @@ interface BoardCodec {
 
     /** La tare n'est envoyée qu'au repos (sur le Smart, la trame de tare est une trame STOP). */
     val tareOnlyAtRest: Boolean
+
+    /** Boards whose scale must be opened (K3502): close it, the scale screen is gone. No-op elsewhere. */
+    fun leaveScale() {}
 
     /** Message lisible pour un code d'erreur de la carte. */
     fun errorMessage(code: Int): String
@@ -178,9 +184,10 @@ object ConnectCodec : BoardCodec {
     override fun decodeRx(raw: ByteArray): Telemetry = Mcc.decodeRx(raw)
     override fun encodeTx(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction, tare: Boolean, durationS: Int,
-        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?,
+        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?, heatIntensity: Int?,
     ): ByteArray {
         require(program == null && smartLevel == null && programCelsius == null) { "réglage propre au Monsieur Cuisine Smart" }
+        require(heatIntensity == null) { "intensité de chauffe absente de ce robot" }
         return Mcc.encodeTx(operation, speed, temperatureLevel, direction, tare)
     }
 

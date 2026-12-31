@@ -1451,5 +1451,20 @@
   "Déjà dans la liste": "Schon auf der Liste",
   "Ajouter": "Hinzufügen",
   "Par auteur": "Nach Autor",
-  "Auteurs": "Autoren"
+  "Auteurs": "Autoren",
+  "Intensité : seulement avec une température": "Intensität: nur mit einer Temperatur",
+  "Intensité hors plage (%d à %d)": "Intensität außerhalb des Bereichs (%d bis %d)",
+  "Pétrin": "Knethaken",
+  "Pale à rissoler": "Anbratflügel",
+  "E01 Couvercle ouvert : la base s'est arrêtée": "E01 Deckel offen: die Basis hat angehalten",
+  "E02 Bol retiré ou capteur de température non détecté : la base s'est arrêtée": "E02 Topf entfernt oder Temperatursensor nicht erkannt: die Basis hat angehalten",
+  "E03 Moteur bloqué : trop de contenu dans le bol. Réduisez la quantité ou coupez plus petit, puis relancez.": "E03 Motor blockiert: zu viel im Topf. Menge verringern oder kleiner schneiden, dann neu starten.",
+  "E04 Température trop haute : bol vide ou trop peu de contenu. Ajoutez des aliments.": "E04 Temperatur zu hoch: Topf leer oder zu wenig darin. Lebensmittel hinzufügen.",
+  "E05 Moteur trop chaud : laissez-le refroidir avant de relancer.": "E05 Motor zu heiß: vor dem Neustart abkühlen lassen.",
+  "E07 Changement de vitesse bloqué : arrêtez puis relancez.": "E07 Geschwindigkeitswechsel blockiert: anhalten, dann neu starten.",
+  "E08 Capteur de température du moteur non détecté : arrêtez puis relancez.": "E08 Motortemperatursensor nicht erkannt: anhalten, dann neu starten.",
+  "E11 Vitesse au-dessus de 4 avec une température trop haute": "E11 Geschwindigkeit über 4 bei zu hoher Temperatur",
+  "E12 Balance en surcharge : plus de 5 kg sur la base à l'allumage. Allégez puis rallumez.": "E12 Waage überlastet: mehr als 5 kg auf der Basis beim Einschalten. Entlasten, dann wieder einschalten.",
+  "E19 La base n'a plus reçu de signe de vie de Toque : elle s'est arrêtée": "E19 Die Basis hat kein Lebenszeichen von Toque mehr erhalten: sie hat angehalten",
+  "Erreur de la base E%02d": "Fehler der Basis E%02d"
 }

@@ -25,6 +25,10 @@ data class ManualLimits(
     val heatNoStir: Boolean = true,
     /** Pas de la durée à chaque cran de la molette ou appui sur +/− (réglage « Pas de la durée »). */
     val durationSteps: DurationSteps = DurationSteps.TOQUE,
+    /** Heating intensity suggested for a temperature in °C (K3502); null: the robot has no intensity setting. */
+    val heatIntensityFor: ((Int) -> Int)? = null,
+    /** Temperatures to the degree (K3502): see [Capabilities.exactCelsius]. */
+    val exactCelsius: Boolean = false,
 ) {
     fun maxSpeed(accessory: Accessory): Int = if (accessory == Accessory.WHISK) whiskMaxSpeed else accessory.maxSpeed
 
@@ -76,14 +80,30 @@ data class ManualSettings(
     val limits: ManualLimits = ManualLimits(),
     /** Smart, 40 °C : niveau de sa table ; [tempLevel] est alors celui de Toque juste en dessous (37 °C). Null sinon. */
     val smartLevel: Int? = null,
+    /** K3502: heating intensity 1..10, only with heating; null otherwise or on robots without it. */
+    val heatIntensity: Int? = null,
+    /** K3502: °C to the degree when not in Toque's table; [tempLevel] is then the level just below. Null otherwise. */
+    val exactC: Int? = null,
 ) {
     /** Le réglage obtenu et les messages à montrer (corrections automatiques), dans l'ordre. */
     data class Edit(val settings: ManualSettings, val messages: List<String> = emptyList())
 
-    val tempC: Int get() = smartLevel?.let { Smart.celsiusForLevel(it) } ?: if (tempLevel == 0) 0 else Mcc.celsiusForLevel(tempLevel)
+    val tempC: Int get() = exactC ?: smartLevel?.let { Smart.celsiusForLevel(it) } ?: if (tempLevel == 0) 0 else Mcc.celsiusForLevel(tempLevel)
+
+    /** Smart level and exact °C that go with [c] on this robot. */
+    private fun extraFor(c: Int): Pair<Int?, Int?> =
+        if (limits.exactCelsius) null to (if (c > 0 && Mcc.levelForCelsius(c) < 0) c else null)
+        else smartLevelFor(c) to null
 
     /** Le même réglage à [c] °C (0 : sans chauffe) : niveau de Toque, et celui du Smart pour 40 °C. */
-    fun withCelsius(c: Int): ManualSettings = copy(tempLevel = if (c > 0) Mcc.levelAtMost(c) else 0, smartLevel = smartLevelFor(c))
+    fun withCelsius(c: Int): ManualSettings {
+        val (sl, ex) = extraFor(c)
+        return copy(tempLevel = if (c > 0) Mcc.levelAtMost(c) else 0, smartLevel = sl, exactC = ex).withSuggestedIntensity()
+    }
+
+    /** Like the stock app: a new temperature brings back the intensity it suggests (none without heating). */
+    fun withSuggestedIntensity(): ManualSettings =
+        copy(heatIntensity = limits.heatIntensityFor?.let { f -> if (tempLevel > 0) f(tempC) else null })
 
     /** Durée maximale (s) à cette vitesse. */
     val maxSeconds: Int get() = if (speed > limits.highSpeedAbove) limits.maxSecondsHighSpeed else limits.maxSeconds
@@ -98,8 +118,16 @@ data class ManualSettings(
         var seconds = seconds
         var tempLevel = tempLevel
         var smartLevel = smartLevel
+        var exactC = exactC
         var speed = speed
+        var intensity = heatIntensity
         when (card) {
+            CARD_INTENSITY -> {
+                if (limits.heatIntensityFor != null) {
+                    if (tempLevel == 0) msg += tr("Intensité : seulement avec une température")
+                    else intensity = ((intensity ?: limits.heatIntensityFor.invoke(tempC)) + dir).coerceIn(MIN_INTENSITY, MAX_INTENSITY)
+                }
+            }
             CARD_TIME -> seconds = nextSeconds(seconds, dir)
             CARD_TEMP -> {
                 // Crans des températures du robot (0 = sans chauffe).
@@ -107,7 +135,9 @@ data class ManualSettings(
                 val i = steps.indexOf(tempC).let { if (it >= 0) it else steps.indexOfLast { c -> c <= tempC }.coerceAtLeast(0) }
                 val c = steps[(i + dir).coerceIn(0, steps.size - 1)]
                 tempLevel = if (c > 0) Mcc.levelAtMost(c) else 0
-                smartLevel = smartLevelFor(c)
+                val (sl, ex) = extraFor(c)
+                smartLevel = sl
+                exactC = ex
                 if (tempLevel > 0 && speed > limits.maxSpeedHeated) {
                     speed = limits.maxSpeedHeated
                     msg += tr("En chauffe, vitesse %d maximum", limits.maxSpeedHeated)
@@ -141,17 +171,18 @@ data class ManualSettings(
                 } else speed = next
             }
         }
-        var out = copy(seconds = seconds, tempLevel = tempLevel, smartLevel = smartLevel, speed = speed)
+        var out = copy(seconds = seconds, tempLevel = tempLevel, smartLevel = smartLevel, exactC = exactC, speed = speed, heatIntensity = intensity)
         if (card != CARD_TIME) out = out.capNoStirTemperature(msg)
+        if (card == CARD_TEMP && out.tempC != this.tempC) out = out.withSuggestedIntensity()
         if (out.seconds > out.maxSeconds) out = out.copy(seconds = out.maxSeconds)
         return Edit(out, msg)
     }
 
     /** Sans mélange, la base chauffe par l'opération vapeur : 120 °C au plus, comme le programme Vapeur. */
     private fun capNoStirTemperature(msg: MutableList<String>): ManualSettings {
-        if (speed != 0 || tempLevel <= limits.maxTempLevelNoStir) return this
+        if (speed != 0 || (tempLevel <= limits.maxTempLevelNoStir && tempC <= Mcc.celsiusForLevel(limits.maxTempLevelNoStir))) return this
         msg += tr("Sans mélange, %d °C maximum", Mcc.celsiusForLevel(limits.maxTempLevelNoStir))
-        return copy(tempLevel = limits.maxTempLevelNoStir, smartLevel = null)
+        return copy(tempLevel = limits.maxTempLevelNoStir, smartLevel = null, exactC = null).withSuggestedIntensity()
     }
 
     /**
@@ -258,7 +289,8 @@ data class ManualSettings(
     val direction: Direction get() = if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE
 
     fun spec(hotBlendConfirmed: Boolean = false, label: String = JobKind.MANUAL.label): JobSpec =
-        Programs.manual(speed, tempLevel, direction, seconds * 1000L, accessory, hotBlendConfirmed, label, smartLevel = smartLevel)
+        Programs.manual(speed, tempLevel, direction, seconds * 1000L, accessory, hotBlendConfirmed, label, smartLevel = smartLevel,
+            heatIntensity = heatIntensity, exactCelsius = exactC)
 
     /** Ce qui s'oppose au démarrage, mixage à chaud compris ([bowlC] : température du bol, null si inconnue). */
     fun violations(bowlC: Int?): List<Violation> = SafetyPolicy.checkJob(spec(), bowlC)
@@ -275,12 +307,16 @@ data class ManualSettings(
         speed == 0 && tempLevel == 0 -> Violation("speed_min", tr("Vitesse minimale : 1"))
         speed == 0 && !limits.heatNoStir -> Violation("speed_min", tr("Vitesse minimale : 1"))
         tempC > 0 && tempC !in limits.temperaturesC -> Violation("temp_range", tr("Température hors table"))
+        exactC != null && (!limits.exactCelsius || Mcc.levelAtMost(exactC) != tempLevel || smartLevel != null) ->
+            Violation("temp_range", tr("Température hors table"))
         speed == 0 && tempLevel > limits.maxTempLevelNoStir ->
             Violation("no_stir_temp", tr("Sans mélange, %d °C maximum", Mcc.celsiusForLevel(limits.maxTempLevelNoStir)))
         speed == 0 && reverse -> Violation("no_stir_dir", tr("Sans mélange : sens normal uniquement"))
         tempLevel > 0 && speed > limits.maxSpeedHeated -> Violation("heated_speed", tr("En chauffe, vitesse %d maximum", limits.maxSpeedHeated))
         reverse && speed > limits.maxSpeedReverse -> Violation("reverse_speed", tr("En sens inverse, vitesse %d maximum", limits.maxSpeedReverse))
         speed > limits.maxSpeed(accessory) -> Violation("accessory_speed", tr("%s : vitesse %d maximum", accessory.label, limits.maxSpeed(accessory)))
+        heatIntensity != null && (limits.heatIntensityFor == null || tempLevel == 0 || heatIntensity !in MIN_INTENSITY..MAX_INTENSITY) ->
+            Violation("intensity_range", tr("Intensité hors plage (%d à %d)", MIN_INTENSITY, MAX_INTENSITY))
         else -> null
     }
 
@@ -288,6 +324,10 @@ data class ManualSettings(
         const val CARD_TIME = 0
         const val CARD_TEMP = 1
         const val CARD_SPEED = 2
+        /** Heating intensity (K3502 only). */
+        const val CARD_INTENSITY = 3
+        const val MIN_INTENSITY = 1
+        const val MAX_INTENSITY = 10
 
         /** Niveau de la table du Smart pour une température absente de celle de Toque (40 °C), sinon null. */
         fun smartLevelFor(c: Int): Int? =

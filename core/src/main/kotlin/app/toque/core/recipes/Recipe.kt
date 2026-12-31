@@ -86,7 +86,12 @@ data class StepMachine(
 
     /** Niveau de la table du Smart pour une température absente de celle du Connect (40 °C), sinon null. */
     val smartLevel: Int? get() =
-        if (tempC > 0 && Mcc.levelForCelsius(tempC) < 0 && tempC in Smart.TEMPERATURE_LEVELS) Smart.TEMPERATURE_LEVELS.indexOf(tempC) else null
+        if (!RobotProfiles.active.capabilities.exactCelsius && tempC > 0 && Mcc.levelForCelsius(tempC) < 0 && tempC in Smart.TEMPERATURE_LEVELS) Smart.TEMPERATURE_LEVELS.indexOf(tempC) else null
+
+    /** K3502: the recipe's °C to the degree when it is not in Toque's table, else null. */
+    val exactCelsius: Int? get() =
+        if (RobotProfiles.active.capabilities.exactCelsius && tempC > 0 && Mcc.levelForCelsius(tempC) < 0 &&
+            tempC in RobotProfiles.active.capabilities.temperaturesC) tempC else null
 
     /** Température affichée : celle de la recette si le robot l'a, sinon celle de la table juste en dessous. */
     private val shownC: Int get() = if (smartLevel != null) tempC else Mcc.celsiusForLevel(temperatureLevel)
@@ -131,7 +136,7 @@ data class StepMachine(
             StepProgram.MANUAL -> Programs.manual(
                 speed, temperatureLevel,
                 if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
-                ms, accessory, hotBlendConfirmed, label, smartLevel = smartLevel,
+                ms, accessory, hotBlendConfirmed, label, smartLevel = smartLevel, exactCelsius = exactCelsius,
             )
             StepProgram.KNEAD -> Programs.knead(ms).copy(label = label)
             StepProgram.STEAM -> Programs.steam(ms).copy(label = label)

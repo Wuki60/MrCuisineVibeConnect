@@ -1451,5 +1451,20 @@
   "Déjà dans la liste": "Уже в списку",
   "Ajouter": "Додати",
   "Par auteur": "За автором",
-  "Auteurs": "Автори"
+  "Auteurs": "Автори",
+  "Intensité : seulement avec une température": "Інтенсивність: лише з температурою",
+  "Intensité hors plage (%d à %d)": "Інтенсивність поза діапазоном (%d до %d)",
+  "Pétrin": "Лопать для тіста",
+  "Pale à rissoler": "Лопать для обсмажування",
+  "E01 Couvercle ouvert : la base s'est arrêtée": "E01 Кришка відкрита: база зупинилася",
+  "E02 Bol retiré ou capteur de température non détecté : la base s'est arrêtée": "E02 Чашу знято або датчик температури не виявлено: база зупинилася",
+  "E03 Moteur bloqué : trop de contenu dans le bol. Réduisez la quantité ou coupez plus petit, puis relancez.": "E03 Двигун заблоковано: забагато в чаші. Зменште кількість або наріжте дрібніше й запустіть знову.",
+  "E04 Température trop haute : bol vide ou trop peu de contenu. Ajoutez des aliments.": "E04 Зависока температура: чаша порожня або в ній замало. Додайте продукти.",
+  "E05 Moteur trop chaud : laissez-le refroidir avant de relancer.": "E05 Двигун перегрівся: дайте йому охолонути перед повторним запуском.",
+  "E07 Changement de vitesse bloqué : arrêtez puis relancez.": "E07 Зміну швидкості заблоковано: зупиніть і запустіть знову.",
+  "E08 Capteur de température du moteur non détecté : arrêtez puis relancez.": "E08 Датчик температури двигуна не виявлено: зупиніть і запустіть знову.",
+  "E11 Vitesse au-dessus de 4 avec une température trop haute": "E11 Швидкість понад 4 за зависокої температури",
+  "E12 Balance en surcharge : plus de 5 kg sur la base à l'allumage. Allégez puis rallumez.": "E12 Ваги перевантажено: понад 5 кг на базі під час увімкнення. Зменште вагу й увімкніть знову.",
+  "E19 La base n'a plus reçu de signe de vie de Toque : elle s'est arrêtée": "E19 База більше не отримувала сигналу від Toque: вона зупинилася",
+  "Erreur de la base E%02d": "Помилка бази E%02d"
 }

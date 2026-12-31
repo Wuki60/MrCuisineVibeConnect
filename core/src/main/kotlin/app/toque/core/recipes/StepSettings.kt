@@ -117,7 +117,8 @@ object StepSettings {
 
     /** Bornes de la cuisson manuelle de l'éditeur sur [robot] (comme l'écran Cuisson manuelle du robot). */
     fun manualLimits(robot: RobotProfile): ManualLimits =
-        ManualLimits(temperaturesC = robot.capabilities.temperaturesC, heatNoStir = robot.capabilities.has(Feature.HEAT_NO_STIR))
+        ManualLimits(temperaturesC = robot.capabilities.temperaturesC, heatNoStir = robot.capabilities.has(Feature.HEAT_NO_STIR),
+            exactCelsius = robot.capabilities.exactCelsius)
 
     /**
      * Réglage de départ de l'écran de cuisson manuelle, d'après [preset] (null : 1 min, vitesse 2) : la

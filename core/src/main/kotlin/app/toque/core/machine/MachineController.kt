@@ -414,7 +414,7 @@ class MachineController(
         val durationS = if (wire.isRest || j == null) 0
             else if (j.phase.timer == PhaseTimer.Total) ((j.spec.totalMs + 999) / 1000).toInt() else j.timerS
         val frame = try {
-            codec.encodeTx(wire.operation, wire.speed, wire.temperatureLevel, wire.direction, tare, durationS, wire.program, wire.smartLevel, wire.programCelsius)
+            codec.encodeTx(wire.operation, wire.speed, wire.temperatureLevel, wire.direction, tare, durationS, wire.program, wire.smartLevel, wire.programCelsius, wire.heatIntensity)
                 .also { lastWire = wire; if (wire.heated) invalidateCold() }
         } catch (e: IllegalArgumentException) {
             // Réglage refusé par le codec (ne devrait pas arriver : vérifié au démarrage) : on arrête.
@@ -447,7 +447,7 @@ class MachineController(
         // Pas de montée progressive pour le Turbo, ni quand la carte refuse les vitesses
         // intermédiaires (programmes gérés par la carte du Smart : pétrin à vitesse 4 fixe).
         if (target.isRest || target.operation == Operation.TURBO || target.speed == 0 ||
-            !codec.accepts(target.operation, 1, target.temperatureLevel, target.direction, target.program, target.smartLevel, target.programCelsius)
+            !codec.accepts(target.operation, 1, target.temperatureLevel, target.direction, target.program, target.smartLevel, target.programCelsius, target.heatIntensity)
         ) {
             rampLevel = target.speed
             rampAtMs = now
@@ -522,7 +522,7 @@ class MachineController(
         val spec = if (codec.rules is SmartCodec) Programs.forSmart(requested) else requested
         val v = ArrayList(baseChecks(now))
         v += SafetyPolicy.checkJob(spec, actualTemp())
-        if (spec.phases.any { p -> p.setting.let { !it.isRest && !codec.accepts(it.operation, it.speed, it.temperatureLevel, it.direction, it.program, it.smartLevel, it.programCelsius) } })
+        if (spec.phases.any { p -> p.setting.let { !it.isRest && !codec.accepts(it.operation, it.speed, it.temperatureLevel, it.direction, it.program, it.smartLevel, it.programCelsius, it.heatIntensity) } })
             v += Violation("unsupported", tr("Programme pas encore pris en charge sur ce robot"))
         // Comme l'appli d'origine : 30 min entre deux pétrissages, pour laisser refroidir le moteur.
         val kneadEnd = kneadEndedAtMs
@@ -623,7 +623,11 @@ class MachineController(
     fun adjust(speed: Int? = null, temperatureLevel: Int? = null, direction: Direction? = null,
                totalMs: Long? = null, hotBlendConfirmed: Boolean = false,
                /** Smart, avec [temperatureLevel] : niveau de sa table (40 °C) ; null = celui de Toque. */
-               smartLevel: Int? = null): Verdict {
+               smartLevel: Int? = null,
+               /** K3502: heating intensity 1..10; null keeps the current one (dropped without heating). */
+               heatIntensity: Int? = null,
+               /** K3502, with [temperatureLevel]: °C to the degree outside Toque's table; null = the level's. */
+               exactCelsius: Int? = null): Verdict {
         val now = clock.nowMs()
         val j = job ?: return Verdict.refuse("idle", tr("Aucun programme"))
         if (j.ended || j.state == JobState.STOPPING) return Verdict.refuse("state", tr("Programme terminé"))
@@ -637,6 +641,19 @@ class MachineController(
             temperatureLevel = newLevel,
             direction = Programs.manualDirection(newSpeed, direction ?: old.direction),
             smartLevel = if (temperatureLevel != null) smartLevel else old.smartLevel,
+            programCelsius = when {
+                newLevel == 0 -> null
+                temperatureLevel != null -> exactCelsius
+                else -> old.programCelsius
+            },
+            // A new temperature without an intensity (from a phone) goes back to the board's own choice.
+            heatIntensity = when {
+                newLevel == 0 -> null
+                heatIntensity != null -> heatIntensity
+                newLevel != old.temperatureLevel -> null
+                temperatureLevel != null && exactCelsius != old.programCelsius -> null
+                else -> old.heatIntensity
+            },
         )
         val newTotal = totalMs ?: j.spec.totalMs
         val spec = j.spec.copy(
@@ -645,7 +662,7 @@ class MachineController(
             hotBlendConfirmed = j.spec.hotBlendConfirmed || hotBlendConfirmed,
         )
         val v = ArrayList(SafetyPolicy.checkJob(spec, actualTemp()))
-        if (!codec.accepts(s.operation, s.speed, s.temperatureLevel, s.direction, s.program, s.smartLevel, s.programCelsius))
+        if (!codec.accepts(s.operation, s.speed, s.temperatureLevel, s.direction, s.program, s.smartLevel, s.programCelsius, s.heatIntensity))
             v += Violation("unsupported", tr("Programme pas encore pris en charge sur ce robot"))
         if (newTotal < j.totalElapsed + 1_000) v += Violation("past", tr("Durée déjà écoulée"))
         if (v.isNotEmpty()) return Verdict.refuse(v)
@@ -720,6 +737,11 @@ class MachineController(
     fun tare(learn: Boolean = true) {
         if (learn) bowl.onManualTare(latest, clock.nowMs(), busy)
         requestTare()
+    }
+
+    /** The scale screen closed: boards that open their scale on demand close it (K3502). */
+    fun leaveScale() {
+        codec.leaveScale()
     }
 
     /** Oublie le bol vide appris (réglages). */
@@ -1094,6 +1116,7 @@ class MachineController(
             jobSpeed = s?.speed ?: 0,
             jobTempLevel = s?.temperatureLevel ?: 0,
             jobTempC = if (s == null || !s.heated) 0 else s.temperatureC,
+            jobHeatIntensity = if (s == null || !s.heated) 0 else s.heatIntensity ?: 0,
             jobProgram = s?.program?.name ?: "",
             jobReverse = s?.direction == Direction.COUNTER_CLOCKWISE,
             accessory = j?.spec?.accessory?.name ?: Accessory.BLADE.name,
