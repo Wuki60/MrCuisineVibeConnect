@@ -1451,5 +1451,17 @@
   "Déjà dans la liste": "Schon auf der Liste",
   "Ajouter": "Hinzufügen",
   "Par auteur": "Nach Autor",
-  "Auteurs": "Autoren"
+  "Auteurs": "Autoren",
+  "Adresse du dépôt de mises à jour invalide": "Ungültige Adresse des Update-Repositorys",
+  "Le dépôt de mises à jour a répondu %d": "Das Update-Repository hat mit %d geantwortet",
+  "Réponse du dépôt de mises à jour illisible": "Antwort des Update-Repositorys unlesbar",
+  "La source des mises à jour a changé. Vérifiez à nouveau.": "Die Update-Quelle wurde geändert. Suche erneut nach Updates.",
+  "Empreinte SHA-256 de la mise à jour incorrecte": "SHA-256-Prüfsumme des Updates stimmt nicht überein",
+  "Connexion sécurisée au dépôt de mises à jour impossible": "Sichere Verbindung zum Update-Repository nicht möglich",
+  "Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau.": "Update-Repository nicht erreichbar. Prüfe Adresse und Netzwerk.",
+  "Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque lädt die Version aus dem eingestellten Repository herunter, installiert sie und startet neu (ca. eine Minute). Der Motor bleibt dabei ausgeschaltet.",
+  "Dépôt personnalisé": "Eigenes Repository",
+  "Source des mises à jour": "Update-Quelle",
+  "Dépôt de mises à jour : %s": "Update-Repository: %s",
+  "Recherche dans le dépôt de mises à jour…": "Suche im Update-Repository…"
 }

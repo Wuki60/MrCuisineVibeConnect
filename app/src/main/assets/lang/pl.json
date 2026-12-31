@@ -1451,5 +1451,17 @@
   "Déjà dans la liste": "Już na liście",
   "Ajouter": "Dodaj",
   "Par auteur": "Według autora",
-  "Auteurs": "Autorzy"
+  "Auteurs": "Autorzy",
+  "Adresse du dépôt de mises à jour invalide": "Nieprawidłowy adres repozytorium aktualizacji",
+  "Le dépôt de mises à jour a répondu %d": "Repozytorium aktualizacji zwróciło kod %d",
+  "Réponse du dépôt de mises à jour illisible": "Nieczytelna odpowiedź repozytorium aktualizacji",
+  "La source des mises à jour a changé. Vérifiez à nouveau.": "Źródło aktualizacji się zmieniło. Sprawdź ponownie.",
+  "Empreinte SHA-256 de la mise à jour incorrecte": "Nieprawidłowa suma kontrolna SHA-256 aktualizacji",
+  "Connexion sécurisée au dépôt de mises à jour impossible": "Nie można nawiązać bezpiecznego połączenia z repozytorium aktualizacji",
+  "Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau.": "Repozytorium aktualizacji niedostępne. Sprawdź adres i sieć.",
+  "Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque pobierze wersję ze skonfigurowanego repozytorium, zainstaluje ją i uruchomi się ponownie (około minuty). Silnik pozostaje zatrzymany podczas operacji.",
+  "Dépôt personnalisé": "Własne repozytorium",
+  "Source des mises à jour": "Źródło aktualizacji",
+  "Dépôt de mises à jour : %s": "Repozytorium aktualizacji: %s",
+  "Recherche dans le dépôt de mises à jour…": "Sprawdzanie repozytorium aktualizacji…"
 }

@@ -20,6 +20,7 @@ import app.toque.update.Updater
 class UpdateAlert(private val a: MainActivity) {
     private val main = Handler(Looper.getMainLooper())
     private var checking = false
+    private var sourceGeneration = 0
     private var lastAttemptMs = 0L
     private var waiting: Release? = null
 
@@ -53,6 +54,20 @@ class UpdateAlert(private val a: MainActivity) {
     private val startCheck = Runnable { check() }
     private val wakeCheck = Runnable { check() }
 
+    /** Les versions et délais de l'ancien dépôt ne valent plus pour le nouveau. */
+    fun sourceChanged() {
+        sourceGeneration++
+        checking = false
+        lastAttemptMs = 0L
+        a.prefs.lastUpdateCheckMs = 0L
+        a.prefs.updateAskedMs = 0L
+        a.prefs.updateAskedVersion = ""
+        main.removeCallbacks(retry)
+        waiting = null
+        available = null
+        onChange?.invoke()
+    }
+
     private fun check() {
         if (!a.prefs.updateAlerts) return
         available?.let { offer(it); return }
@@ -63,18 +78,23 @@ class UpdateAlert(private val a: MainActivity) {
         if (now - lastAttemptMs in 0 until RETRY_OFFLINE_MS) return
         checking = true
         lastAttemptMs = now
+        val generation = sourceGeneration
         Thread {
             try {
                 val u = Updater(a)
                 val r = u.latest()
-                a.prefs.lastUpdateCheckMs = System.currentTimeMillis()
-                if (u.isNewer(r) && r.apkUrl != null) main.post { found(r) }
+                main.post {
+                    if (generation == sourceGeneration && r.repository == a.prefs.updateRepository) {
+                        a.prefs.lastUpdateCheckMs = System.currentTimeMillis()
+                        if (u.isNewer(r) && r.apkUrl != null) found(r)
+                    }
+                }
             } catch (_: Updater.Failure) {
                 // Pas de réseau ou GitHub indisponible : rien à signaler, on réessaiera.
             } catch (e: Exception) {
                 a.app.log.crash("maj", e)
             } finally {
-                main.post { checking = false }
+                main.post { if (generation == sourceGeneration) checking = false }
             }
         }.start()
     }
@@ -87,14 +107,15 @@ class UpdateAlert(private val a: MainActivity) {
 
     /** Version vue dans les réglages : la tuile et l'alerte la connaissent aussi. */
     fun known(r: Release, newer: Boolean) {
-        if (newer) { available = r; onChange?.invoke() }
+        if (r.repository != a.prefs.updateRepository) return
+        if (newer && r.apkUrl != null) { available = r; onChange?.invoke() }
         else if (available != null) { available = null; onChange?.invoke() }
     }
 
     private fun offer(r: Release) {
         main.removeCallbacks(retry)
         waiting = null
-        if (!a.prefs.updateAlerts) return
+        if (!a.prefs.updateAlerts || r.repository != a.prefs.updateRepository) return
         val now = System.currentTimeMillis()
         if (a.prefs.updateAskedVersion == r.version && now - a.prefs.updateAskedMs in 0 until ASK_AGAIN_MS) return
         if (!calm()) {
@@ -134,13 +155,20 @@ object UpdateFlow {
         a.confirm(
             tr("Version %s disponible", r.version),
             (if (n.isEmpty()) "" else n + "\n\n") +
-                tr("Toque va la télécharger depuis GitHub, l'installer puis redémarrer (environ une minute). " +
-                    "Le moteur reste arrêté pendant l'opération."),
+                (if (r.repository.isEmpty()) tr("Toque va la télécharger depuis GitHub, l'installer puis redémarrer (environ une minute). " +
+                    "Le moteur reste arrêté pendant l'opération.") else
+                    tr("Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.")),
             tr("Installer"), tr("Plus tard"), icon = Icon.Kind.BELL,
         ) { install(a, r, onFailed) }
     }
 
     private fun install(a: MainActivity, r: Release, onFailed: (String) -> Unit) {
+        if (r.repository != a.prefs.updateRepository) {
+            val message = tr("La source des mises à jour a changé. Vérifiez à nouveau.")
+            a.toast(message, Ui.WARN)
+            onFailed(message)
+            return
+        }
         if (a.snapshot.busy) {
             a.toast(tr("Arrêtez d'abord le programme en cours"), Ui.WARN)
             return

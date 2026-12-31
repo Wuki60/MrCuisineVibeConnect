@@ -1451,5 +1451,17 @@
   "Déjà dans la liste": "Già nella lista",
   "Ajouter": "Aggiungi",
   "Par auteur": "Per autore",
-  "Auteurs": "Autori"
+  "Auteurs": "Autori",
+  "Adresse du dépôt de mises à jour invalide": "Indirizzo del repository degli aggiornamenti non valido",
+  "Le dépôt de mises à jour a répondu %d": "Il repository degli aggiornamenti ha risposto %d",
+  "Réponse du dépôt de mises à jour illisible": "Risposta del repository degli aggiornamenti illeggibile",
+  "La source des mises à jour a changé. Vérifiez à nouveau.": "La fonte degli aggiornamenti è cambiata. Verifica di nuovo.",
+  "Empreinte SHA-256 de la mise à jour incorrecte": "Checksum SHA-256 dell'aggiornamento non corretto",
+  "Connexion sécurisée au dépôt de mises à jour impossible": "Impossibile stabilire una connessione sicura al repository degli aggiornamenti",
+  "Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau.": "Repository degli aggiornamenti non raggiungibile. Controlla l'indirizzo e la rete.",
+  "Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque scaricherà la versione dal repository configurato, la installerà e si riavvierà (circa un minuto). Il motore rimane fermo durante l'operazione.",
+  "Dépôt personnalisé": "Repository personalizzato",
+  "Source des mises à jour": "Fonte degli aggiornamenti",
+  "Dépôt de mises à jour : %s": "Repository degli aggiornamenti: %s",
+  "Recherche dans le dépôt de mises à jour…": "Ricerca nel repository degli aggiornamenti…"
 }

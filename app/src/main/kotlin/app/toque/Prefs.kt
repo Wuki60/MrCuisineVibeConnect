@@ -308,6 +308,8 @@ class Prefs(context: Context) {
     /** Son joué quand la quantité à peser est atteinte (voir Sounds.WEIGH_SOUNDS). */
     var weighSound: String by stringPref("weighSound", "ding")
     /** Prévenir quand une nouvelle version de Toque est publiée (au démarrage et au réveil). */
+    /** Vide : GitHub. Sinon, adresse du répertoire contenant release.json et les APK. */
+    var updateRepository: String by stringPref("updateRepository", "")
     var updateAlerts: Boolean by boolPref("updateAlerts", true)
     var lastUpdateCheckMs: Long by longPref("lastUpdateCheckMs", 0L)
     /** Dernière version proposée par l'alerte, et quand (« Plus tard » ne la repropose pas tout de suite). */

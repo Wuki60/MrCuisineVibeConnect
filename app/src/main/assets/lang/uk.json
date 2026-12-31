@@ -1451,5 +1451,17 @@
   "Déjà dans la liste": "Уже в списку",
   "Ajouter": "Додати",
   "Par auteur": "За автором",
-  "Auteurs": "Автори"
+  "Auteurs": "Автори",
+  "Adresse du dépôt de mises à jour invalide": "Недійсна адреса репозиторію оновлень",
+  "Le dépôt de mises à jour a répondu %d": "Репозиторій оновлень повернув код %d",
+  "Réponse du dépôt de mises à jour illisible": "Не вдалося прочитати відповідь репозиторію оновлень",
+  "La source des mises à jour a changé. Vérifiez à nouveau.": "Джерело оновлень змінено. Перевірте ще раз.",
+  "Empreinte SHA-256 de la mise à jour incorrecte": "Неправильна контрольна сума SHA-256 оновлення",
+  "Connexion sécurisée au dépôt de mises à jour impossible": "Не вдалося встановити захищене з'єднання з репозиторієм оновлень",
+  "Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau.": "Репозиторій оновлень недоступний. Перевірте адресу та мережу.",
+  "Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque завантажить версію з налаштованого репозиторію, встановить її та перезапуститься (близько хвилини). Двигун залишатиметься зупиненим під час операції.",
+  "Dépôt personnalisé": "Власний репозиторій",
+  "Source des mises à jour": "Джерело оновлень",
+  "Dépôt de mises à jour : %s": "Репозиторій оновлень: %s",
+  "Recherche dans le dépôt de mises à jour…": "Пошук у репозиторії оновлень…"
 }

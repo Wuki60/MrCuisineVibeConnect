@@ -1451,5 +1451,17 @@
   "Déjà dans la liste": "Already on the list",
   "Ajouter": "Add",
   "Par auteur": "By author",
-  "Auteurs": "Authors"
+  "Auteurs": "Authors",
+  "Adresse du dépôt de mises à jour invalide": "Invalid update repository address",
+  "Le dépôt de mises à jour a répondu %d": "The update repository returned %d",
+  "Réponse du dépôt de mises à jour illisible": "Unreadable update repository response",
+  "La source des mises à jour a changé. Vérifiez à nouveau.": "The update source changed. Check again.",
+  "Empreinte SHA-256 de la mise à jour incorrecte": "Incorrect update SHA-256 checksum",
+  "Connexion sécurisée au dépôt de mises à jour impossible": "Unable to establish a secure connection to the update repository",
+  "Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau.": "Update repository unreachable. Check the address and network.",
+  "Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque will download it from the configured repository, install it and restart (about a minute). The motor stays stopped during the operation.",
+  "Dépôt personnalisé": "Custom repository",
+  "Source des mises à jour": "Update source",
+  "Dépôt de mises à jour : %s": "Update repository: %s",
+  "Recherche dans le dépôt de mises à jour…": "Checking the update repository…"
 }

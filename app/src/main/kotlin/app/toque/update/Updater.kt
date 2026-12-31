@@ -11,8 +11,8 @@ import android.os.Looper
 import app.toque.ExtraRoots
 import app.toque.ToqueApp
 import app.toque.core.i18n.tr
+import app.toque.core.json.Json
 import app.toque.core.machine.RootShell
-import app.toque.core.robot.RobotProfiles
 import app.toque.core.update.Release
 import app.toque.core.update.Releases
 import app.toque.ui.MainActivity
@@ -21,6 +21,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLException
 
@@ -47,22 +48,36 @@ class Updater(private val context: Context) {
         get() = context.applicationInfo.flags and ApplicationInfo.FLAG_VM_SAFE_MODE != 0 ||
             ToqueApp.of(context).prefs.robot.isSmart
 
+    val repository: String get() = ToqueApp.of(context).prefs.updateRepository
+
     /** Dernière version publiée (lève [Failure] avec un message lisible). */
     fun latest(): Release {
-        val c = open(Releases.LATEST_URL, "application/vnd.github+json")
+        val source = repository
+        val mirror = source.isNotEmpty()
+        val url = try { Releases.latestUrl(source) } catch (_: IllegalArgumentException) {
+            throw Failure(tr("Adresse du dépôt de mises à jour invalide"))
+        }
+        val c = open(url, if (mirror) "application/json" else "application/vnd.github+json", mirror)
         try {
-            when (val code = c.responseCode) {
+            val status = c.responseCode
+            if (mirror && status != 200) throw Failure(tr("Le dépôt de mises à jour a répondu %d", status))
+            when (val code = status) {
                 200 -> {}
                 404 -> throw Failure(tr("Aucune version publiée sur GitHub pour l'instant"))
                 403, 429 -> throw Failure(tr("GitHub limite les vérifications : réessayez dans une heure"))
                 else -> throw Failure(tr("GitHub a répondu %d", code))
             }
             val text = c.inputStream.bufferedReader().use { it.readText() }
-            val r = try { Releases.parse(text, smartApk) } catch (e: IllegalArgumentException) { throw Failure(tr("Réponse GitHub illisible")) }
+            val r = try {
+                Releases.parse(text, smartApk, source)
+            } catch (e: Exception) {
+                if (e !is IllegalArgumentException && e !is Json.ParseException) throw e
+                throw Failure(if (mirror) tr("Réponse du dépôt de mises à jour illisible") else tr("Réponse GitHub illisible"))
+            }
             log.write("maj", "dernière version publiée : ${r.version} (installée : $installedVersion)")
             return r
         } catch (e: IOException) {
-            throw network(e)
+            throw network(e, mirror)
         } finally {
             c.disconnect()
         }
@@ -72,12 +87,15 @@ class Updater(private val context: Context) {
 
     /** Télécharge l'APK de la version et vérifie qu'il s'agit bien d'une version plus récente de Toque. */
     fun download(r: Release, progress: (Int) -> Unit): File {
+        if (r.repository != repository) throw Failure(tr("La source des mises à jour a changé. Vérifiez à nouveau."))
+        val mirror = r.repository.isNotEmpty()
         val url = r.apkUrl ?: throw Failure(tr("Cette version ne contient pas d'appli à installer"))
         val dir = File(context.cacheDir, "maj")
         dir.mkdirs()
         dir.listFiles()?.forEach { it.delete() }
         val file = File(dir, "Toque-${r.version}.apk")
-        val c = open(url, "application/octet-stream")
+        val c = open(url, "application/octet-stream", mirror)
+        val digest = r.apkSha256?.let { MessageDigest.getInstance("SHA-256") }
         try {
             if (c.responseCode != 200) throw Failure(tr("Téléchargement refusé (code %d)", c.responseCode))
             val total = if (r.apkSize > 0) r.apkSize else c.contentLength.toLong()
@@ -90,7 +108,9 @@ class Updater(private val context: Context) {
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
+                        digest?.update(buf, 0, n)
                         done += n
+                        if (r.apkSize > 0 && done > r.apkSize) throw Failure(tr("Téléchargement incomplet, réessayez"))
                         if (total > 0) {
                             val pct = (done * 100 / total).toInt().coerceIn(0, 100)
                             if (pct != shown) { shown = pct; progress(pct) }
@@ -102,13 +122,20 @@ class Updater(private val context: Context) {
                 file.delete()
                 throw Failure(tr("Téléchargement incomplet, réessayez"))
             }
+            if (digest != null && digest.digest().joinToString("") { "%02x".format(it) } != r.apkSha256) {
+                throw Failure(tr("Empreinte SHA-256 de la mise à jour incorrecte"))
+            }
+            if (r.repository != repository) throw Failure(tr("La source des mises à jour a changé. Vérifiez à nouveau."))
+            verify(file)
         } catch (e: IOException) {
             file.delete()
-            throw network(e)
+            throw network(e, mirror)
+        } catch (e: Exception) {
+            file.delete()
+            throw e
         } finally {
             c.disconnect()
         }
-        verify(file)
         log.write("maj", "téléchargée : ${file.name} (${file.length() / 1024} Ko)")
         return file
     }
@@ -118,6 +145,8 @@ class Updater(private val context: Context) {
         val pi = context.packageManager.getPackageArchiveInfo(file.path, 0)
         if (pi == null) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas une appli valide")) }
         if (pi.packageName != context.packageName) { file.delete(); throw Failure(tr("Le fichier téléchargé n'est pas Toque")) }
+        val smart = (pi.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_VM_SAFE_MODE != 0
+        if (smart != smartApk) throw Failure(tr("Cette version n'est pas compatible avec ce robot"))
         if (pi.versionCode <= installedCode) { file.delete(); throw Failure(tr("Cette version n'est pas plus récente que celle installée")) }
     }
 
@@ -175,20 +204,23 @@ class Updater(private val context: Context) {
         }
     }
 
-    private fun open(url: String, accept: String): HttpURLConnection {
+    private fun open(url: String, accept: String, mirror: Boolean): HttpURLConnection {
         val c = URL(url).openConnection() as HttpURLConnection
         // Les redirections suivies (github.com → release-assets…) gardent cette fabrique.
-        if (c is HttpsURLConnection) c.sslSocketFactory = ExtraRoots.socketFactory(context)
+        if (c is HttpsURLConnection && !mirror) c.sslSocketFactory = ExtraRoots.socketFactory(context)
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
-        c.instanceFollowRedirects = true
+        c.instanceFollowRedirects = !mirror
+        c.useCaches = false
         c.setRequestProperty("User-Agent", "Toque/$installedVersion (Android)")
         c.setRequestProperty("Accept", accept)
         return c
     }
 
-    private fun network(e: IOException): Failure {
+    private fun network(e: IOException, mirror: Boolean): Failure {
         log.write("maj", "réseau : $e")
+        if (mirror) return if (e is SSLException) Failure(tr("Connexion sécurisée au dépôt de mises à jour impossible"))
+            else Failure(tr("Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau."))
         return when (e) {
             is SSLException -> Failure(tr("Connexion sécurisée à GitHub impossible. Vérifiez la date et l'heure du robot."))
             else -> Failure(tr("Pas de connexion à GitHub. Vérifiez le Wi-Fi du robot."))
