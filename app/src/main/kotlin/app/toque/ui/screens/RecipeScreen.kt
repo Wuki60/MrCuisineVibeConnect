@@ -28,6 +28,7 @@ import app.toque.core.recipes.RecipeAdjustments
 import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.UserRecipes
 import app.toque.core.recipes.Step
+import app.toque.core.recipes.StepDurations
 import app.toque.core.recipes.Weigh
 import app.toque.core.recipes.adjusted
 import app.toque.core.recipes.corrected
@@ -671,6 +672,10 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             val ok = m.valid
             chips.addView(Ui.chip(c, m.summary, if (ok) Icon.Kind.POT else Icon.Kind.WARNING,
                 if (ok) Ui.ACCENT_INK else Ui.WARN, if (ok) Ui.ACCENT_DIM else Ui.WARN_DIM, 15f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+        }
+        if (s.timerSeconds > 0) {
+            chips.addView(Ui.chip(c, tr("Minuteur %s", StepDurations.label(s.timerSeconds)), Icon.Kind.TIMER,
+                Ui.TEXT2, Ui.SURFACE2, 15f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         }
         if (own != null && !own.trusted && s.machine != null) {
             chips.addView(Ui.chip(c, tr("Du téléphone : à vérifier"), Icon.Kind.PHONE, Ui.WARN, Ui.WARN_DIM, 15f))

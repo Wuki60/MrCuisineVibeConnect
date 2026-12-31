@@ -183,6 +183,8 @@ data class Step(
      * vérifier ». Un réglage importé, lui, se vérifie avec la première étape de sa série, qui le liste.
      */
     val reviewAlone: Boolean = false,
+    /** Optional non-machine kitchen timer for this step, in seconds (e.g. resting or baking time; 0: none). */
+    val timerSeconds: Int = 0,
 )
 
 data class Recipe(
@@ -256,6 +258,7 @@ object RecipeCodec {
             s.weigh?.let { w -> m["weigh"] = linkedMapOf("label" to w.label, "grams" to w.grams) }
             if (s.needsReview) m["needsReview"] = true
             if (s.reviewAlone) m["reviewAlone"] = true
+            if (s.timerSeconds > 0) m["timerSeconds"] = s.timerSeconds
             m
         },
     ).apply {
@@ -292,7 +295,9 @@ object RecipeCodec {
                 val g = wm.int("grams") ?: 0
                 if (g > 0) Weigh(wm.str("label").orEmpty(), g) else null
             }
-            if (text.isEmpty() && mc == null) null else Step(text, mc, w, s.bool("needsReview") ?: false, s.bool("reviewAlone") ?: false)
+            val timerSeconds = (s.int("timerSeconds") ?: 0).coerceIn(0, 24 * 3600)
+            if (text.isEmpty() && mc == null && timerSeconds == 0) null
+            else Step(text, mc, w, s.bool("needsReview") ?: false, s.bool("reviewAlone") ?: false, timerSeconds = timerSeconds)
         }
         return Recipe(
             id = id,
@@ -499,7 +504,7 @@ object RecipeRules {
 
     /** Une étape, comme l'éditeur d'étape du robot : du texte (ou un réglage, ou une pesée), une pesée de 1 à MAX_GRAMS. */
     fun step(s: Step, machines: Boolean = true): RecipeProblem? {
-        if (s.text.isBlank() && s.machine == null && s.weigh == null)
+        if (s.text.isBlank() && s.machine == null && s.weigh == null && s.timerSeconds <= 0)
             return RecipeProblem(STEP_EMPTY, "steps", -1, tr("Écrivez ce qu'il faut faire"))
         val w = s.weigh
         if (w != null && w.grams !in 1..RecipeAdjustments.MAX_GRAMS)

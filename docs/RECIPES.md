@@ -46,6 +46,7 @@ contenir plusieurs recettes.
 
 - `text` : ce qui s'affiche à l'écran.
 - `weigh` (facultatif) : la balance s'affiche avec la quantité à atteindre (`grams`) et un bip quand elle est atteinte.
+- `timerSeconds` (facultatif) : minuteur de cuisine en secondes (repos, cuisson au four…) proposé en un appui, sans démarrer le moteur ni la chauffe.
 - `machine` (facultatif) : le réglage que le bouton *Lancer* envoie.
 
 | Champ de `machine` | Contenu |

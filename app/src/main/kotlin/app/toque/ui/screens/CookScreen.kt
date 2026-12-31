@@ -150,9 +150,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private var lastLidOpen: Boolean? = null
     /** Dernier poids lu couvercle fermé : la tare n'est refaite que si rien n'avait été versé. */
     private var closedWeightG = 0
-    /** Durée écrite dans le texte des étapes à la main (« laisser reposer 10 min »), lue une fois ; 0 sans. */
+    /** Durée d'un minuteur d'étape (champ explicite `timerSeconds`, ou durée lue dans le texte à la main) ; 0 sans. */
     private val handSeconds: IntArray by lazy {
-        IntArray(recipe.steps.size) { i -> recipe.steps[i].let { st -> if (st.machine == null) StepDurations.find(st.text) ?: 0 else 0 } }
+        IntArray(recipe.steps.size) { i ->
+            recipe.steps[i].let { st ->
+                when {
+                    st.timerSeconds > 0 -> st.timerSeconds
+                    st.machine == null -> StepDurations.find(st.text) ?: 0
+                    else -> 0
+                }
+            }
+        }
     }
     private val finishFormat by lazy { android.text.format.DateFormat.getTimeFormat(c) }
     /** Minute de fin estimée affichée (-1 : rien, -2 : pas encore calculée). */
@@ -612,6 +620,14 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             startBtn = Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66, textSize = 23f) { launch() }
             panel.addView(startBtn)
         }
+        if (step.timerSeconds > 0) {
+            offerSeconds = step.timerSeconds
+            val box = FrameLayout(c)
+            offerBox = box
+            offerState = ""
+            panel.addView(box, Ui.lp(t = 8))
+            refreshOffer()
+        }
         if (m.program == StepProgram.MANUAL && aiProblem == null) {
             panel.addView(Ui.button(c, tr("Ajuster à la main"), Ui.Style.GHOST, height = 46, textSize = 16f) {
                 // Réglage adopté : la cuisson manuelle part de lui (sinon celui de la recette, comme avant).
@@ -692,7 +708,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun handPanel(step: Step) {
         val all = recipe.allIngredients
         val matched = StepIngredients.mentioned(all, step.text)
-        val seconds = StepDurations.find(step.text) ?: 0
+        val seconds = if (step.timerSeconds > 0) step.timerSeconds else StepDurations.find(step.text) ?: 0
         offerSeconds = seconds
         val noMachine = tr("Pas de réglage machine pour cette étape")
         if (matched.isEmpty() && seconds == 0) {
@@ -723,7 +739,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 val box = Ui.vertical(c, Gravity.CENTER)
                 box.addView(Icon(c, Icon.Kind.TIMER, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)))
                 box.addView(Ui.text(c, Ui.clock(seconds * 1000L), 44f, Ui.TEXT, Ui.LIGHT), Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
-                box.addView(Ui.text(c, tr("Durée lue dans l'étape"), 16f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
+                box.addView(Ui.text(c, if (step.timerSeconds > 0) tr("Minuteur de l'étape") else tr("Durée lue dans l'étape"), 16f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
                 panel.addView(box, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
             }
         }
