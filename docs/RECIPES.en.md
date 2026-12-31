@@ -46,6 +46,7 @@ recipes.
 
 - `text`: what the screen shows.
 - `weigh` (optional): the scale shows the amount to reach (`grams`) and beeps when it is reached.
+- `timerSeconds` (optional): kitchen timer in seconds (e.g. resting or baking time) offered as a one-tap timer button without starting the motor or heater.
 - `machine` (optional): the setting the *Start* button sends.
 
 | `machine` field | Content |
