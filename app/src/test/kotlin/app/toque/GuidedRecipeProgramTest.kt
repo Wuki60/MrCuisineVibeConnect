@@ -7,6 +7,7 @@ import app.toque.core.protocol.Direction
 import app.toque.core.machine.Accessory
 import app.toque.core.machine.JobState
 import app.toque.core.machine.Programs
+import app.toque.core.recipes.MachineChoice
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeSource
 import app.toque.core.recipes.Step
@@ -303,5 +304,30 @@ class GuidedRecipeProgramTest {
         activity.back()
         CookScreen(activity, r, 1).also { activity.push(it); idle(3) }
         assertTrue("réglage du téléphone", asks())
+    }
+    @Test fun machineChoicesRequireSelectionBeforeStartAndPersistLocally() {
+        val soft = MachineChoice("soft", "Mollet", StepMachine(StepProgram.MANUAL, 660, 1, 120))
+        val firm = MachineChoice("firm", "Dur", StepMachine(StepProgram.MANUAL, 780, 1, 120))
+        val unsafe = MachineChoice("bad", "Trop vite", StepMachine(StepProgram.MANUAL, 60, 8, 120))
+        val r = pain.copy(
+            id = "perso-eggs",
+            source = RecipeSource.USER,
+            steps = listOf(Step("Cuire les œufs.", machineChoices = listOf(soft, firm, unsafe), needsReview = true)),
+        )
+        app.prefs.confirmImportedSteps = false
+        start(r)
+        assertTrue("choix affiché sans valeur par défaut", findText(activity.window.decorView, "Choisissez le réglage") != null)
+        // The unsafe choice card is shown as non-clickable with its safety violation.
+        val unsafeCard = findText(activity.window.decorView, "Trop vite")!!.parent as android.view.View
+        assertFalse("choix dangereux non cliquable", unsafeCard.isClickable)
+        // Clicking a valid choice selects it and enables Start.
+        click("Dur")
+        assertTrue("réglage choisi affiché", findText(activity.window.decorView, "13 min") != null)
+        // Persisted in local adjustments without mutating the recipe.
+        assertEquals(firm, app.recipes.adjustmentsOf("perso-eggs").choiceFor(0, r.steps[0]))
+        // Reopening restores the persisted choice.
+        activity.back()
+        CookScreen(activity, r, 0).also { activity.push(it); idle(3) }
+        assertTrue("choix mémorisé restauré", findText(activity.window.decorView, "13 min") != null)
     }
 }

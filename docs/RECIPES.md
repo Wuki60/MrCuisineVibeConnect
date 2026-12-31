@@ -47,6 +47,7 @@ contenir plusieurs recettes.
 - `text` : ce qui s'affiche à l'écran.
 - `weigh` (facultatif) : la balance s'affiche avec la quantité à atteindre (`grams`) et un bip quand elle est atteinte.
 - `machine` (facultatif) : le réglage que le bouton *Lancer* envoie.
+- `machineChoices` (facultatif, à la place de `machine`) : liste d'alternatives nommées `[{"id": "soft", "label": "Mollet", "machine": {...}}, …]`. Aucune valeur par défaut n'est choisie automatiquement ; la personne choisit avant de lancer, et chaque option passe par les mêmes contrôles de compatibilité et de sécurité.
 
 | Champ de `machine` | Contenu |
 |---|---|

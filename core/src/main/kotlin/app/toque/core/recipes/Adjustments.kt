@@ -31,8 +31,10 @@ data class RecipeAdjustments(
     val servings: Int = 0,
     /** Réglages du propriétaire par étape : clé [OwnStepSettings.keys] (empreinte du texte) → réglage. */
     val steps: Map<String, OwnStepSetting> = emptyMap(),
+    /** Selected [MachineChoice.id] for steps with `machineChoices`, keyed by [choiceKey] (step index + revision fingerprint). */
+    val choices: Map<String, String> = emptyMap(),
 ) {
-    val isEmpty: Boolean get() = note.isBlank() && qty.isEmpty() && weigh.isEmpty() && servings == 0 && steps.isEmpty()
+    val isEmpty: Boolean get() = note.isBlank() && qty.isEmpty() && weigh.isEmpty() && servings == 0 && steps.isEmpty() && choices.isEmpty()
 
     fun withNote(text: String): RecipeAdjustments = copy(note = text.trim())
 
@@ -85,10 +87,25 @@ data class RecipeAdjustments(
         return if (kept.size == steps.size) this else copy(steps = kept)
     }
 
+    /** Stores or clears a user-selected [choiceId] for a `machineChoices` step without mutating the recipe. */
+    fun withChoice(stepIndex: Int, step: Step, choiceId: String?): RecipeAdjustments {
+        val key = choiceKey(stepIndex, step)
+        val clean = choiceId?.trim().orEmpty()
+        return copy(choices = if (clean.isEmpty() || step.machineChoices.none { it.id == clean }) choices - key else choices + (key to clean))
+    }
+
+    /** Returns the previously selected [MachineChoice] if still valid for this step's revision, or null. */
+    fun choiceFor(stepIndex: Int, step: Step): MachineChoice? {
+        if (step.machineChoices.isEmpty()) return null
+        val id = choices[choiceKey(stepIndex, step)] ?: return null
+        return step.machineChoices.firstOrNull { it.id == id }
+    }
+
     fun encode(): String {
         val m = linkedMapOf<String, Any?>("note" to note, "qty" to qty, "weigh" to weigh, "servings" to servings)
         // Absent sans réglage : les adaptations d'avant s'écrivent comme avant.
         if (steps.isNotEmpty()) m["steps"] = steps.mapValues { it.value.toMap() }
+        if (choices.isNotEmpty()) m["choices"] = choices
         return Json.write(m)
     }
 
@@ -117,6 +134,24 @@ data class RecipeAdjustments(
 
         fun weighKey(stepIndex: Int, originalGrams: Int): String = "$stepIndex:$originalGrams"
 
+        /** Fingerprint of a `machineChoices` step (index, text, and candidates); invalidates if the recipe changes. */
+        fun choiceKey(stepIndex: Int, step: Step): String {
+            val payload = buildString {
+                append(stepIndex).append('|').append(step.text.trim())
+                for (c in step.machineChoices) {
+                    val m = c.machine
+                    append('|').append(c.id).append('=').append(m.program.key).append('/')
+                        .append(m.seconds).append('/').append(m.speed).append('/').append(m.tempC)
+                        .append('/').append(if (m.reverse) 1 else 0).append('/').append(m.accessory.name)
+                        .append('/').append(m.pulses)
+                }
+            }
+            val digest = java.security.MessageDigest.getInstance("SHA-256").digest(payload.toByteArray(Charsets.UTF_8))
+            val sb = StringBuilder(16)
+            for (i in 0 until 8) sb.append(String.format(java.util.Locale.ROOT, "%02x", digest[i].toInt() and 0xff))
+            return "$stepIndex:$sb"
+        }
+
         /** Titre comparable d'une source à l'autre (casse, accents, apostrophes, ponctuation). */
         fun titleKey(title: String): String = QuantityLinks.norm(title)
 
@@ -136,7 +171,9 @@ data class RecipeAdjustments(
             // Une entrée illisible (clé ou réglage) est ignorée, les autres restent.
             val steps = LinkedHashMap<String, OwnStepSetting>()
             for ((k, v) in m["steps"].obj()) if (OwnStepSettings.isKey(k)) OwnStepSetting.fromMap(v)?.let { steps[k] = it }
-            return RecipeAdjustments(m.str("note")?.trim().orEmpty(), qty, weigh, people, steps)
+            val choices = LinkedHashMap<String, String>()
+            for ((k, v) in m["choices"].obj()) (v as? String)?.trim()?.takeIf { it.isNotEmpty() }?.let { choices[k] = it }
+            return RecipeAdjustments(m.str("note")?.trim().orEmpty(), qty, weigh, people, steps, choices)
         }
     }
 }

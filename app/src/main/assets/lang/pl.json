@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Już na liście",
   "Ajouter": "Dodaj",
   "Par auteur": "Według autora",
-  "Auteurs": "Autorzy"
+  "Auteurs": "Autorzy",
+  "Choisissez le réglage": "Wybierz ustawienie",
+  "Choisissez un réglage avant de lancer.": "Wybierz ustawienie przed uruchomieniem.",
+  "%d réglages au choix": "%d ustawienia do wyboru"
 }

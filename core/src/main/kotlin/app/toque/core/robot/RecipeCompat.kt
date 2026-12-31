@@ -30,11 +30,13 @@ object RecipeCompat {
         if (!intended)
             out += tr("prévue pour un autre robot (%s)", r.devices.joinToString())
         for (s in r.steps) {
-            val m = s.machine ?: continue
-            // Pour une fiche prévue pour un autre robot, contrôler aussi les combinaisons
-            // (par exemple vitesse et chauffe) et les durées avant de la proposer.
-            val why = stepReason(m, p) ?: if (supplement) m.violations(p).firstOrNull()?.message else null
-            if (why != null && why !in out) out += why
+            val machines = if (s.machine != null) listOf(s.machine) else s.machineChoices.map { it.machine }
+            for (m in machines) {
+                // Pour une fiche prévue pour un autre robot, contrôler aussi les combinaisons
+                // (par exemple vitesse et chauffe) et les durées avant de la proposer.
+                val why = stepReason(m, p) ?: if (supplement) m.violations(p).firstOrNull()?.message else null
+                if (why != null && why !in out) out += why
+            }
         }
         return out
     }

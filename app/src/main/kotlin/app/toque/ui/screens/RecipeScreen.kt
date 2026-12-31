@@ -672,6 +672,13 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             chips.addView(Ui.chip(c, m.summary, if (ok) Icon.Kind.POT else Icon.Kind.WARNING,
                 if (ok) Ui.ACCENT_INK else Ui.WARN, if (ok) Ui.ACCENT_DIM else Ui.WARN_DIM, 15f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
         }
+        if (s.machine == null && s.machineChoices.isNotEmpty()) {
+            val ok = s.machineChoices.all { it.machine.valid }
+            val labels = s.machineChoices.joinToString(" · ") { it.label }
+            chips.addView(Ui.chip(c, tr("%d réglages au choix", s.machineChoices.size) + " ($labels)",
+                if (ok) Icon.Kind.POT else Icon.Kind.WARNING,
+                if (ok) Ui.ACCENT_INK else Ui.WARN, if (ok) Ui.ACCENT_DIM else Ui.WARN_DIM, 15f), Ui.lp(Ui.WRAP, Ui.WRAP, r = 8))
+        }
         if (own != null && !own.trusted && s.machine != null) {
             chips.addView(Ui.chip(c, tr("Du téléphone : à vérifier"), Icon.Kind.PHONE, Ui.WARN, Ui.WARN_DIM, 15f))
         } else if (own != null) {
