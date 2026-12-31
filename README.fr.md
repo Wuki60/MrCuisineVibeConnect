@@ -325,6 +325,7 @@ distributions pas encore essayées.
   téléchargement de GitHub, Sectigo, Google) sont embarqués : les téléchargements HTTPS marchent sur le robot.
   Quand une nouvelle version sort, Toque le signale au démarrage ou en sortant de veille (au plus
   toutes les quelques heures, jamais pendant un programme) ; « Plus tard » attend le lendemain.
+  Un [dépôt de mises à jour auto-hébergé](docs/UPDATES.md) peut être choisi pour un robot sans accès direct à Internet.
 
 ## Réseau : ce que Toque contacte
 
@@ -338,7 +339,7 @@ s'arrête si vous les bloquez. Les téléphones (Toque Compagnon) n'utilisent qu
 | `mc-api.tecpal.com` | Recettes Lidl (catalogue, synchro de nuit) | Plus de nouvelles recettes Lidl ; celles déjà sur le robot restent |
 | `mc-web-content-cdn.tecpal.com` (servi par `mc-recipe-prod.b-cdn.net`, dont les adresses changent presque à chaque requête DNS) | Photos des recettes Lidl | Recettes sans photo |
 | `toqueapp.org`, `www.toqueapp.org` | Recettes de la communauté, compte toqueapp.org relié, favoris | Ni recettes de la communauté, ni compte |
-| `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | Mises à jour (*Réglages › Mises à jour*) | Aucune mise à jour proposée ; installer une nouvelle version depuis un PC |
+| `api.github.com`, `github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com` | Mises à jour (*Réglages › Mises à jour*) | Plus de mises à jour directes ; utiliser un [dépôt local](docs/UPDATES.md) ou installer depuis un PC |
 | `ipwho.is`, `get.geojs.io`, `ipapi.co`, `ip-api.com` (essayés l'un après l'autre) | Fuseau horaire automatique, d'après l'adresse Internet | Choisir le fuseau à la main (*Réglages › Langue et heure*) : Toque n'en contacte alors aucun |
 | Le serveur d'heure d'Android (NTP), puis `connectivitycheck.gstatic.com` et `ip-api.com` en HTTP simple | L'horloge : le robot n'a pas de pile d'horloge et démarre en 2010 ; tant que l'heure est fausse, les adresses en HTTPS sont refusées | Indiquer à Android un serveur d'heure que vous autorisez : `adb shell settings put global ntp_server <votre box>`, puis redémarrer le robot |
 | Votre serveur Mealie, si vous en avez réglé un | Recettes Mealie | Pas de recettes Mealie |

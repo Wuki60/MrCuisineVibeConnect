@@ -1,0 +1,15 @@
+services:
+  mirror:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: ["python", "-u", "/mirror.py", "/updates", "--interval", "21600"]
+    volumes:
+      - ./mirror.py:/mirror.py:ro
+      - ./updates:/updates
+  web:
+    image: nginx:alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    volumes:
+      - ./updates:/usr/share/nginx/html/updates:ro
