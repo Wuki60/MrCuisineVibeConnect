@@ -1451,5 +1451,20 @@
   "Déjà dans la liste": "Ja és a la llista",
   "Ajouter": "Afegeix",
   "Par auteur": "Per autor",
-  "Auteurs": "Autors"
+  "Auteurs": "Autors",
+  "Intensité : seulement avec une température": "Intensitat: només amb una temperatura",
+  "Intensité hors plage (%d à %d)": "Intensitat fora de rang (%d a %d)",
+  "Pétrin": "Pastadora",
+  "Pale à rissoler": "Pala de sofregir",
+  "E01 Couvercle ouvert : la base s'est arrêtée": "E01 Tapa oberta: la base s'ha aturat",
+  "E02 Bol retiré ou capteur de température non détecté : la base s'est arrêtée": "E02 Got retirat o sensor de temperatura no detectat: la base s'ha aturat",
+  "E03 Moteur bloqué : trop de contenu dans le bol. Réduisez la quantité ou coupez plus petit, puis relancez.": "E03 Motor bloquejat: massa contingut al got. Redueix la quantitat o talla més petit i torna a començar.",
+  "E04 Température trop haute : bol vide ou trop peu de contenu. Ajoutez des aliments.": "E04 Temperatura massa alta: got buit o amb molt poc. Afegeix aliments.",
+  "E05 Moteur trop chaud : laissez-le refroidir avant de relancer.": "E05 Motor massa calent: deixa'l refredar abans de tornar a començar.",
+  "E07 Changement de vitesse bloqué : arrêtez puis relancez.": "E07 Canvi de velocitat bloquejat: atura i torna a començar.",
+  "E08 Capteur de température du moteur non détecté : arrêtez puis relancez.": "E08 Sensor de temperatura del motor no detectat: atura i torna a començar.",
+  "E11 Vitesse au-dessus de 4 avec une température trop haute": "E11 Velocitat superior a 4 amb una temperatura massa alta",
+  "E12 Balance en surcharge : plus de 5 kg sur la base à l'allumage. Allégez puis rallumez.": "E12 Bàscula sobrecarregada: més de 5 kg sobre la base en engegar. Alleugereix i torna a engegar.",
+  "E19 La base n'a plus reçu de signe de vie de Toque : elle s'est arrêtée": "E19 La base ja no ha rebut senyals de Toque: s'ha aturat",
+  "Erreur de la base E%02d": "Error de la base E%02d"
 }

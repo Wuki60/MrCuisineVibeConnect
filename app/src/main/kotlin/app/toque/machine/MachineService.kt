@@ -159,6 +159,7 @@ class MachineService : Service() {
             transportFactory = factory,
             config = ControllerConfig(
                 staleIdleMs = if (real) prefs.robot.staleIdleMs else 1_500L,
+                freshMs = if (real) prefs.robot.freshMs else 800L, staleMs = if (real) prefs.robot.staleMs else 1_500L,
                 requireBowl = prefs.requireBowl, invertBowl = prefs.invertBowl, hotRamp = prefs.hotRamp,
                 bowlAutoZero = prefs.bowlAutoZero, emptyBowlG = prefs.emptyBowlG, bowlBitSeated = seated),
             // Cadence du robot pour la vraie base ; la démo et le jumeau parlent comme le Connect.

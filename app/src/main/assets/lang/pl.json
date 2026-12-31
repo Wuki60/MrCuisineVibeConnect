@@ -1451,5 +1451,20 @@
   "Déjà dans la liste": "Już na liście",
   "Ajouter": "Dodaj",
   "Par auteur": "Według autora",
-  "Auteurs": "Autorzy"
+  "Auteurs": "Autorzy",
+  "Intensité : seulement avec une température": "Intensywność: tylko z temperaturą",
+  "Intensité hors plage (%d à %d)": "Intensywność poza zakresem (%d do %d)",
+  "Pétrin": "Mieszadło do ciasta",
+  "Pale à rissoler": "Łopatka do smażenia",
+  "E01 Couvercle ouvert : la base s'est arrêtée": "E01 Pokrywa otwarta: podstawa się zatrzymała",
+  "E02 Bol retiré ou capteur de température non détecté : la base s'est arrêtée": "E02 Zdjęte naczynie lub nie wykryto czujnika temperatury: podstawa się zatrzymała",
+  "E03 Moteur bloqué : trop de contenu dans le bol. Réduisez la quantité ou coupez plus petit, puis relancez.": "E03 Silnik zablokowany: za dużo w naczyniu. Zmniejsz ilość lub pokrój drobniej i uruchom ponownie.",
+  "E04 Température trop haute : bol vide ou trop peu de contenu. Ajoutez des aliments.": "E04 Za wysoka temperatura: naczynie puste lub prawie puste. Dodaj jedzenie.",
+  "E05 Moteur trop chaud : laissez-le refroidir avant de relancer.": "E05 Silnik za gorący: odczekaj, aż ostygnie, zanim uruchomisz ponownie.",
+  "E07 Changement de vitesse bloqué : arrêtez puis relancez.": "E07 Zmiana prędkości zablokowana: zatrzymaj i uruchom ponownie.",
+  "E08 Capteur de température du moteur non détecté : arrêtez puis relancez.": "E08 Nie wykryto czujnika temperatury silnika: zatrzymaj i uruchom ponownie.",
+  "E11 Vitesse au-dessus de 4 avec une température trop haute": "E11 Prędkość powyżej 4 przy zbyt wysokiej temperaturze",
+  "E12 Balance en surcharge : plus de 5 kg sur la base à l'allumage. Allégez puis rallumez.": "E12 Waga przeciążona: ponad 5 kg na podstawie przy włączaniu. Odciąż i włącz ponownie.",
+  "E19 La base n'a plus reçu de signe de vie de Toque : elle s'est arrêtée": "E19 Podstawa przestała otrzymywać sygnał od Toque: zatrzymała się",
+  "Erreur de la base E%02d": "Błąd podstawy E%02d"
 }

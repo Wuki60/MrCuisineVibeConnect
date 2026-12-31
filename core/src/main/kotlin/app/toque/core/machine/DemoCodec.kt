@@ -25,8 +25,8 @@ class DemoCodec(val robot: BoardCodec) : BoardCodec by ConnectCodec {
 
     override fun accepts(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction,
-        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?,
-    ): Boolean = robot.accepts(operation, speed, temperatureLevel, direction, program, smartLevel, programCelsius)
+        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?, heatIntensity: Int?,
+    ): Boolean = robot.accepts(operation, speed, temperatureLevel, direction, program, smartLevel, programCelsius, heatIntensity)
 
     override val stopSettleMs: Long get() = robot.stopSettleMs
     override val tareOnlyAtRest: Boolean get() = robot.tareOnlyAtRest
@@ -34,8 +34,9 @@ class DemoCodec(val robot: BoardCodec) : BoardCodec by ConnectCodec {
 
     override fun encodeTx(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction, tare: Boolean, durationS: Int,
-        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?,
+        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?, heatIntensity: Int?,
     ): ByteArray {
+        // The simulated base has no intensity: it is checked by the robot's rules (accepts) only.
         if (program != null) {
             val level = Mcc.levelAtMost(programCelsius ?: program.targetCelsius)
             return Mcc.encodeTx(program.operation, program.speed.coerceIn(0, 10), level, program.direction, tare)

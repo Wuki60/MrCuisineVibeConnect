@@ -1451,5 +1451,20 @@
   "Déjà dans la liste": "Already on the list",
   "Ajouter": "Add",
   "Par auteur": "By author",
-  "Auteurs": "Authors"
+  "Auteurs": "Authors",
+  "Intensité : seulement avec une température": "Intensity: only with a temperature",
+  "Intensité hors plage (%d à %d)": "Intensity out of range (%d to %d)",
+  "Pétrin": "Kneading blade",
+  "Pale à rissoler": "Sauté blade",
+  "E01 Couvercle ouvert : la base s'est arrêtée": "E01 Lid open: the base stopped",
+  "E02 Bol retiré ou capteur de température non détecté : la base s'est arrêtée": "E02 Bowl removed or temperature sensor not detected: the base stopped",
+  "E03 Moteur bloqué : trop de contenu dans le bol. Réduisez la quantité ou coupez plus petit, puis relancez.": "E03 Motor blocked: too much in the bowl. Reduce the amount or cut smaller, then start again.",
+  "E04 Température trop haute : bol vide ou trop peu de contenu. Ajoutez des aliments.": "E04 Temperature too high: bowl empty or too little in it. Add food.",
+  "E05 Moteur trop chaud : laissez-le refroidir avant de relancer.": "E05 Motor too hot: let it cool down before starting again.",
+  "E07 Changement de vitesse bloqué : arrêtez puis relancez.": "E07 Speed change blocked: stop, then start again.",
+  "E08 Capteur de température du moteur non détecté : arrêtez puis relancez.": "E08 Motor temperature sensor not detected: stop, then start again.",
+  "E11 Vitesse au-dessus de 4 avec une température trop haute": "E11 Speed above 4 with too high a temperature",
+  "E12 Balance en surcharge : plus de 5 kg sur la base à l'allumage. Allégez puis rallumez.": "E12 Scale overloaded: more than 5 kg on the base at power-on. Lighten it, then switch on again.",
+  "E19 La base n'a plus reçu de signe de vie de Toque : elle s'est arrêtée": "E19 The base no longer heard from Toque: it stopped",
+  "Erreur de la base E%02d": "Base error E%02d"
 }

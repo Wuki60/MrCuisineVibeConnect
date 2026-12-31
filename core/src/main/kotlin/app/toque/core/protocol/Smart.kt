@@ -499,8 +499,8 @@ class SmartCodec(
     /** Vrai si [encodeTx] accepte ce réglage actif (mêmes règles, sans rien émettre). */
     override fun accepts(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction,
-        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?,
-    ): Boolean = refusal(operation, speed, temperatureLevel, direction, program, smartLevel, programCelsius) == null
+        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?, heatIntensity: Int?,
+    ): Boolean = heatIntensity == null && refusal(operation, speed, temperatureLevel, direction, program, smartLevel, programCelsius) == null
 
     private fun refusal(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction,
@@ -550,8 +550,9 @@ class SmartCodec(
     @Synchronized
     override fun encodeTx(
         operation: Operation, speed: Int, temperatureLevel: Int, direction: Direction, tare: Boolean, durationS: Int,
-        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?,
+        program: SmartProgram?, smartLevel: Int?, programCelsius: Int?, heatIntensity: Int?,
     ): ByteArray {
+        require(heatIntensity == null) { "intensité de chauffe absente du Smart" }
         refusal(operation, speed, temperatureLevel, direction, program, smartLevel, programCelsius)?.let { throw IllegalArgumentException(it) }
         if (operation == Operation.STOP) {
             lastActive = null

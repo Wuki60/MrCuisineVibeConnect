@@ -5,6 +5,8 @@ import app.toque.core.i18n.trKey
 import app.toque.core.machine.Accessory
 import app.toque.core.protocol.BoardCodec
 import app.toque.core.protocol.ConnectCodec
+import app.toque.core.protocol.K3502
+import app.toque.core.protocol.K3502Codec
 import app.toque.core.protocol.Mcc
 import app.toque.core.protocol.Smart
 import app.toque.core.protocol.SmartCodec
@@ -51,6 +53,16 @@ data class Capabilities(
     val measuresSpeed: Boolean = true,
     /** La base mesure toujours la température (le Smart : seulement après une chauffe). */
     val measuresTemperature: Boolean = true,
+    /**
+     * Heating intensity set by hand (K3502): the value the stock app suggests for a temperature in °C.
+     * Null: the robot has no such setting.
+     */
+    val heatIntensityFor: ((Int) -> Int)? = null,
+    /**
+     * The board takes any temperature to the degree (K3502): a manual setting outside Toque's table is
+     * sent as it is, its table level (the one just below) serving the safety rules only.
+     */
+    val exactCelsius: Boolean = false,
 ) {
     fun has(f: Feature): Boolean = f in features
 
@@ -94,6 +106,18 @@ class RobotProfile(
     val framePeriodMs: Long = 100,
     /** Silence maximal toléré au repos (sans cuisson ni Turbo) ; en marche/pause, staleMs (1,5 s) reste strict. */
     val staleIdleMs: Long = 1_500,
+    /**
+     * Freshness of the base status ([app.toque.core.machine.ControllerConfig.freshMs] and staleMs).
+     * The Lidl bases answer every frame; the K3502 base sends its status only once a second.
+     */
+    val freshMs: Long = 800,
+    val staleMs: Long = 1_500,
+    /**
+     * A stricter limit for the fastest speeds, on top of Toque's own (15 min above speed 6):
+     * speeds from [veryHighSpeedFrom] run at most [maxVeryHighSpeedMs]. Null: no such limit.
+     */
+    val veryHighSpeedFrom: Int? = null,
+    val maxVeryHighSpeedMs: Long = 0,
 ) {
     /** Nouveau codec (avec son propre compteur de séquence) pour une liaison. */
     fun newCodec(): BoardCodec = codecFactory()
@@ -181,6 +205,50 @@ object RobotProfiles {
         credit = "topes1 (R818 /dev/ttyS2), Flav974, Tidusneo24150",
         framePeriodMs = 200,
         staleIdleMs = 4_000,
+    )
+
+    /**
+     * Carbone K3502 (Tuya, "K30" family): protocol read from the stock app com.kitchenidea.k31 and
+     * from captures of 2026-12-11 (core/src/test/resources/k3502/).
+     * The stock app opens the serial port itself (no hardware service) and is the launcher: Android
+     * restarts it as soon as it is stopped, so it has to be disabled before Toque drives the base.
+     * Not in [ALL] yet: Toque cannot open its serial port without root so far (next pull request).
+     */
+    val K3502_PROFILE = RobotProfile(
+        id = "k3502",
+        brand = "Carbone",
+        name = "K3502",
+        models = listOf("K3502"),
+        serialDevice = "/dev/ttyS1",
+        baud = 9600,
+        vendorPackage = "com.kitchenidea.k31",
+        // No service of the stock app holds the port: this name matches none on purpose.
+        vendorHardwareService = "NoK3502HardwareService",
+        capabilities = Capabilities(
+            features = setOf(Feature.MANUAL, Feature.HEAT_NO_STIR),
+            // To the degree, like the stock app.
+            temperaturesC = (K3502.MIN_CELSIUS..K3502.MAX_CELSIUS).toList(),
+            exactCelsius = true,
+            reverse = false,
+            // Manual: butterfly whisk up to speed 4, kneading blade up to 3, sauté blade up to 2.
+            accessories = setOf(Accessory.BLADE, Accessory.WHISK, Accessory.KNEADER, Accessory.SAUTE),
+            measuresSpeed = false,
+            heatIntensityFor = K3502::powerFor,
+        ),
+        // Manual: speeds 8-10 for 2 minutes at most, then at least a minute of rest (the motor heats).
+        veryHighSpeedFrom = 8,
+        maxVeryHighSpeedMs = 2 * 60_000L,
+        // monsieur-cuisine.com only knows MC2.0 and MC3.0: the Connect's recipes.
+        lidlDevice = "MC2.0",
+        stockImport = false,
+        tested = false,
+        codecFactory = { K3502Codec(framePeriodMs = 200, commandsEnabled = { K3502.commandsSwitchOn() }) },
+        credit = "pippo73",
+        framePeriodMs = 200,
+        // One status a second: allow one lost status before refusing a start, two before stopping.
+        freshMs = 1_500,
+        staleMs = 3_000,
+        staleIdleMs = 3_000,
     )
 
     val ALL: List<RobotProfile> = listOf(MC_CONNECT, MC_SMART, MC_SMART_R818)

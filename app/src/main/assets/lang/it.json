@@ -1451,5 +1451,20 @@
   "Déjà dans la liste": "Già nella lista",
   "Ajouter": "Aggiungi",
   "Par auteur": "Per autore",
-  "Auteurs": "Autori"
+  "Auteurs": "Autori",
+  "Intensité : seulement avec une température": "Intensità: solo con una temperatura",
+  "Intensité hors plage (%d à %d)": "Intensità fuori intervallo (da %d a %d)",
+  "Pétrin": "Lama impastare",
+  "Pale à rissoler": "Lama soffriggere",
+  "E01 Couvercle ouvert : la base s'est arrêtée": "E01 Coperchio aperto: la base si è fermata",
+  "E02 Bol retiré ou capteur de température non détecté : la base s'est arrêtée": "E02 Boccale tolto o sensore di temperatura non rilevato: la base si è fermata",
+  "E03 Moteur bloqué : trop de contenu dans le bol. Réduisez la quantité ou coupez plus petit, puis relancez.": "E03 Motore bloccato: troppo contenuto nel boccale. Riduci la quantità o taglia più piccolo, poi riavvia.",
+  "E04 Température trop haute : bol vide ou trop peu de contenu. Ajoutez des aliments.": "E04 Temperatura troppo alta: boccale vuoto o con troppo poco. Aggiungi cibo.",
+  "E05 Moteur trop chaud : laissez-le refroidir avant de relancer.": "E05 Motore troppo caldo: lascialo raffreddare prima di riavviare.",
+  "E07 Changement de vitesse bloqué : arrêtez puis relancez.": "E07 Cambio di velocità bloccato: ferma e riavvia.",
+  "E08 Capteur de température du moteur non détecté : arrêtez puis relancez.": "E08 Sensore di temperatura del motore non rilevato: ferma e riavvia.",
+  "E11 Vitesse au-dessus de 4 avec une température trop haute": "E11 Velocità oltre 4 con temperatura troppo alta",
+  "E12 Balance en surcharge : plus de 5 kg sur la base à l'allumage. Allégez puis rallumez.": "E12 Bilancia sovraccarica: più di 5 kg sulla base all'accensione. Alleggerisci e riaccendi.",
+  "E19 La base n'a plus reçu de signe de vie de Toque : elle s'est arrêtée": "E19 La base non ha più ricevuto segni di vita da Toque: si è fermata",
+  "Erreur de la base E%02d": "Errore della base E%02d"
 }

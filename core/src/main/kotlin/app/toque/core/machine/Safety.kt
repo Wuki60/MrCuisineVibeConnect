@@ -11,7 +11,10 @@ import app.toque.core.protocol.SmartProgram
 /** Accessoire monté dans le bol : il limite la vitesse autorisée. */
 enum class Accessory(private val fr: String, val maxSpeed: Int) {
     BLADE(trKey("Lame"), 10),
-    WHISK(trKey("Fouet"), 4);
+    WHISK(trKey("Fouet"), 4),
+    // K3502 (manual of the K3501): kneading blade up to speed 3, sauté blade up to speed 2.
+    KNEADER(trKey("Pétrin"), 3),
+    SAUTE(trKey("Pale à rissoler"), 2);
 
     val label: String get() = tr(fr)
 }
@@ -39,11 +42,18 @@ data class Setting(
      * d'origine permet pour ce programme ([SmartProgram.allowsCelsius]) ; null = celle de la capture.
      */
     val programCelsius: Int? = null,
+    /**
+     * Heating intensity 0..10 chosen by hand, on boards that take it (K3502: the "power" byte of the
+     * stock app). Null: the board picks it from the temperature. Only with heating.
+     */
+    val heatIntensity: Int? = null,
 ) {
     val heated: Boolean get() = temperatureLevel > 0
     val temperatureC: Int get() = when {
         program != null -> programCelsius ?: program.targetCelsius
         smartLevel != null -> Smart.celsiusForLevel(smartLevel)
+        // K3502, manual: exact °C (programCelsius without a program).
+        programCelsius != null -> programCelsius
         else -> Mcc.celsiusForLevel(temperatureLevel)
     }
     val isRest: Boolean get() = operation == Operation.STOP || operation == Operation.SLEEP
@@ -206,8 +216,12 @@ object SafetyPolicy {
         // Trame capturée : programme automatique (PROGRAM), étape de Malaxer (KNEAD) ou de Saisir (TOAST).
         if (if (p == null) kind == JobKind.PROGRAM else kind != kindOf(p)) v += Violation("program", tr("Programme incohérent"))
         val pc = setting.programCelsius
-        if (pc != null && (p == null || !p.allowsCelsius(pc)))
+        if (pc != null && p != null && !p.allowsCelsius(pc))
             v += Violation("program", tr("Température impossible pour ce programme"))
+        // Without a program: an exact manual temperature (K3502), its level the one just below.
+        if (pc != null && p == null && (kind != JobKind.MANUAL || sl != null || pc <= 0 ||
+                setting.temperatureLevel == 0 || Mcc.levelAtMost(pc) != setting.temperatureLevel))
+            v += Violation("temp_range", tr("Température hors table"))
         if (p != null && (setting.speed != p.speed || setting.direction != p.direction ||
                 setting.temperatureLevel != p.toqueLevelFor(pc ?: p.targetCelsius) || sl != null))
             v += Violation("program", tr("Réglage fixe pour ce programme"))
@@ -293,9 +307,18 @@ object SafetyPolicy {
         val fastest = spec.phases.maxOfOrNull { it.setting.speed } ?: 0
         // Programme à étapes non cyclique (nettoyage long : 1 min 45 à vitesse 10 sur 17 min) : on
         // compte le seul temps passé au-dessus de la vitesse 6.
-        val highMs = if (spec.capturedSteps && !spec.cyclic)
+        val perPhase = spec.capturedSteps && !spec.cyclic
+        val highMs = if (perPhase)
             spec.phases.filter { it.setting.speed > 6 }.sumOf { minOf(it.durationMs, spec.totalMs) } else spec.totalMs
-        val base = if (fastest > 6 && highMs > Limits.MAX_MS_HIGH_SPEED) Limits.MAX_MS_HIGH_SPEED else Limits.MAX_MS_DEFAULT
+        var base = if (fastest > 6 && highMs > Limits.MAX_MS_HIGH_SPEED) Limits.MAX_MS_HIGH_SPEED else Limits.MAX_MS_DEFAULT
+        // Robot-specific limit for its fastest speeds (K3502: 2 min from speed 8), counted the same way.
+        val robot = app.toque.core.robot.RobotProfiles.active
+        val from = robot.veryHighSpeedFrom
+        if (from != null && fastest >= from) {
+            val veryHighMs = if (perPhase)
+                spec.phases.filter { it.setting.speed >= from }.sumOf { minOf(it.durationMs, spec.totalMs) } else spec.totalMs
+            if (veryHighMs > robot.maxVeryHighSpeedMs) base = minOf(base, robot.maxVeryHighSpeedMs)
+        }
         return when (spec.kind) {
             JobKind.KNEAD -> minOf(base, Limits.MAX_MS_KNEAD)
             JobKind.TOAST -> minOf(base, Limits.MAX_MS_TOAST)
@@ -395,11 +418,16 @@ object Programs {
         accessory: Accessory = Accessory.BLADE, hotBlendConfirmed: Boolean = false, label: String = JobKind.MANUAL.label,
         /** Smart : niveau de sa table (40 °C) ; [temperatureLevel] = niveau de Toque juste en dessous. */
         smartLevel: Int? = null,
+        /** K3502: heating intensity 1..10 chosen by hand; null = picked by the board's codec. */
+        heatIntensity: Int? = null,
+        /** K3502: °C to the degree outside Toque's table; [temperatureLevel] is the level just below. */
+        exactCelsius: Int? = null,
     ) = JobSpec(
         kind = JobKind.MANUAL,
         label = label,
         phases = listOf(Phase(Setting(manualOperation(speed, temperatureLevel), speed, temperatureLevel, manualDirection(speed, direction),
-            smartLevel = smartLevel), durationMs)),
+            smartLevel = smartLevel, heatIntensity = if (temperatureLevel > 0) heatIntensity else null,
+            programCelsius = if (temperatureLevel > 0) exactCelsius else null), durationMs)),
         totalMs = durationMs,
         cyclic = false,
         accessory = accessory,
