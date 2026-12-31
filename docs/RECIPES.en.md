@@ -45,6 +45,7 @@ recipes.
 ```
 
 - `text`: what the screen shows.
+- `group` (optional): section title shown above consecutive steps belonging to the same part (for example `"Dough"`, `"Sauce"`).
 - `weigh` (optional): the scale shows the amount to reach (`grams`) and beeps when it is reached.
 - `machine` (optional): the setting the *Start* button sends.
 

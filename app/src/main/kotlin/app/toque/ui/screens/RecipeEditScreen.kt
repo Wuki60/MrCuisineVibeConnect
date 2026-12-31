@@ -797,7 +797,7 @@ class StepEditScreen(
 
     private fun result(): Step {
         val g = grams.coerceIn(0, RecipeAdjustments.MAX_GRAMS)
-        return Step(text.trim(), machine, if (g > 0) Weigh(weighLabel(), g) else null, needsReview = false)
+        return Step(text.trim(), machine, if (g > 0) Weigh(weighLabel(), g) else null, needsReview = false, group = start.group)
     }
 
     private fun done() {

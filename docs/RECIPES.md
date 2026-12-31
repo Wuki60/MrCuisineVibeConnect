@@ -45,6 +45,7 @@ contenir plusieurs recettes.
 ```
 
 - `text` : ce qui s'affiche à l'écran.
+- `group` (facultatif) : titre de section affiché au-dessus d'une suite d'étapes (par exemple `"Pâte"`, `"Sauce"`).
 - `weigh` (facultatif) : la balance s'affiche avec la quantité à atteindre (`grams`) et un bip quand elle est atteinte.
 - `machine` (facultatif) : le réglage que le bouton *Lancer* envoie.
 

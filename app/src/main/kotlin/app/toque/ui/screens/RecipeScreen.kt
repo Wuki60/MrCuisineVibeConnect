@@ -349,7 +349,14 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             stepsList.addView(Ui.text(c, tr("Touchez une étape pour lui donner votre réglage du robot, sans copier la recette."), 16f, Ui.TEXT2)
                 .apply { setLineSpacing(0f, 1.12f) }, Ui.lp(t = 4))
         val owned = OwnStepSettings.owned(recipe, adjustments)
-        for ((i, s) in shown.steps.withIndex()) stepsList.addView(stepRow(i, s, owned[i]), Ui.lp(t = if (ownSettings) 6 else 12))
+        var lastGroup = ""
+        for ((i, s) in shown.steps.withIndex()) {
+            if (s.group.isNotBlank() && s.group != lastGroup) {
+                stepsList.addView(Ui.text(c, s.group, 17f, Ui.ACCENT_INK, Ui.MEDIUM), Ui.lp(t = if (i == 0) 6 else 16, b = 2))
+                lastGroup = s.group
+            }
+            stepsList.addView(stepRow(i, s, owned[i]), Ui.lp(t = if (ownSettings) 6 else 12))
+        }
     }
 
     /**

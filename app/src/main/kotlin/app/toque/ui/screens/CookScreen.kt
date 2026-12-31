@@ -438,7 +438,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             return
         }
         val step = recipe.steps[index]
-        counter.text = tr("ÉTAPE %d SUR %d", index + 1, n)
+        counter.text = tr("ÉTAPE %d SUR %d", index + 1, n) + if (step.group.isNotBlank()) " · ${step.group}" else ""
         showFinish(a.snapshot)
         text.text = step.text.ifBlank { step.machine?.summary ?: "" }
         val w = step.weigh
@@ -853,6 +853,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private fun continues(i: Int): Boolean {
         if (recipe.aiAssisted) return false
         val s = recipe.steps.getOrNull(i) ?: return false
+        val prevStep = recipe.steps.getOrNull(i - 1) ?: return false
+        if (s.group.isNotBlank() && s.group != prevStep.group) return false
         val written = s.machine ?: return false
         // Réglage tapé sur un téléphone, encore à vérifier : jamais enchaîné, il a sa propre carte. (Un réglage
         // importé à vérifier s'enchaîne comme avant : la première étape de la série le liste et se vérifie.)
