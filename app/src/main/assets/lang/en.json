@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Already on the list",
   "Ajouter": "Add",
   "Par auteur": "By author",
-  "Auteurs": "Authors"
+  "Auteurs": "Authors",
+  "Choisissez le réglage": "Choose setting",
+  "Choisissez un réglage avant de lancer.": "Choose a setting before starting.",
+  "%d réglages au choix": "%d settings to choose"
 }

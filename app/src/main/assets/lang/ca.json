@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Ja és a la llista",
   "Ajouter": "Afegeix",
   "Par auteur": "Per autor",
-  "Auteurs": "Autors"
+  "Auteurs": "Autors",
+  "Choisissez le réglage": "Trieu l'ajust",
+  "Choisissez un réglage avant de lancer.": "Trieu un ajust abans de començar.",
+  "%d réglages au choix": "%d ajustos a triar"
 }

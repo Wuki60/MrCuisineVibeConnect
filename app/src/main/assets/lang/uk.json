@@ -1451,5 +1451,8 @@
   "Déjà dans la liste": "Уже в списку",
   "Ajouter": "Додати",
   "Par auteur": "За автором",
-  "Auteurs": "Автори"
+  "Auteurs": "Автори",
+  "Choisissez le réglage": "Оберіть налаштування",
+  "Choisissez un réglage avant de lancer.": "Оберіть налаштування перед запуском.",
+  "%d réglages au choix": "%d варіанти налаштувань"
 }

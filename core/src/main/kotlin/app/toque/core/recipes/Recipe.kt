@@ -171,6 +171,13 @@ data class StepMachine(
 /** [originalGrams] : poids de la recette quand l'utilisateur l'a adapté (voir [RecipeAdjustments]) ; 0 sinon. Non enregistré. */
 data class Weigh(val label: String, val grams: Int, val originalGrams: Int = 0)
 
+/** One named machine setting candidate for a step with user-selectable settings. */
+data class MachineChoice(
+    val id: String,
+    val label: String,
+    val machine: StepMachine,
+)
+
 data class Step(
     val text: String,
     val machine: StepMachine? = null,
@@ -183,6 +190,8 @@ data class Step(
      * vérifier ». Un réglage importé, lui, se vérifie avec la première étape de sa série, qui le liste.
      */
     val reviewAlone: Boolean = false,
+    /** Optional named machine-setting alternatives; the user must choose one before starting (no default). */
+    val machineChoices: List<MachineChoice> = emptyList(),
 )
 
 data class Recipe(
@@ -217,7 +226,7 @@ data class Recipe(
     val smartSupplement: Boolean = false,
 ) {
     val aiAssisted: Boolean get() = aiGenerated || UserRecipes.isAi(id)
-    val machineSteps: Int get() = steps.count { it.machine != null }
+    val machineSteps: Int get() = steps.count { it.machine != null || it.machineChoices.isNotEmpty() }
     val allIngredients: List<Ingredient> get() = ingredients.flatMap { it.items }
 }
 
@@ -256,6 +265,9 @@ object RecipeCodec {
             s.weigh?.let { w -> m["weigh"] = linkedMapOf("label" to w.label, "grams" to w.grams) }
             if (s.needsReview) m["needsReview"] = true
             if (s.reviewAlone) m["reviewAlone"] = true
+            if (s.machineChoices.isNotEmpty()) m["machineChoices"] = s.machineChoices.map { c ->
+                linkedMapOf("id" to c.id, "label" to c.label, "machine" to machineMap(c.machine))
+            }
             m
         },
     ).apply {
@@ -292,7 +304,9 @@ object RecipeCodec {
                 val g = wm.int("grams") ?: 0
                 if (g > 0) Weigh(wm.str("label").orEmpty(), g) else null
             }
-            if (text.isEmpty() && mc == null) null else Step(text, mc, w, s.bool("needsReview") ?: false, s.bool("reviewAlone") ?: false)
+            val choices = if (mc != null) emptyList() else parseChoices(s["machineChoices"].list())
+            if (text.isEmpty() && mc == null && choices.isEmpty()) null
+            else Step(text, mc, w, s.bool("needsReview") ?: false, s.bool("reviewAlone") ?: false, machineChoices = choices)
         }
         return Recipe(
             id = id,
@@ -326,6 +340,22 @@ object RecipeCodec {
         "tempC" to mc.tempC, "reverse" to mc.reverse,
         "accessory" to mc.accessory.name.lowercase(), "pulses" to mc.pulses,
     )
+
+    /** Parses optional `machineChoices` entries, ignoring malformed items and duplicate ids. */
+    private fun parseChoices(raw: List<Any?>): List<MachineChoice> {
+        if (raw.isEmpty()) return emptyList()
+        val seen = HashSet<String>()
+        val out = ArrayList<MachineChoice>(raw.size)
+        for (entry in raw) {
+            val o = entry.obj()
+            val id = o.str("id")?.trim().orEmpty()
+            val label = o.str("label")?.trim().orEmpty()
+            val m = o["machine"]?.obj()?.let { parseMachine(it) } ?: continue
+            if (id.isEmpty() || label.isEmpty() || !seen.add(id)) continue
+            out += MachineChoice(id, label, m)
+        }
+        return out
+    }
 
     /** Un réglage lu au format de [machineMap] ; null si le programme est inconnu. */
     fun parseMachine(m: Map<String, Any?>): StepMachine? {
@@ -491,7 +521,9 @@ object RecipeRules {
         for ((i, s) in r.steps.withIndex()) {
             // Étape inchangée : gardée telle quelle ; une étape écrite ou modifiée passe par l'éditeur d'étape.
             val p = (if (s in kept) null else step(s, machines = false))
-                ?: if (machines) s.machine?.violations()?.firstOrNull()?.let { RecipeProblem(STEP_MACHINE, "steps", i, it.message) } else null
+                ?: if (machines) (listOfNotNull(s.machine) + s.machineChoices.map { it.machine })
+                    .firstNotNullOfOrNull { it.violations().firstOrNull() }
+                    ?.let { RecipeProblem(STEP_MACHINE, "steps", i, it.message) } else null
             if (p != null) return p.copy(step = i, field = "steps", message = tr("Étape %d : %s", i + 1, p.detail))
         }
         return null
@@ -499,12 +531,14 @@ object RecipeRules {
 
     /** Une étape, comme l'éditeur d'étape du robot : du texte (ou un réglage, ou une pesée), une pesée de 1 à MAX_GRAMS. */
     fun step(s: Step, machines: Boolean = true): RecipeProblem? {
-        if (s.text.isBlank() && s.machine == null && s.weigh == null)
+        if (s.text.isBlank() && s.machine == null && s.weigh == null && s.machineChoices.isEmpty())
             return RecipeProblem(STEP_EMPTY, "steps", -1, tr("Écrivez ce qu'il faut faire"))
         val w = s.weigh
         if (w != null && w.grams !in 1..RecipeAdjustments.MAX_GRAMS)
             return RecipeProblem(WEIGH_RANGE, "steps", -1, tr("Entrez un poids entre 1 et %d g", RecipeAdjustments.MAX_GRAMS))
-        if (machines) s.machine?.violations()?.firstOrNull()?.let { return RecipeProblem(STEP_MACHINE, "steps", -1, it.message) }
+        if (machines) (listOfNotNull(s.machine) + s.machineChoices.map { it.machine })
+            .firstNotNullOfOrNull { it.violations().firstOrNull() }
+            ?.let { return RecipeProblem(STEP_MACHINE, "steps", -1, it.message) }
         return null
     }
 }

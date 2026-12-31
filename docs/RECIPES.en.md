@@ -47,6 +47,7 @@ recipes.
 - `text`: what the screen shows.
 - `weigh` (optional): the scale shows the amount to reach (`grams`) and beeps when it is reached.
 - `machine` (optional): the setting the *Start* button sends.
+- `machineChoices` (optional, instead of `machine`): list of named alternatives `[{"id": "soft", "label": "Soft", "machine": {...}}, …]`. No default is chosen automatically; the user picks one before starting, and every candidate goes through the same compatibility and safety checks.
 
 | `machine` field | Content |
 |---|---|
