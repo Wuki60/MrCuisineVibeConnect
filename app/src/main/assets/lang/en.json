@@ -1451,5 +1451,7 @@
   "Déjà dans la liste": "Already on the list",
   "Ajouter": "Add",
   "Par auteur": "By author",
-  "Auteurs": "Authors"
+  "Auteurs": "Authors",
+  "Ensuite : %s": "Next: %s",
+  "Étapes suivantes": "Next steps"
 }

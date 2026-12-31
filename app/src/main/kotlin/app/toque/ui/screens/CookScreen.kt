@@ -36,6 +36,7 @@ import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.IngredientsCard
 import app.toque.ui.MainActivity
+import app.toque.ui.NextSteps
 import app.toque.ui.ProgressLine
 import app.toque.ui.Screen
 import app.toque.ui.TimerPanel
@@ -202,6 +203,9 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
     private lateinit var nextBtn: LinearLayout
     private lateinit var nextLabel: TextView
     private lateinit var ingredientsBtn: View
+    /** « Ensuite : … » : l'étape d'après, sur une ligne ; un appui ouvre la liste ([NextSteps]). */
+    private lateinit var upcoming: LinearLayout
+    private lateinit var upcomingText: TextView
 
     override fun build(): View {
         val root = Ui.vertical(c)
@@ -256,6 +260,17 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         weighBar = ProgressLine(c).apply { color = Ui.COOL }
         weighBox.addView(weighBar, Ui.lp(Ui.MATCH, Ui.u(8), t = 10))
         left.addView(weighBox, Ui.lp(t = 12))
+
+        upcoming = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        upcoming.setPadding(Ui.u(16), 0, Ui.u(12), 0)
+        upcoming.background = Ui.pressable(Ui.round(Ui.SURFACE, 16f), 16f)
+        upcoming.isClickable = true
+        upcoming.contentDescription = tr("Étapes suivantes")
+        upcoming.setOnClickListener { NextSteps.show(a, recipe, index) { machine(it) } }
+        upcomingText = Ui.ellipsize(Ui.text(c, "", 17f, Ui.TEXT2), 1)
+        upcoming.addView(upcomingText, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(8) })
+        upcoming.addView(Icon(c, Icon.Kind.CHEVRON, Ui.TEXT3), LinearLayout.LayoutParams(Ui.u(20), Ui.u(20)))
+        left.addView(upcoming, Ui.lp(Ui.MATCH, Ui.u(46), t = 10))
 
         val nav = Ui.horizontal(c)
         prevBtn = Ui.button(c, tr("Précédent"), Ui.Style.GHOST, Icon.Kind.BACK, height = 64, textSize = 20f, padH = 16) { go(index - 1) }
@@ -434,6 +449,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             ingredientsBtn.visibility = View.INVISIBLE
             text.text = tr("Cette recette ne contient pas d'étapes.")
             weighBox.visibility = View.GONE
+            upcoming.visibility = View.GONE
             panel.removeAllViews()
             return
         }
@@ -448,6 +464,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
                 if (w.label.isNotBlank()) " · ${w.label}" else ""
         }
         ingredientsBtn.visibility = if (step.machine != null && IngredientsCard.has(recipe)) View.VISIBLE else View.INVISIBLE
+        upcoming.visibility = if (index < n - 1) View.VISIBLE else View.GONE
+        upcomingText.text = tr("Ensuite : %s", NextSteps.line(recipe, index + 1) { machine(it) })
         Ui.setButtonEnabled(prevBtn, index > 0)
         nextLabel.text = if (index == n - 1) tr("Terminer") else tr("Suivant")
         buildPanel()
