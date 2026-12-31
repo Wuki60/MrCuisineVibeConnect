@@ -158,6 +158,20 @@ class NextStepsTest {
         waitFor("arrêt") { !app.machine.snapshot.running }
     }
 
+    /** Recettes Lidl : l'étiquette de la pesée est le début de la phrase ; elle n'est pas écrite deux fois. */
+    @Test fun aWeighLabelThatRepeatsTheStepIsNotWrittenTwice() {
+        start()
+        val text = "Verser 250 g de farine de blé tamisée dans le bol."
+        activity.push(CookScreen(activity, Recipe(id = "web-1", title = "Pâte", source = RecipeSource.IMPORTED, steps = listOf(
+            Step("Préparer le moule."), Step(text, weigh = Weigh(text.take(40), 250)), Step("Ajouter le sucre.", weigh = Weigh("sucre", 80)),
+        )), 0))
+        layout()
+        press("Ensuite : $text")
+        assertTrue(shows(text))
+        assertTrue(shows("80 g · sucre"))
+        assertFalse(all(decor).any { it.isShown && it.text.startsWith("250 g") })
+    }
+
     @Test fun theLastStepHasNothingAfterIt() {
         start()
         activity.push(CookScreen(activity, Recipe(id = "perso-fin", title = "Thé", source = RecipeSource.USER,

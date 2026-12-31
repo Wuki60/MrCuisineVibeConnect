@@ -5,6 +5,7 @@ import android.view.View
 import android.widget.LinearLayout
 import app.toque.core.i18n.tr
 import app.toque.core.recipes.Recipe
+import app.toque.core.recipes.Step
 import app.toque.core.recipes.StepMachine
 
 /**
@@ -16,8 +17,18 @@ object NextSteps {
     fun line(r: Recipe, i: Int, machine: (Int) -> StepMachine?): String {
         val s = r.steps.getOrNull(i) ?: return ""
         val w = s.weigh
-        return if (w != null && w.label.isNotBlank()) "${w.grams} g · ${w.label}"
+        return if (w != null && weighName(s).isNotEmpty()) "${w.grams} g · ${weighName(s)}"
         else s.text.trim().replace(Regex("\\s+"), " ").ifEmpty { machine(i)?.summary.orEmpty() }
+    }
+
+    /**
+     * Ce qu'on pèse ; vide si l'étiquette n'est que le début du texte de l'étape (recettes Lidl) : la phrase est déjà
+     * écrite. Les nombres ne comptent pas (portions, quantités adaptées).
+     */
+    private fun weighName(s: Step): String {
+        val label = s.weigh?.label?.trim().orEmpty()
+        fun plain(t: String) = t.lowercase().replace(Regex("[\\d.,/½¼¾⅓⅔\\s]+"), " ").trim()
+        return if (plain(s.text).startsWith(plain(label))) "" else label
     }
 
     /** Étapes après [index] ; [machine] : le réglage qui partira (adapté compris). */
@@ -48,8 +59,10 @@ object NextSteps {
         row.setPadding(0, Ui.u(10), 0, Ui.u(10))
         row.addView(Ui.text(a, "${i + 1}", 20f, Ui.TEXT3, Ui.MEDIUM), LinearLayout.LayoutParams(Ui.u(44), Ui.WRAP))
         val col = Ui.vertical(a)
-        s.weigh?.let { w ->
-            col.addView(Ui.text(a, "${w.grams} g" + if (w.label.isBlank()) "" else " · ${w.label}", 19f, if (w.originalGrams > 0) Ui.ACCENT else Ui.COOL, Ui.MEDIUM))
+        val name = weighName(s)
+        // Le poids seul n'apprend rien quand le texte le donne déjà (sauf adapté : il est en couleur).
+        s.weigh?.takeIf { it.originalGrams > 0 || name.isNotEmpty() || !Regex("(?<!\\d)${it.grams}(?!\\d)").containsMatchIn(s.text) }?.let { w ->
+            col.addView(Ui.text(a, "${w.grams} g" + if (name.isEmpty()) "" else " · $name", 19f, if (w.originalGrams > 0) Ui.ACCENT else Ui.COOL, Ui.MEDIUM))
         }
         if (s.text.isNotBlank()) col.addView(Ui.text(a, s.text.trim(), 18f, Ui.TEXT).apply { setLineSpacing(0f, 1.1f) })
         if (m != null) col.addView(Ui.text(a, m.summary, 16f, Ui.TEXT2), Ui.lp(t = 2))
