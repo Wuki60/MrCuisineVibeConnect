@@ -62,7 +62,11 @@ enum class StepProgram(val key: String, val kind: JobKind, val feature: Feature,
     SMOOTHIE("smoothie", JobKind.PROGRAM, Feature.SMOOTHIE),
     SOUS_VIDE("sous-vide", JobKind.PROGRAM, Feature.SOUS_VIDE, heated = true),
     SLOW_COOK("mijoter", JobKind.PROGRAM, Feature.SLOW_COOK, heated = true),
-    FERMENT("fermenter", JobKind.PROGRAM, Feature.FERMENT, heated = true);
+    FERMENT("fermenter", JobKind.PROGRAM, Feature.FERMENT, heated = true),
+    EGGS("oeufs", JobKind.PROGRAM, Feature.EGGS),
+    RICE("riz", JobKind.PROGRAM, Feature.RICE),
+    KETTLE("eau", JobKind.PROGRAM, Feature.KETTLE),
+    PREWASH("prelavage", JobKind.PROGRAM, Feature.PREWASH);
 
     val label: String get() = feature.label
 
@@ -98,6 +102,10 @@ data class StepMachine(
         StepProgram.SOUS_VIDE -> SmartProgram.SOUS_VIDE
         StepProgram.SLOW_COOK -> SmartProgram.MIJOTER_BRASSE
         StepProgram.FERMENT -> SmartProgram.FERMENTER_BRASSE
+        StepProgram.EGGS -> SmartProgram.EGGS
+        StepProgram.RICE -> SmartProgram.RICE
+        StepProgram.KETTLE -> SmartProgram.KETTLE
+        StepProgram.PREWASH -> SmartProgram.PRELAVAGE_V10
         else -> null
     }
 
@@ -110,8 +118,10 @@ data class StepMachine(
             StepProgram.KNEAD -> JobKind.KNEAD.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
             StepProgram.STEAM -> JobKind.STEAM.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
             StepProgram.TOAST -> JobKind.TOAST.label + " " + SafetyPolicy.formatDuration(seconds * 1000L)
-            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> buildString {
-                append(program.label).append(' ').append(SafetyPolicy.formatDuration(seconds * 1000L))
+            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.EGGS, StepProgram.RICE, StepProgram.KETTLE, StepProgram.PREWASH -> buildString {
+                val dur = if (program == StepProgram.PREWASH && seconds <= 0) SmartProgram.PRELAVAGE_V10.defaultS else seconds
+                append(program.label).append(' ').append(SafetyPolicy.formatDuration(dur * 1000L))
                 val c = programCelsius ?: smartProgram?.takeIf { program.heated }?.targetCelsius ?: 0
                 if (c > 0) append(" · ").append(c).append(" °C")
             }
@@ -142,6 +152,10 @@ data class StepMachine(
             StepProgram.SOUS_VIDE -> Programs.smartProgram(SmartProgram.SOUS_VIDE, ms, label, hotBlendConfirmed, programCelsius)
             StepProgram.SLOW_COOK -> Programs.smartMijoter(ms, label, programCelsius)
             StepProgram.FERMENT -> Programs.smartFermenter(ms, label, programCelsius)
+            StepProgram.EGGS -> Programs.smartProgram(SmartProgram.EGGS, ms, label, hotBlendConfirmed)
+            StepProgram.RICE -> Programs.smartProgram(SmartProgram.RICE, ms, label, hotBlendConfirmed)
+            StepProgram.KETTLE -> Programs.smartProgram(SmartProgram.KETTLE, ms, label, hotBlendConfirmed)
+            StepProgram.PREWASH -> Programs.smartPrelavage(label)
         }
     }
 
@@ -331,9 +345,11 @@ object RecipeCodec {
     fun parseMachine(m: Map<String, Any?>): StepMachine? {
         val program = StepProgram.of(m.str("program")) ?: return null
         val acc = Accessory.values().firstOrNull { it.name.equals(m.str("accessory"), true) } ?: Accessory.BLADE
+        val rawSeconds = (m.int("seconds") ?: 0).coerceAtLeast(0)
+        val seconds = if (program == StepProgram.PREWASH && rawSeconds == 0) SmartProgram.PRELAVAGE_V10.defaultS else rawSeconds
         return StepMachine(
             program = program,
-            seconds = (m.int("seconds") ?: 0).coerceAtLeast(0),
+            seconds = seconds,
             speed = m.int("speed") ?: 0,
             tempC = m.int("tempC") ?: 0,
             reverse = m.bool("reverse") ?: false,
@@ -518,7 +534,8 @@ fun StepMachine.toSetting(): Setting = Setting(
         StepProgram.TOAST -> Operation.TOAST
         StepProgram.TURBO -> Operation.TURBO
         // Programmes du Smart : réglage manuel indicatif (le programme envoie sa propre trame).
-        StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> Operation.STANDARD
+        StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+        StepProgram.EGGS, StepProgram.RICE, StepProgram.KETTLE, StepProgram.PREWASH -> Operation.STANDARD
     },
     speed, temperatureLevel, if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE,
 )

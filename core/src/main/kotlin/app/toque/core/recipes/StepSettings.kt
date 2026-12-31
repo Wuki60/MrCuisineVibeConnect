@@ -63,6 +63,10 @@ object StepSettings {
         StepProgram.SOUS_VIDE -> StepMachine(StepProgram.SOUS_VIDE, seconds = 3600, tempC = 60)
         StepProgram.SLOW_COOK -> StepMachine(StepProgram.SLOW_COOK, seconds = 2 * 3600, tempC = 90)
         StepProgram.FERMENT -> StepMachine(StepProgram.FERMENT, seconds = 8 * 3600, tempC = 40)
+        StepProgram.EGGS -> StepMachine(StepProgram.EGGS, seconds = SmartProgram.EGGS.defaultS)
+        StepProgram.RICE -> StepMachine(StepProgram.RICE, seconds = SmartProgram.RICE.defaultS)
+        StepProgram.KETTLE -> StepMachine(StepProgram.KETTLE, seconds = SmartProgram.KETTLE.defaultS)
+        StepProgram.PREWASH -> StepMachine(StepProgram.PREWASH, seconds = SmartProgram.PRELAVAGE_V10.defaultS)
     }
 
     /** Programme du Smart qui porte ce genre (bornes de son appli d'origine), ou null. */
@@ -72,6 +76,10 @@ object StepSettings {
         StepProgram.SOUS_VIDE -> SmartProgram.SOUS_VIDE
         StepProgram.SLOW_COOK -> SmartProgram.MIJOTER_BRASSE
         StepProgram.FERMENT -> SmartProgram.FERMENTER_BRASSE
+        StepProgram.EGGS -> SmartProgram.EGGS
+        StepProgram.RICE -> SmartProgram.RICE
+        StepProgram.KETTLE -> SmartProgram.KETTLE
+        StepProgram.PREWASH -> SmartProgram.PRELAVAGE_V10
         else -> null
     }
 
@@ -80,7 +88,8 @@ object StepSettings {
         StepProgram.STEAM -> tr("Mettez au moins 500 g d'eau dans le bol. 120 °C, la lame reste immobile.")
         StepProgram.TOAST -> tr("Dorer oignons, lardons, viandes à 130 °C, avec un brassage doux en sens inverse.")
         StepProgram.KNEAD -> tr("Pâtes à pain, pizza, brioche. Alterne sens inverse et normal à vitesse 4.")
-        StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT ->
+        StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+        StepProgram.EGGS, StepProgram.RICE, StepProgram.KETTLE, StepProgram.PREWASH ->
             tr("Programme du Monsieur Cuisine Smart, comme sur son appli d'origine.")
         else -> ""
     }
@@ -94,9 +103,15 @@ object StepSettings {
                 ManualLimits.MIN_SECONDS, (Limits.MAX_MS_DEFAULT / 1000).toInt())
             p == StepProgram.TURBO -> SettingKind(p, listOf(PULSES), d, minPulses = MIN_PULSES, maxPulses = MAX_PULSES)
             sp != null -> {
-                val step = if (sp.maxS <= 600) 10 else if (sp.maxS <= 3 * 3600) 5 * 60 else 15 * 60
-                SettingKind(p, if (p.heated) listOf(SECONDS, TEMP) else listOf(SECONDS), d, sp.minS, sp.maxS, step,
-                    if (p.heated) sp.minCelsius else 0, if (p.heated) sp.maxCelsius else 0, hint = hint(p))
+                val step = if (sp.maxS <= 600) 10 else if (sp.maxS <= 2400) 60 else if (sp.maxS <= 3 * 3600) 5 * 60 else 15 * 60
+                val adjustableTime = sp.minS < sp.maxS
+                val adjustableTemp = p.heated && sp.minCelsius < sp.maxCelsius
+                val params = ArrayList<String>(2).apply {
+                    if (adjustableTime) add(SECONDS)
+                    if (adjustableTemp) add(TEMP)
+                }
+                SettingKind(p, params, d, sp.minS, sp.maxS, if (adjustableTime) step else 0,
+                    if (adjustableTemp) sp.minCelsius else 0, if (adjustableTemp) sp.maxCelsius else 0, hint = hint(p))
             }
             else -> {
                 // Pétrir, vapeur, rissoler : durée seule, de un pas à la durée maximale du programme.

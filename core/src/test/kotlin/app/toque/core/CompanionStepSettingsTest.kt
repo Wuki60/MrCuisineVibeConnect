@@ -179,7 +179,7 @@ class CompanionStepSettingsTest {
         RobotProfiles.active = RobotProfiles.MC_SMART
         val f = Fixture()
         val s = f.editable().settings!!
-        assertEquals(listOf("manuel", "petrir", "vapeur", "rissoler", "turbo", "mixer", "smoothie", "sous-vide", "mijoter", "fermenter"),
+        assertEquals(listOf("manuel", "petrir", "vapeur", "rissoler", "turbo", "mixer", "smoothie", "sous-vide", "mijoter", "fermenter", "oeufs", "riz", "eau", "prelavage"),
             s.kinds.map { it.program })
         val sv = s.kind(StepProgram.SOUS_VIDE)!!
         assertEquals(listOf("seconds", "tempC"), sv.params)
