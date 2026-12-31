@@ -1451,5 +1451,17 @@
   "Déjà dans la liste": "Ja és a la llista",
   "Ajouter": "Afegeix",
   "Par auteur": "Per autor",
-  "Auteurs": "Autors"
+  "Auteurs": "Autors",
+  "Adresse du dépôt de mises à jour invalide": "Adreça del repositori d'actualitzacions no vàlida",
+  "Le dépôt de mises à jour a répondu %d": "El repositori d'actualitzacions ha respost %d",
+  "Réponse du dépôt de mises à jour illisible": "Resposta del repositori d'actualitzacions il·legible",
+  "La source des mises à jour a changé. Vérifiez à nouveau.": "La font d'actualitzacions ha canviat. Comprova-ho de nou.",
+  "Empreinte SHA-256 de la mise à jour incorrecte": "Suma de verificació SHA-256 de l'actualització incorrecta",
+  "Connexion sécurisée au dépôt de mises à jour impossible": "No es pot establir una connexió segura amb el repositori d'actualitzacions",
+  "Dépôt de mises à jour inaccessible. Vérifiez l'adresse et le réseau.": "Repositori d'actualitzacions inaccessible. Comprova l'adreça i la xarxa.",
+  "Toque va la télécharger depuis le dépôt configuré, l'installer puis redémarrer (environ une minute). Le moteur reste arrêté pendant l'opération.": "Toque baixarà la versió del repositori configurat, la instal·larà i es reiniciarà (aproximadament un minut). El motor roman aturat durant el procés.",
+  "Dépôt personnalisé": "Repositori personalitzat",
+  "Source des mises à jour": "Font d'actualitzacions",
+  "Dépôt de mises à jour : %s": "Repositori d'actualitzacions: %s",
+  "Recherche dans le dépôt de mises à jour…": "Cercant al repositori d'actualitzacions…"
 }

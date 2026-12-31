@@ -29,6 +29,7 @@ import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.time.ZoneLookup
 import app.toque.core.update.Release
+import app.toque.core.update.Releases
 import app.toque.keyboard.KeyboardJob
 import app.toque.keyboard.Keyboards
 import app.toque.recipes.LidlSync
@@ -119,6 +120,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private var upd = Upd.IDLE
     private var release: Release? = null
     private var updMessage = ""
+    private var updateSourceGeneration = 0
     private lateinit var accountText: TextView
     private lateinit var accountButtons: LinearLayout
     private lateinit var siteText: TextView
@@ -1060,6 +1062,38 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun updatesPage(p: LinearLayout) {
+        var custom = a.prefs.updateRepository.isNotEmpty()
+        val address = field(a.prefs.updateRepository, "http://192.168.1.20:8080/updates/").apply {
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
+        }
+        val source = dropdown(listOf("github" to "GitHub", "custom" to tr("Dépôt personnalisé")),
+            if (custom) "custom" else "github") {
+            custom = it == "custom"
+            address.visibility = if (custom) View.VISIBLE else View.GONE
+        }
+        p.addView(choice(tr("Source des mises à jour"), source), Ui.lp(t = 8, b = 8))
+        address.visibility = if (custom) View.VISIBLE else View.GONE
+        p.addView(address, Ui.lp(Ui.MATCH, Ui.u(54), b = 8))
+        val apply = Ui.button(c, tr("Appliquer"), Ui.Style.SECONDARY, height = 52) {
+            val next = try { if (custom) Releases.repositoryUrl(address.text.toString()) else "" }
+                catch (_: IllegalArgumentException) {
+                    a.toast(tr("Adresse du dépôt de mises à jour invalide"), Ui.WARN)
+                    return@button
+                }
+            a.hideKeyboard()
+            if (next != a.prefs.updateRepository) {
+                a.prefs.updateRepository = next
+                a.updates.sourceChanged()
+                updateSourceGeneration++
+                release = null
+                upd = Upd.IDLE
+                renderUpdate()
+            }
+        }
+        p.addView(apply, Ui.lp(Ui.WRAP, Ui.WRAP, b = 8))
+        address.setOnFocusChangeListener { _, has -> if (has && a.keyboardHeight > 0) Ui.revealInScroll(pane, address, apply) }
+        line(p)
         updText = Ui.text(c, "", 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }
         updButtons = Ui.horizontal(c)
         updBox = LinearLayout(c)
@@ -1579,8 +1613,10 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         val installed = tr("Version installée : %s", updater.installedVersion)
         updText.setTextColor(if (upd == Upd.ERROR) Ui.WARN else if (upd == Upd.AVAILABLE) Ui.TEXT else Ui.TEXT2)
         updText.text = when (upd) {
-            Upd.IDLE -> installed + "\n" + tr("Les nouvelles versions sont publiées sur GitHub.")
-            Upd.CHECKING -> installed + "\n" + tr("Recherche sur GitHub…")
+            Upd.IDLE -> installed + "\n" + (if (updater.repository.isEmpty()) tr("Les nouvelles versions sont publiées sur GitHub.")
+                else tr("Dépôt de mises à jour : %s", updater.repository))
+            Upd.CHECKING -> installed + "\n" + (if (updater.repository.isEmpty()) tr("Recherche sur GitHub…")
+                else tr("Recherche dans le dépôt de mises à jour…"))
             Upd.UP_TO_DATE -> installed + "\n" + tr("Toque est à jour.")
             Upd.AVAILABLE -> installed + "\n" + tr("Nouvelle version disponible : %s", r?.version) +
                 UpdateFlow.notes(r).let { if (it.isEmpty()) "" else "\n\n" + it }
@@ -1615,22 +1651,27 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         if (upd == Upd.CHECKING) return
         upd = Upd.CHECKING
         renderUpdate()
+        val generation = updateSourceGeneration
         Thread {
             try {
                 val r = updater.latest()
                 view.post {
+                    if (generation != updateSourceGeneration || r.repository != updater.repository) return@post
                     release = r
                     val newer = updater.isNewer(r)
                     a.updates.known(r, newer)
-                    upd = if (newer) Upd.AVAILABLE else Upd.UP_TO_DATE
+                    upd = if (newer && r.apkUrl == null) {
+                        updMessage = tr("Cette version ne contient pas d'appli à installer")
+                        Upd.ERROR
+                    } else if (newer) Upd.AVAILABLE else Upd.UP_TO_DATE
                     renderUpdate()
-                    if (upd == Upd.AVAILABLE) installUpdate()
+                    if (upd == Upd.AVAILABLE && r.apkUrl != null) installUpdate()
                 }
             } catch (e: Updater.Failure) {
-                view.post { upd = Upd.ERROR; updMessage = e.message ?: tr("Erreur"); renderUpdate() }
+                view.post { if (generation == updateSourceGeneration) { upd = Upd.ERROR; updMessage = e.message ?: tr("Erreur"); renderUpdate() } }
             } catch (e: Exception) {
                 a.app.log.crash("maj", e)
-                view.post { upd = Upd.ERROR; updMessage = tr("Erreur inattendue : %s", e.message); renderUpdate() }
+                view.post { if (generation == updateSourceGeneration) { upd = Upd.ERROR; updMessage = tr("Erreur inattendue : %s", e.message); renderUpdate() } }
             }
         }.start()
     }
@@ -1638,6 +1679,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     /** Propose l'installation dans une fenêtre (toujours visible, quelle que soit la famille ouverte). */
     private fun installUpdate() {
         val r = release ?: return
+        if (r.repository != updater.repository || r.apkUrl == null) return
         UpdateFlow.offer(a, r) { msg -> upd = Upd.ERROR; updMessage = msg; renderUpdate() }
     }
 

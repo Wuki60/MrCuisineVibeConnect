@@ -22,6 +22,7 @@ import app.toque.core.ring.RingLook
 import app.toque.core.machine.JobKind
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
+import app.toque.core.update.Releases
 import app.toque.machine.MachineService
 import app.toque.ui.KnobLight
 import app.toque.ui.MainActivity
@@ -550,6 +551,59 @@ class KnobLightAndSettingsTest {
         idle(3)
         assertTrue(activity.overlayKnob == null)
         assertEquals(titles.toSet(), shownTitles())
+    }
+
+    @Test fun updateRepositoryCanBeChangedAndClearsOldUpdate() {
+        val app = start()
+        val old = Releases.parse("""{"tag_name":"v9.0.0","assets":[{"name":"Toque-9.0.0.apk","browser_download_url":"https://example.invalid/Toque-9.0.0.apk"}]}""")
+        activity.updates.known(old, true)
+        app.prefs.lastUpdateCheckMs = 123L
+        app.prefs.updateAskedVersion = old.version
+        val settings = SettingsScreen(activity, SettingsScreen.Family.UPDATES)
+        activity.push(settings)
+        idle(3)
+        click(settings.pane, "GitHub")
+        click(shadowOf(app).latestPopupWindow.contentView, "Dépôt personnalisé")
+        val address = texts(settings.pane).filterIsInstance<EditText>().single { shown(it) }
+        assertTrue(shown(address))
+        address.setText("file:///tmp/updates")
+        click(address.parent as View, "Appliquer")
+        assertEquals("", app.prefs.updateRepository)
+        assertEquals(old, activity.updates.available)
+        address.setText("http://homeassistant.local:8123/local/toque-updates")
+        click(address.parent as View, "Appliquer")
+        val base = "http://homeassistant.local:8123/local/toque-updates/"
+        assertEquals(base, app.prefs.updateRepository)
+        assertEquals(0L, app.prefs.lastUpdateCheckMs)
+        assertEquals("", app.prefs.updateAskedVersion)
+        assertEquals(null, activity.updates.available)
+        activity.updates.known(old, true)
+        assertEquals(null, activity.updates.available)
+        assertTrue(texts(settings.pane).any { it.text.contains(base) })
+        click(settings.pane, "Dépôt personnalisé")
+        click(shadowOf(app).latestPopupWindow.contentView, "GitHub")
+        assertFalse(shown(address))
+        click(address.parent as View, "Appliquer")
+        assertEquals("", app.prefs.updateRepository)
+    }
+
+    @Test fun updateRepositoryRendersInFrench() = renderUpdateRepository("fr")
+
+    @Test fun updateRepositoryRendersInEnglish() = renderUpdateRepository("en")
+
+    private fun renderUpdateRepository(language: String) {
+        val app = org.robolectric.RuntimeEnvironment.getApplication() as ScreenshotApp
+        val base = "http://homeassistant.local:8123/local/toque-updates/"
+        app.prefs.language = language
+        app.prefs.updateRepository = base
+        I18n.select(language)
+        start()
+        val settings = SettingsScreen(activity, SettingsScreen.Family.UPDATES)
+        activity.push(settings)
+        idle(3)
+        assertTrue(onScreen(settings.pane, tr("Dépôt personnalisé")))
+        assertEquals(base, texts(settings.pane).filterIsInstance<EditText>().single { shown(it) }.text.toString())
+        shot("updates-custom-repository-$language")
     }
 
     @Test fun smartRecipesSwitchIsOnlyOnConnect() {

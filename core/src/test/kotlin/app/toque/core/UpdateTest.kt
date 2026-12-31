@@ -5,6 +5,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class UpdateTest {
@@ -65,4 +66,44 @@ class UpdateTest {
         assertNull(r.apkUrl)
         assertEquals("", r.notes)
     }
+
+    @Test fun repositoryUrls() {
+        assertEquals(Releases.LATEST_URL, Releases.latestUrl(""))
+        assertEquals("http://homeassistant.local:8123/local/toque/", Releases.repositoryUrl(" http://homeassistant.local:8123/local/toque/ "))
+        assertEquals("https://nas.example/updates/release.json", Releases.latestUrl("https://nas.example/updates"))
+        assertEquals("http://[::1]:8080/", Releases.repositoryUrl("http://[::1]:8080"))
+        for (invalid in listOf("", "nas.local", "file:///tmp", "http://", "http://user:pass@nas.local", "http://nas.local/updates?x=1", "http://nas.local/#x", "http://nas.local:99999")) {
+            assertThrows(IllegalArgumentException::class.java) { Releases.repositoryUrl(invalid) }
+        }
+    }
+
+    @Test fun mirrorUsesLocalNamesAndPreservesDigest() {
+        val digest = "ab".repeat(32)
+        val json = """{"tag_name":"v0.18.0","assets":[
+            {"name":"Toque-smart-0.18.0.apk","size":2,"browser_download_url":"https://outside.invalid/smart.apk"},
+            {"name":"Toque-0.18.0.apk","size":1,"digest":"sha256:$digest","browser_download_url":"https://outside.invalid/connect.apk"}]}"""
+        val base = "http://homeassistant.local:8123/local/toque/"
+        val connect = Releases.parse(json, repository = base)
+        assertEquals(base, connect.repository)
+        assertEquals(base + "Toque-0.18.0.apk", connect.apkUrl)
+        assertEquals(digest, connect.apkSha256)
+        val smart = Releases.parse(json, smart = true, repository = base)
+        assertEquals(base + "Toque-smart-0.18.0.apk", smart.apkUrl)
+        assertNull(smart.apkSha256)
+        assertEquals("https://outside.invalid/connect.apk", Releases.parse(json).apkUrl)
+    }
+
+    @Test fun mirrorCannotSelectAnExternalPathOrWrongVersion() {
+        val base = "http://nas.local/updates/"
+        for (name in listOf("../Toque-0.18.0.apk", "https://outside.invalid/Toque-0.18.0.apk", "Toque-0.19.0.apk", "Toque-%2f0.18.0.apk")) {
+            val json = """{"tag_name":"v0.18.0","assets":[{"name":"$name"}]}"""
+            assertThrows(IllegalArgumentException::class.java) { Releases.parse(json, repository = base) }
+        }
+        val connectOnly = """{"tag_name":"v0.18.0","assets":[{"name":"Toque-0.18.0.apk"}]}"""
+        assertNull(Releases.parse(connectOnly, smart = true, repository = base).apkUrl)
+        assertEquals(base + "Toque-0.18.0.apk", Releases.parse(connectOnly, repository = base).apkUrl)
+        val badDigest = """{"tag_name":"v0.18.0","assets":[{"name":"Toque-0.18.0.apk","digest":"sha256:abc"}]}"""
+        assertThrows(IllegalArgumentException::class.java) { Releases.parse(badDigest, repository = base) }
+    }
+
 }
