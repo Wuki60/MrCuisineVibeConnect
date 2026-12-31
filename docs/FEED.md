@@ -24,7 +24,7 @@ Un **jeton Bearer** facultatif peut être renseigné :
 
 ## Points d'accès
 
-Toque appelle `GET <base>/recipes?page=1&perPage=100` (puis `page=2`, … jusqu'à 50 pages / 5 000
+Toque appelle `GET <base>/recipes?page=1&perPage=100` (puis `page=2`, … jusqu'à 250 pages / 25 000
 recettes). Deux formats de réponse sont acceptés.
 
 ### 1. Index paginé + fiche par recette (recommandé pour les grands flux)

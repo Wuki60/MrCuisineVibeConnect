@@ -310,7 +310,10 @@ class FeedSync(
 
     class Stopped : Exception()
 
-    fun run(stop: () -> Boolean = { false }): Result {
+    fun run(
+        stop: () -> Boolean = { false },
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
+    ): Result {
         val profile = robot()
         val present = store.feedIds()
         val index = HashMap(store.index)
@@ -341,18 +344,22 @@ class FeedSync(
                 val tid = FeedRecipes.toqueId(s.id)
                 tid != null && (tid !in present || index[s.id] != s.stamp)
             }
+            var processed = 0
+            if (todo.isNotEmpty()) onProgress(0, todo.size)
             val batch = ArrayList<Recipe>(BATCH)
             fun flush() {
                 if (batch.isEmpty()) return
                 store.save(batch)
                 store.index = HashMap(index)
                 batch.clear()
+                onProgress(processed, todo.size)
             }
             for (s in todo) {
                 if (stop()) {
                     flush()
                     throw Stopped()
                 }
+                processed++
                 val raw = s.inlineRecipe ?: try {
                     client.recipe(s.id)
                 } catch (e: FeedClient.FeedException) {
@@ -375,6 +382,7 @@ class FeedSync(
                 if (batch.size >= BATCH) flush()
             }
             flush()
+            if (todo.isNotEmpty()) onProgress(processed, todo.size)
             if (complete) {
                 val keep = HashSet<String>()
                 for (id in listed.keys) {
@@ -415,7 +423,7 @@ class FeedSync(
 
     companion object {
         private const val BATCH = 20
-        /** 50 pages of 100: up to 5 000 recipes. */
-        private const val MAX_PAGES = 50
+        /** 250 pages of 100: up to 25 000 recipes. */
+        private const val MAX_PAGES = 250
     }
 }

@@ -1478,5 +1478,6 @@
   "Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.": "Toque creates a copy of this recipe in My recipes, as shown, for you to edit. The recipe stays as it is on your server.",
   "Recevoir les recettes Lidl": "Receive Lidl recipes",
   "Recettes Lidl retirées": "Lidl recipes removed",
-  "Catalogue Lidl désactivé": "Lidl catalogue disabled"
+  "Catalogue Lidl désactivé": "Lidl catalogue disabled",
+  "Aucune recette pour l'instant.\nRéglages › Recettes.": "No recipes yet.\nSettings › Recipes."
 }

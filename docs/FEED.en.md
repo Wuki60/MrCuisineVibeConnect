@@ -24,7 +24,7 @@ An optional **Bearer token** can be configured:
 
 ## Endpoints
 
-Toque requests `GET <base>/recipes?page=1&perPage=100` (then `page=2`, … up to 50 pages / 5,000
+Toque requests `GET <base>/recipes?page=1&perPage=100` (then `page=2`, … up to 250 pages / 25,000
 recipes). Two response shapes are supported.
 
 ### 1. Paginated index + per-recipe endpoint (recommended for larger feeds)

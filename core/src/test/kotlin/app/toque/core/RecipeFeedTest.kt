@@ -286,4 +286,27 @@ class RecipeFeedTest {
         assertEquals(RecipeChip.IMPORTED, cleared.origin)
         assertFalse(cleared.isOn(RecipeChip.FEED))
     }
+
+    @Test fun syncReportsLiveProgressAcrossTodoRecipes() {
+        val f = Fake()
+        f.replies["/recipes?page=1"] = """{
+          "format": "toque-feed-1",
+          "total": 2,
+          "hasNext": false,
+          "items": [
+            {"id": "a", "revision": "1"},
+            {"id": "b", "revision": "1"}
+          ]
+        }"""
+        f.replies["/recipes/a"] = guidedJson
+        f.replies["/recipes/b"] = guidedJson
+        val store = Store()
+        val steps = ArrayList<Pair<Int, Int>>()
+        val res = FeedSync(FeedClient(BASE, TOKEN, f), store)
+            .run(onProgress = { done, total -> steps += done to total })
+        assertTrue(res.ok)
+        assertEquals(2, res.added)
+        assertEquals(0 to 2, steps.first())
+        assertEquals(2 to 2, steps.last())
+    }
 }

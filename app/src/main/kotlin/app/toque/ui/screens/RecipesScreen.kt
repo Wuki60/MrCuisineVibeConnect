@@ -122,6 +122,7 @@ class RecipesScreen(
     private val visibleChipList = ArrayList<RecipeChip>()
     private val adapter = Adapter()
     private var unsub: (() -> Unit)? = null
+    private var unsubFeed: (() -> Unit)? = null
     private val runSearch = Runnable { search() }
     private val focusInput = Runnable { a.showKeyboard(input) }
     private val knob by lazy { KnobFocus(view, ListKnob()) }
@@ -617,6 +618,8 @@ class RecipesScreen(
         emptyText.text = when {
             !resultsLoaded -> tr("Chargement…")
             offer -> tr("Aucune recette adaptée")
+            none && a.app.feed.busy -> a.app.feed.progressText.ifEmpty { tr("Synchronisation en cours…") }
+            none && !a.prefs.lidlEnabled -> tr("Aucune recette pour l'instant.\nRéglages › Recettes.")
             none && a.prefs.mode == Prefs.Mode.HARDWARE ->
                 tr("Les recettes Lidl apparaîtront après la première synchronisation.\nRéglages › Recettes › Lidl › Synchroniser.")
             none -> tr("Les recettes Lidl apparaîtront après la première synchronisation, une fois Toque installé sur le robot.")
@@ -678,6 +681,7 @@ class RecipesScreen(
         showLitChip()
         search()
         unsub = a.app.recipes.onChange { buildChips(); search() }
+        unsubFeed = a.app.feed.onChange { if (a.app.recipes.count == 0) refreshEmpty() }
         if (focusSearch && !focusedOnce) {
             focusedOnce = true
             view.postDelayed(focusInput, 150)
@@ -689,6 +693,8 @@ class RecipesScreen(
         view.removeCallbacks(runSearch)
         enterScroll()
         unsub?.invoke()
+        unsubFeed?.invoke()
+        unsubFeed = null
     }
 
     override fun onKnob(delta: Int): Boolean {

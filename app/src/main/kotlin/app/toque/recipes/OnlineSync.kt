@@ -441,11 +441,11 @@ class OnlineSync(
             for (e in repo.index.entries) {
                 val clean = e.image.substringAfterLast('/').substringBefore('?')
                 if (clean.isEmpty()) continue
-                val isOther = app.toque.core.recipes.UserRecipes.isUser(e.id) ||
-                    app.toque.core.recipes.CommunityRecipes.isCommunity(e.id) ||
-                    app.toque.core.mealie.MealieRecipes.isMealie(e.id) ||
-                    app.toque.core.tandoor.TandoorRecipes.isTandoor(e.id) ||
-                    app.toque.core.feed.FeedRecipes.isFeed(e.id)
+                val isOther = UserRecipes.isUser(e.id) ||
+                    CommunityRecipes.isCommunity(e.id) ||
+                    MealieRecipes.isMealie(e.id) ||
+                    TandoorRecipes.isTandoor(e.id) ||
+                    FeedRecipes.isFeed(e.id)
                 if (isOther) keptImages += clean else lidlImages += clean
             }
             repo.removeAllExcept(emptySet())

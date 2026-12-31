@@ -769,7 +769,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         }
         val last = prefs.feedLastResult
         val first = when {
-            f.busy -> tr("Synchronisation en cours…")
+            f.busy -> f.progressText.ifEmpty { tr("Synchronisation en cours…") }
             last.isEmpty() -> tr("Jamais synchronisé")
             else -> tr("Dernière synchro le %s", lastLine(last, prefs.feedLastLang, prefs.feedLastMs))
         }

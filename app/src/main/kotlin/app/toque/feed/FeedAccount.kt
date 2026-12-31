@@ -43,6 +43,9 @@ class FeedAccount(private val app: ToqueApp) {
 
     /** Sync in progress (button disabled in the settings). */
     val busy: Boolean get() = running.get()
+    /** Live progress text during sync, empty when idle. */
+    @Volatile var progressText: String = ""
+        private set
 
     private val store = object : FeedSync.Store {
         override var index: Map<String, String>
@@ -110,9 +113,16 @@ class FeedAccount(private val app: ToqueApp) {
         changed()
         try {
             val base = prefs.feedUrl
+            progressText = tr("Synchronisation en cours…")
             val r = try {
                 FeedSync(FeedClient(base, prefs.feedToken, transport), store) { prefs.robot }
-                    .run { !prefs.feedLinked || prefs.feedUrl != base }
+                    .run(
+                        stop = { !prefs.feedLinked || prefs.feedUrl != base },
+                        onProgress = { done, total ->
+                            progressText = tr("Synchronisation en cours…") + " ($done / $total)"
+                            changed()
+                        },
+                    )
             } catch (e: Exception) {
                 app.log.crash("feed", e)
                 FeedSync.Result(false, 0, 0, 0, 0, 0, tr("Flux personnalisé : erreur (%s)", e.message ?: e.toString()))
@@ -131,6 +141,7 @@ class FeedAccount(private val app: ToqueApp) {
             app.log.write("feed", r.message)
             return r
         } finally {
+            progressText = ""
             running.set(false)
             changed()
         }
@@ -159,16 +170,17 @@ class FeedAccount(private val app: ToqueApp) {
             if (url.startsWith("http://") || url.startsWith("https://")) wanted[e.image] = url
         }
         var got = 0
-        var failed = 0
+        var consecutiveFailed = 0
         if (download && wanted.isNotEmpty()) {
             val client = FeedClient(prefs.feedUrl, prefs.feedToken, transport)
             for ((name, url) in wanted) {
                 if (!prefs.feedLinked) break
                 if (File(dir, name).length() > 0) continue
                 if (!savePhoto(url, client.photoHeaders(url), File(dir, name))) {
-                    if (++failed >= 3) break
+                    if (++consecutiveFailed >= MAX_CONSECUTIVE_PHOTO_FAILURES) break
                     continue
                 }
+                consecutiveFailed = 0
                 got++
                 repo.photoSaved(name)
             }
@@ -192,7 +204,15 @@ class FeedAccount(private val app: ToqueApp) {
         }
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
-        if (bounds.outWidth <= 0) return false
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return false
+        val tmp = File(dest.parentFile, dest.name + ".part")
+        // Already a valid WebP within the max width: persist verbatim without CPU re-encoding.
+        if (isWebp(bytes) && bounds.outWidth <= MAX_WIDTH) {
+            FileOutputStream(tmp).use { it.write(bytes) }
+            if (tmp.renameTo(dest)) return true
+            tmp.delete()
+            return false
+        }
         var sample = 1
         while (bounds.outWidth / (sample * 2) >= MAX_WIDTH) sample *= 2
         var bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply { inSampleSize = sample }) ?: return false
@@ -201,7 +221,6 @@ class FeedAccount(private val app: ToqueApp) {
             if (scaled !== bmp) bmp.recycle()
             bmp = scaled
         }
-        val tmp = File(dest.parentFile, dest.name + ".part")
         @Suppress("DEPRECATION")
         FileOutputStream(tmp).use { bmp.compress(Bitmap.CompressFormat.WEBP, 82, it) }
         bmp.recycle()
@@ -209,6 +228,17 @@ class FeedAccount(private val app: ToqueApp) {
         tmp.delete()
         return false
     }
+
+    private fun isWebp(bytes: ByteArray): Boolean =
+        bytes.size >= 12 &&
+            bytes[0] == 'R'.code.toByte() &&
+            bytes[1] == 'I'.code.toByte() &&
+            bytes[2] == 'F'.code.toByte() &&
+            bytes[3] == 'F'.code.toByte() &&
+            bytes[8] == 'W'.code.toByte() &&
+            bytes[9] == 'E'.code.toByte() &&
+            bytes[10] == 'B'.code.toByte() &&
+            bytes[11] == 'P'.code.toByte()
 
     private fun readIndex(): Map<String, String> = try {
         if (!indexFile.exists()) emptyMap() else indexFile.readLines().mapNotNull { line ->
@@ -234,5 +264,6 @@ class FeedAccount(private val app: ToqueApp) {
 
     companion object {
         private const val MAX_WIDTH = 800
+        private const val MAX_CONSECUTIVE_PHOTO_FAILURES = 5
     }
 }
