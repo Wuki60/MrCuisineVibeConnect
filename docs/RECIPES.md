@@ -50,7 +50,7 @@ contenir plusieurs recettes.
 
 | Champ de `machine` | Contenu |
 |---|---|
-| `program` | `manuel`, `petrir`, `vapeur`, `rissoler`, `turbo` ; sur le Smart seulement : `mixer`, `smoothie`, `sous-vide`, `mijoter`, `fermenter` |
+| `program` | `manuel`, `petrir`, `vapeur`, `rissoler`, `turbo` ; sur le Smart seulement : `mixer`, `smoothie`, `sous-vide`, `mijoter`, `fermenter`, `oeufs`, `riz`, `eau`, `prelavage` |
 | `seconds` | durée en secondes |
 | `tempC` | température en °C (`manuel` et programmes chauffants du Smart) ; 0 : sans chauffe |
 | `speed` | vitesse 0 à 10 (`manuel`) |

@@ -497,11 +497,11 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             StepProgram.STEAM -> Icon.Kind.STEAM
             StepProgram.TOAST -> Icon.Kind.FLAME
             StepProgram.TURBO -> Icon.Kind.BOLT
-            StepProgram.MANUAL, StepProgram.SLOW_COOK -> Icon.Kind.POT
+            StepProgram.MANUAL, StepProgram.SLOW_COOK, StepProgram.RICE -> Icon.Kind.POT
             StepProgram.MIXER -> Icon.Kind.SPEED
-            StepProgram.SMOOTHIE -> Icon.Kind.DROP
+            StepProgram.SMOOTHIE, StepProgram.KETTLE, StepProgram.PREWASH -> Icon.Kind.DROP
             StepProgram.SOUS_VIDE -> Icon.Kind.THERMO
-            StepProgram.FERMENT -> Icon.Kind.TIMER
+            StepProgram.FERMENT, StepProgram.EGGS -> Icon.Kind.TIMER
         }
         badge.addView(Icon(c, kindIcon, Ui.ACCENT_INK), Ui.flp(Ui.u(28), Ui.u(28), Gravity.CENTER))
         head.addView(badge, LinearLayout.LayoutParams(Ui.u(48), Ui.u(48)).apply { rightMargin = Ui.u(12) })
@@ -511,7 +511,8 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             StepProgram.STEAM -> JobKind.STEAM.label
             StepProgram.TOAST -> JobKind.TOAST.label
             StepProgram.TURBO -> JobKind.TURBO.label
-            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> m.program.label
+            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.EGGS, StepProgram.RICE, StepProgram.KETTLE, StepProgram.PREWASH -> m.program.label
         }, 22f, Ui.TEXT, Ui.MEDIUM))
         // À vérifier : le titre le dit. Proposition : sans titre, la place va à ce que demande la
         // recette, au refus et au bouton.

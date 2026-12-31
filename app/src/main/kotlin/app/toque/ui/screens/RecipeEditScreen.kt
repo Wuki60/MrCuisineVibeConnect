@@ -760,15 +760,20 @@ class StepEditScreen(
                     { set(m.copy(seconds = (m.seconds + step).coerceAtMost(max))) }), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
                 box.addView(Ui.text(c, StepSettings.hint(m.program), 16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 10))
             }
-            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT -> {
+            StepProgram.MIXER, StepProgram.SMOOTHIE, StepProgram.SOUS_VIDE, StepProgram.SLOW_COOK, StepProgram.FERMENT,
+            StepProgram.EGGS, StepProgram.RICE, StepProgram.KETTLE, StepProgram.PREWASH -> {
                 // Bornes de l'appli d'origine du Smart pour ce programme.
                 val sp = StepSettings.smartProgram(m.program)!!
                 val step = StepSettings.kind(m.program).secondsStep
-                box.addView(Edit.label(c, tr("Durée")), Ui.lp(t = 10))
-                box.addView(Edit.stepper(c, Ui.clock(m.seconds * 1000L), m.seconds - step >= sp.minS, m.seconds + step <= sp.maxS,
-                    { set(m.copy(seconds = (m.seconds - step).coerceAtLeast(sp.minS))) },
-                    { set(m.copy(seconds = (m.seconds + step).coerceAtMost(sp.maxS))) }), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
-                if (m.program.heated) {
+                if (sp.minS < sp.maxS && step > 0) {
+                    box.addView(Edit.label(c, tr("Durée")), Ui.lp(t = 10))
+                    box.addView(Edit.stepper(c, Ui.clock(m.seconds * 1000L), m.seconds - step >= sp.minS, m.seconds + step <= sp.maxS,
+                        { set(m.copy(seconds = (m.seconds - step).coerceAtLeast(sp.minS))) },
+                        { set(m.copy(seconds = (m.seconds + step).coerceAtMost(sp.maxS))) }), Ui.lp(Ui.WRAP, Ui.WRAP, t = 6))
+                } else {
+                    box.addView(Ui.text(c, m.summary, 20f, Ui.ACCENT_INK, Ui.MEDIUM), Ui.lp(t = 10))
+                }
+                if (m.program.heated && sp.minCelsius < sp.maxCelsius) {
                     box.addView(Edit.label(c, tr("Température")), Ui.lp(t = 10))
                     box.addView(Edit.stepper(c, "${m.tempC} °C", m.tempC > sp.minCelsius, m.tempC < sp.maxCelsius,
                         { set(m.copy(tempC = (m.tempC - 1).coerceAtLeast(sp.minCelsius))) },

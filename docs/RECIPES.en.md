@@ -50,7 +50,7 @@ recipes.
 
 | `machine` field | Content |
 |---|---|
-| `program` | `manuel` (manual), `petrir` (knead), `vapeur` (steam), `rissoler` (toast), `turbo`; on the Smart only: `mixer`, `smoothie`, `sous-vide`, `mijoter` (slow cook), `fermenter` (ferment) |
+| `program` | `manuel` (manual), `petrir` (knead), `vapeur` (steam), `rissoler` (toast), `turbo`; on the Smart only: `mixer`, `smoothie`, `sous-vide`, `mijoter` (slow cook), `fermenter` (ferment), `oeufs` (eggs), `riz` (rice), `eau` (kettle), `prelavage` (pre-wash) |
 | `seconds` | duration in seconds |
 | `tempC` | temperature in °C (`manuel` and the Smart's heated programs); 0: no heating |
 | `speed` | speed 0 to 10 (`manuel`) |
