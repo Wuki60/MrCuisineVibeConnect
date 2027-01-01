@@ -1467,5 +1467,12 @@
   "Ou sur le robot": "Або на роботі",
   "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Вставте адресу сюди. Робот перевірить її перед збереженням.",
   "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Адресу збережено на роботі. Можете закрити цю сторінку.",
-  "Cela ne ressemble pas à une adresse.": "Це не схоже на адресу."
+  "Cela ne ressemble pas à une adresse.": "Це не схоже на адресу.",
+  "Auto": "Авто",
+  "Remplir": "Заповнити",
+  "Entière": "Ціле",
+  "Changer de photo toutes les": "Змінювати фото кожні",
+  "Ou en tournant la molette.": "Або поворотом коліщатка.",
+  "Cadrage": "Кадрування",
+  "Petite heure sur la photo": "Малий годинник на фото"
 }

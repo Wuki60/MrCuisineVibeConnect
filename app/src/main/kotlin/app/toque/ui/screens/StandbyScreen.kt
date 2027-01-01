@@ -63,6 +63,25 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
                 if (views[it] == Prefs.StandbyView.PHOTOS) a.push(PhotoUrlScreen(a))
                 else { p.standbyView = views[it]; render() }
             }))
+            if (p.standbyView.hasPhotos) {
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Changer de photo toutes les"), tr("Ou en tournant la molette."), pills(Standby.PHOTO_EVERY, p.standbyPhotoSeconds,
+                    { if (it < 60) tr("%d s", it) else tr("%d min", it / 60) }) {
+                    p.standbyPhotoSeconds = it
+                    render()
+                }))
+                val fits = Prefs.PhotoFit.values()
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Cadrage"), null, pills(fits.indices.toList(), p.standbyPhotoFit.ordinal, { fits[it].label }) {
+                    p.standbyPhotoFit = fits[it]
+                    render()
+                }))
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Petite heure sur la photo"), null, pills(listOf(0, 1), if (p.standbyPhotoClock) 1 else 0, { if (it == 1) tr("Oui") else tr("Non") }) {
+                    p.standbyPhotoClock = it == 1
+                    render()
+                }))
+            }
             if (p.standbyView != Prefs.StandbyView.NONE) {
                 rest.addView(Ui.divider(c))
                 rest.addView(row(tr("Luminosité"), null, pills(Standby.DIM_LEVELS, p.standbyBrightness, { if (it == 0) tr("Minimum") else tr("%d %%", it) }) {

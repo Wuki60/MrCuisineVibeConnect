@@ -79,6 +79,19 @@ class Prefs(context: Context) {
         }
     }
 
+    /** Une photo de la veille dans l'écran : en hauteur, entière, sinon remplie ; toujours remplie ; toujours entière. */
+    enum class PhotoFit(val key: String, private val fr: String) {
+        AUTO("auto", trKey("Auto")),
+        FILL("fill", trKey("Remplir")),
+        WHOLE("whole", trKey("Entière"));
+
+        val label: String get() = tr(fr)
+
+        companion object {
+            fun of(k: String?) = values().firstOrNull { it.key == k } ?: AUTO
+        }
+    }
+
     // --- Réglages partagés avec le processus :machine (commit synchrone) ---
 
     var mode: Mode
@@ -201,6 +214,14 @@ class Prefs(context: Context) {
     var standbyTo: Int by intPref("standbyTo", 0)
     /** Adresse qui rend une image à chaque demande (un serveur de photos de la maison), pour [StandbyView.PHOTOS]. */
     var standbyPhotoUrl: String by stringPref("standbyPhotoUrl", "")
+    /** Secondes entre deux photos de la veille. */
+    var standbyPhotoSeconds: Int by intPref("standbyPhotoSeconds", 60)
+    /** L'heure, en petit, dans un coin de la photo. */
+    var standbyPhotoClock: Boolean by boolPref("standbyPhotoClock", false)
+    var standbyPhotoFitKey: String by stringPref("standbyPhotoFit", PhotoFit.AUTO.key)
+    var standbyPhotoFit: PhotoFit
+        get() = PhotoFit.of(standbyPhotoFitKey)
+        set(v) { standbyPhotoFitKey = v.key }
     /** Pendant un programme, minutes sans geste avant que l'écran baisse sa luminosité (0 : jamais). */
     var jobDimMinutes: Int by intPref("jobDimMinutes", 0)
     /** Cette luminosité réduite, en pour cent ; 0 : la plus faible que l'écran sait tenir. */

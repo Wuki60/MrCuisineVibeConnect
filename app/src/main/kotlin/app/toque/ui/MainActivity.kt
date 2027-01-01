@@ -703,8 +703,9 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && standby.onKnob()) {
-            if (knobKind(event.keyCode) == PRESS) wakeKnobKeys += event.keyCode
+        val knob = knobKind(event.keyCode)
+        if (event.action == KeyEvent.ACTION_DOWN && standby.onKnob(turned = knob == -1 || knob == 1)) {
+            if (knob == PRESS) wakeKnobKeys += event.keyCode
             return true
         }
         // Programmes et Recettes agissent au relâchement : celui de l'appui qui réveille ne lance rien non plus.
@@ -789,7 +790,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_SCROLL && standby.onKnob()) return true
+        if (event.action == MotionEvent.ACTION_SCROLL && standby.onKnob(turned = true)) return true
         if (splash.shown) return true
         if (event.action == MotionEvent.ACTION_SCROLL) {
             // Encodeur rotatif (AXIS_SCROLL) ou molette (AXIS_VSCROLL)

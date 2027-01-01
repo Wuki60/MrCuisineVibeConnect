@@ -1467,5 +1467,12 @@
   "Ou sur le robot": "O en el robot",
   "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Pega la dirección aquí. El robot la prueba antes de guardarla.",
   "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Dirección guardada en el robot. Puedes cerrar esta página.",
-  "Cela ne ressemble pas à une adresse.": "Esto no parece una dirección."
+  "Cela ne ressemble pas à une adresse.": "Esto no parece una dirección.",
+  "Auto": "Auto",
+  "Remplir": "Llenar",
+  "Entière": "Entera",
+  "Changer de photo toutes les": "Cambiar de foto cada",
+  "Ou en tournant la molette.": "O girando el mando.",
+  "Cadrage": "Encuadre",
+  "Petite heure sur la photo": "Reloj pequeño en la foto"
 }

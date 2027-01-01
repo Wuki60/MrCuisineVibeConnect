@@ -1467,5 +1467,12 @@
   "Ou sur le robot": "Oder am Roboter",
   "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Füge die Adresse hier ein. Der Roboter prüft sie vor dem Speichern.",
   "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Adresse am Roboter gespeichert. Du kannst diese Seite schließen.",
-  "Cela ne ressemble pas à une adresse.": "Das sieht nicht wie eine Adresse aus."
+  "Cela ne ressemble pas à une adresse.": "Das sieht nicht wie eine Adresse aus.",
+  "Auto": "Auto",
+  "Remplir": "Füllen",
+  "Entière": "Ganz",
+  "Changer de photo toutes les": "Neues Foto alle",
+  "Ou en tournant la molette.": "Oder durch Drehen am Drehknopf.",
+  "Cadrage": "Bildausschnitt",
+  "Petite heure sur la photo": "Kleine Uhr auf dem Foto"
 }

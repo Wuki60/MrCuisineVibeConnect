@@ -1467,5 +1467,12 @@
   "Ou sur le robot": "Albo na robocie",
   "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Wklej tu adres. Robot sprawdzi go przed zapisaniem.",
   "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Adres zapisany na robocie. Możesz zamknąć tę stronę.",
-  "Cela ne ressemble pas à une adresse.": "To nie wygląda na adres."
+  "Cela ne ressemble pas à une adresse.": "To nie wygląda na adres.",
+  "Auto": "Auto",
+  "Remplir": "Wypełnij",
+  "Entière": "Całe",
+  "Changer de photo toutes les": "Zmiana zdjęcia co",
+  "Ou en tournant la molette.": "Albo obrotem pokrętła.",
+  "Cadrage": "Kadrowanie",
+  "Petite heure sur la photo": "Mały zegar na zdjęciu"
 }

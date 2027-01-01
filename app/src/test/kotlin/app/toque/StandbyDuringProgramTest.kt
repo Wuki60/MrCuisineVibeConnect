@@ -384,8 +384,9 @@ class StandbyDuringProgramTest {
         shot("57-reglages-veille-de-l-ecran")
 
         // Rien n'est coupé en largeur (avec les réglages de la veille au repos, la page défile), y compris dans les langues aux mots longs.
-        for (lang in listOf("fr", "de", "uk", "es", "ca", "en", "pl", "it", "pt-PT")) {
+        for (kind in listOf(Prefs.StandbyView.CLOCK, Prefs.StandbyView.PHOTOS)) for (lang in listOf("fr", "de", "uk", "es", "ca", "en", "pl", "it", "pt-PT")) {
             I18n.select(lang)
+            app.prefs.standbyView = kind
             val p = StandbyScreen(activity)
             activity.push(p)
             idle(3)
@@ -396,12 +397,13 @@ class StandbyDuringProgramTest {
                 assertTrue("$lang : « ${t.text} » dépasse à droite", t.right <= (t.parent as View).width)
                 for (line in 0 until t.layout.lineCount) assertEquals("$lang : « ${t.text} » abrégé", 0, t.layout.getEllipsisCount(line))
             }
-            if (lang == "de") shot("57c-reglages-veille-allemand")
-            if (lang == "pl") shot("57e-reglages-veille-polonais")
+            if (lang == "de") shot("57c-reglages-veille-allemand-" + kind.key)
+            if (lang == "pl") shot("57e-reglages-veille-polonais-" + kind.key)
             activity.back()
             idle(2)
         }
         I18n.select("fr")
+        app.prefs.standbyView = Prefs.StandbyView.CLOCK
 
         // De retour dans les réglages : la page Écran dit ce qui est réglé.
         activity.back()
@@ -429,6 +431,9 @@ class StandbyDuringProgramTest {
         assertTrue(activity.asleep)
         assertEquals("pendant un programme", 0.02f, brightness, 0.001f)
     }
+
+    /** Une heure affichée ; la minute peut changer pendant l'essai. */
+    private val CLOCK = Regex("\\d\\d?:\\d\\d")
 
     private fun images(v: View): List<android.widget.ImageView> =
         (if (v is android.widget.ImageView) listOf(v) else emptyList()) + if (v is ViewGroup) (0 until v.childCount).flatMap { images(v.getChildAt(it)) } else emptyList()
@@ -519,7 +524,7 @@ class StandbyDuringProgramTest {
             repeat(20) { idle() }
             assertTrue(activity.asleep)
             assertFalse("serveur absent : l'écran noir avec l'heure", photoShown())
-            assertEquals(MainActivity.now(), bigDigits().text.toString())
+            assertTrue(CLOCK.matches(bigDigits().text))
             assertEquals(0.02f, brightness, 0.001f)
         } finally {
             server.close()
@@ -578,7 +583,7 @@ class StandbyDuringProgramTest {
                     repeat(15) { idle() }
                     assertTrue(activity.asleep)
                     assertFalse(photoShown())
-                    assertEquals(MainActivity.now(), bigDigits().text.toString())
+                    assertTrue(CLOCK.matches(bigDigits().text))
                     touch()
                     assertFalse(activity.asleep)
                 }
@@ -633,6 +638,7 @@ class StandbyDuringProgramTest {
                 app.prefs.standbyMinutes = 2
                 app.prefs.standbyView = Prefs.StandbyView.PHOTOS
                 app.prefs.standbyPhotoUrl = server.url
+                app.prefs.standbyPhotoSeconds = 300
                 pass(150_000L)
                 waitFor("première photo") { photoShown() }
                 for (i in 1..180) {
@@ -651,6 +657,123 @@ class StandbyDuringProgramTest {
                 touch()
                 assertEquals(full, brightness, 0.001f)
             } finally { Standby.hourOfDay = hour }
+        }
+    }
+
+    private fun photoView() = images(decor).first { it.width == decor.width && it.height == decor.height }
+
+    private fun knobTurn(code: Int = KeyEvent.KEYCODE_DPAD_RIGHT) {
+        val t = SystemClock.uptimeMillis()
+        activity.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_DOWN, code, 0))
+        activity.dispatchKeyEvent(KeyEvent(t, t, KeyEvent.ACTION_UP, code, 0))
+        idle(3)
+    }
+
+    /** Le rythme choisi ; tourner la molette montre la suivante sans réveiller, l'appui réveille. */
+    @Test fun thePhotoChangesAtTheChosenPaceAndWithTheKnob() {
+        var ok = true
+        PhotoServer { if (ok) "200 OK" to jpeg(1600, 1000) else "500 Error" to ByteArray(0) }.use { server ->
+            start()
+            app.prefs.standbyMinutes = 2
+            app.prefs.standbyView = Prefs.StandbyView.PHOTOS
+            app.prefs.standbyPhotoUrl = server.url
+            assertEquals("par défaut, une minute", 60, app.prefs.standbyPhotoSeconds)
+            fun loaded(n: Int) { waitFor("demande $n") { server.asked.get() >= n }; repeat(10) { idle(); Thread.sleep(5) }; assertEquals(n, server.asked.get()) }
+            app.prefs.standbyPhotoSeconds = 30
+            pass(150_000L)
+            waitFor("première photo") { photoShown() }
+            var n = server.asked.get()
+            repeat(4) { pass(30_500L); loaded(++n) }
+            // Un tour de molette, à gauche ou à droite : la suivante, l'écran reste en veille et le délai repart.
+            app.prefs.standbyPhotoSeconds = 600
+            for (code in listOf(KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_LEFT)) {
+                val before = photoView().drawable
+                knobTurn(code)
+                loaded(++n)
+                waitFor("une autre photo") { photoView().drawable !== before }
+                assertTrue(activity.asleep)
+            }
+            pass(590_000L)
+            assertEquals("dix minutes, pas avant", n, server.asked.get())
+            pass(11_000L)
+            loaded(++n)
+            // Le serveur tombe : la photo reste, nouvel essai dans la minute et non dix minutes plus tard.
+            ok = false
+            knobTurn()
+            loaded(++n)
+            assertTrue(photoShown())
+            pass(61_000L)
+            loaded(++n)
+            ok = true
+            val old = photoView().drawable
+            pass(61_000L)
+            loaded(++n)
+            waitFor("revenue") { photoView().drawable !== old }
+            knobPress()
+            assertFalse("l'appui réveille", activity.asleep)
+            pass(700_000L - 600_000L)
+            assertEquals("plus rien après le réveil", n, server.asked.get())
+            // Sans photo à l'écran, tourner réveille comme avant.
+            app.prefs.standbyView = Prefs.StandbyView.CLOCK
+            pass(150_000L)
+            assertTrue(activity.asleep)
+            knobTurn()
+            assertFalse(activity.asleep)
+        }
+    }
+
+    /** L'heure dans un coin de la photo, sur un fond sombre ; avec un minuteur, au-dessus de lui. Et le cadrage. */
+    @Test fun theSmallClockAndTheFramingOfThePhoto() {
+        var size = 1600 to 1000
+        var white = true
+        fun photo() = java.io.ByteArrayOutputStream().also {
+            Bitmap.createBitmap(size.first, size.second, Bitmap.Config.ARGB_8888).apply { eraseColor(if (white) -1 else 0xFF000000.toInt()) }.compress(Bitmap.CompressFormat.JPEG, 90, it)
+        }.toByteArray()
+        PhotoServer { "200 OK" to photo() }.use { server ->
+            start()
+            app.prefs.standbyMinutes = 2
+            app.prefs.standbyView = Prefs.StandbyView.PHOTOS
+            app.prefs.standbyPhotoUrl = server.url
+            fun clock() = texts(decor).filter { shown(it) && CLOCK.matches(it.text) && it.textSize in 50f..54f }
+            pass(150_000L)
+            waitFor("photo") { photoShown() }
+            assertTrue("pas demandée", clock().isEmpty())
+            touch()
+            app.prefs.standbyPhotoClock = true
+            pass(150_000L)
+            waitFor("photo") { photoShown() }
+            for (w in listOf(true, false)) {
+                white = w
+                knobTurn()
+                repeat(20) { idle(); Thread.sleep(10) }
+                shot("42i-veille-photo-heure-" + if (w) "claire" else "sombre")
+                val t = clock().single()
+                val b = t.parent as View
+                assertTrue("son cadre", b.background != null)
+                assertTrue("dans le coin", b.x > 700 && b.y > 450 && b.x + b.width <= 1024 && b.y + b.height <= 600)
+            }
+            assertTrue(seen("Touchez l'écran pour reprendre").isEmpty())
+            touch()
+            Timers.of(activity).start("Riz", 60 * 60_000L)
+            pass(150_000L)
+            waitFor("photo") { photoShown() }
+            idle(5)
+            shot("42j-veille-photo-heure-minuteur")
+            assertTrue("avec le minuteur", clock().single().parent === generateSequence(seen("Riz").single().parent) { it.parent }.first { it is View && it.background != null })
+
+            // Cadrage : en hauteur, entière ; sinon remplie ; ou toujours l'un ou l'autre.
+            val fit = android.widget.ImageView.ScaleType.FIT_CENTER
+            val crop = android.widget.ImageView.ScaleType.CENTER_CROP
+            for ((mode, wide, tall) in listOf(Triple(Prefs.PhotoFit.AUTO, crop, fit), Triple(Prefs.PhotoFit.FILL, crop, crop), Triple(Prefs.PhotoFit.WHOLE, fit, fit))) {
+                app.prefs.standbyPhotoFit = mode
+                for ((s, want) in listOf((1600 to 1000) to wide, (1000 to 1600) to tall)) {
+                    size = s
+                    val before = photoView().drawable
+                    knobTurn()
+                    waitFor("$mode $s") { photoView().drawable !== before }
+                    assertEquals("$mode $s", want, photoView().scaleType)
+                }
+            }
         }
     }
 
@@ -681,7 +804,7 @@ class StandbyDuringProgramTest {
         fun fits(): TextView {
             shot("42f-veille-grande-heure")
             val d = bigDigits()
-            assertEquals(MainActivity.now(), d.text.toString())
+            assertTrue(CLOCK.matches(d.text))
             assertEquals("sur une ligne", 1, d.lineCount)
             val box = d.parent as View
             assertTrue("largeur ${box.width}", box.width <= 1024 && d.layout.getLineWidth(0) <= d.width + 1)
@@ -756,7 +879,7 @@ class StandbyDuringProgramTest {
                 app.prefs.standbyView = kind
                 Standby.hourOfDay = { 22 }
                 pass(150_000L)
-                assertEquals(MainActivity.now(), bigDigits().text.toString())
+                assertTrue(CLOCK.matches(bigDigits().text))
                 assertEquals(0.50f, brightness, 0.001f)
                 Standby.hourOfDay = { 23 }
                 pass(61_000L)
@@ -765,7 +888,7 @@ class StandbyDuringProgramTest {
                 assertEquals(0.02f, brightness, 0.001f)
                 Standby.hourOfDay = { 6 }
                 pass(61_000L)
-                assertEquals("$kind : revient le matin", MainActivity.now(), bigDigits().text.toString())
+                assertTrue("$kind : revient le matin", CLOCK.matches(bigDigits().text))
                 assertEquals(0.50f, brightness, 0.001f)
                 touch()
             }
