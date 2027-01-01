@@ -88,7 +88,7 @@ class GuidedRecipeProgramTest {
             service.onBind(Intent(app, MachineService::class.java)))
         activity = Robolectric.buildActivity(MainActivity::class.java).setup().also { activityController = it }.get()
         waitFor("base simulée prête") { app.machine.snapshot.ready }
-        app.recipes.saveUser(r)
+        if (r.source == RecipeSource.USER) app.recipes.saveUser(r) else app.recipes.upsertAll(listOf(r))
         pass(1_000)
         return CookScreen(activity, app.recipes.getAdjusted(r.id)!!, 0).also { activity.push(it); idle(3) }
     }
@@ -303,5 +303,22 @@ class GuidedRecipeProgramTest {
         activity.back()
         CookScreen(activity, r, 1).also { activity.push(it); idle(3) }
         assertTrue("réglage du téléphone", asks())
+    }
+
+    /** Feed recipe steps follow the same imported-step confirmation option. */
+    @Test fun feedSettingsRespectConfirmImportedStepsOption() {
+        val step = Step("Pétrir.", StepMachine(StepProgram.KNEAD, 120), needsReview = true)
+        fun asks() = findText(activity.window.decorView, "J'ai vérifié ce réglage") != null
+        val feed = pain.copy(id = "feed-pain", source = RecipeSource.FEED, steps = listOf(step))
+        start(feed)
+        assertTrue("par défaut, le réglage du flux est à vérifier", asks())
+        app.prefs.confirmImportedSteps = false
+        activity.back()
+        val cook = CookScreen(activity, feed, 0).also { activity.push(it); idle(3) }
+        assertFalse("option désactivée : plus de blocage sur le flux", asks())
+        assertTrue("se lance sans la question", cook.onKnobPress())
+        waitFor("pétrissage en cours") { app.machine.snapshot.state == JobState.RUNNING }
+        app.machine.stop()
+        waitFor("arrêté") { app.machine.snapshot.state == JobState.ABORTED }
     }
 }

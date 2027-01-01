@@ -45,7 +45,7 @@ class SyncService : IntentService("toque-synchro") {
     override fun onHandleIntent(intent: Intent?) {
         val app = ToqueApp.of(this)
         val d = decide(this, announce = true)
-        if (d.run) OnlineSync(this, app.prefs, app.recipes, app.log).sync()
+        if (d.run && app.prefs.lidlEnabled) OnlineSync(this, app.prefs, app.recipes, app.log).sync()
         // toqueapp.org : avec la synchro Lidl, ou seule quand celle-ci est déjà faite. Jamais pendant qu'elle
         // est reportée (cuisson, robot en cours d'utilisation) : le service repassera une fois le robot au calme.
         if ((d.run || d == AutoSync.Decision.NOT_DUE) && app.prefs.autoSync &&
@@ -56,6 +56,9 @@ class SyncService : IntentService("toque-synchro") {
         // Tandoor (linked server): likewise.
         if ((d.run || d == AutoSync.Decision.NOT_DUE) && app.prefs.autoSync && app.prefs.tandoorLinked &&
             System.currentTimeMillis() - app.prefs.tandoorLastMs >= AutoSync.MIN_GAP_MS) app.tandoor.syncNow()
+        // Generic JSON recipe feed (linked server): likewise.
+        if ((d.run || d == AutoSync.Decision.NOT_DUE) && app.prefs.autoSync && app.prefs.feedLinked &&
+            System.currentTimeMillis() - app.prefs.feedLastMs >= AutoSync.MIN_GAP_MS) app.feed.syncNow()
     }
 
     companion object {
@@ -97,7 +100,8 @@ class SyncService : IntentService("toque-synchro") {
 
         /** Vérification régulière (chaque minute, depuis l'écran principal) : lance la synchro si c'est le moment. */
         fun consider(c: Context) {
-            if (OnlineSync.isRunning) return
+            val app = ToqueApp.of(c)
+            if (OnlineSync.isRunning || app.site.busy || app.mealie.busy || app.tandoor.busy || app.feed.busy) return
             if (decide(c, announce = false).run) startServiceCompat(c, Intent(c, SyncService::class.java))
         }
 
@@ -112,8 +116,19 @@ class SyncService : IntentService("toque-synchro") {
             val elapsed = SystemClock.elapsedRealtime()
             // Relevé vieux de plus de 3 minutes : l'écran principal n'est plus là.
             val idle = if (elapsed - uiSeenAt > 3 * 60_000L) -1L else uiIdleMs
-            val d = AutoSync.decide(now, TimeZone.getDefault(), TimeSync.plausible(), app.prefs.autoSync, app.prefs.lastSyncMs,
-                app.prefs.lastSyncAttemptMs, elapsed, idle, uiCooking)
+            val lastMs = if (app.prefs.lidlEnabled) {
+                app.prefs.lastSyncMs
+            } else {
+                val active = ArrayList<Long>(4)
+                if (app.prefs.siteCommunity || app.prefs.siteLinked) active += app.prefs.siteLastMs
+                if (app.prefs.mealieLinked) active += app.prefs.mealieLastMs
+                if (app.prefs.tandoorLinked) active += app.prefs.tandoorLastMs
+                if (app.prefs.feedLinked) active += app.prefs.feedLastMs
+                if (active.isEmpty()) return AutoSync.Decision.OFF
+                active.min()
+            }
+            val d = AutoSync.decide(now, TimeZone.getDefault(), TimeSync.plausible(), app.prefs.autoSync, lastMs,
+                if (app.prefs.lidlEnabled) app.prefs.lastSyncAttemptMs else lastMs, elapsed, idle, uiCooking)
             when {
                 d.run -> if (announce) {
                     logged.clear()

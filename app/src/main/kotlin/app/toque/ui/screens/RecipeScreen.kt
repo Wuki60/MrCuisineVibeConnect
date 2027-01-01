@@ -76,10 +76,22 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             override fun getOutline(view: View, outline: android.graphics.Outline) =
                 outline.setRoundRect(0, 0, view.width, view.height, Ui.uf(24f))
         }
-        ImageLoader.load(img, a.app.recipes.imageFile(recipe.image), Ui.u(420))
+        ImageLoader.load(
+            img,
+            a.app.recipes.imageFile(recipe.image),
+            Ui.u(420),
+            missingName = recipe.image,
+            fetch = if (recipe.source == RecipeSource.FEED) a.app.feed::fetchPhotoNow else null,
+        )
         // Toucher la photo l'affiche en grand ; toucher n'importe où la referme.
         val photoFile = a.app.recipes.imageFile(recipe.image)
-        if (photoFile != null && photoFile.exists()) header.setOnClickListener { showPhoto(photoFile) }
+        if (photoFile != null && photoFile.exists()) {
+            header.setOnClickListener { showPhoto(photoFile) }
+        } else if (recipe.source == RecipeSource.FEED && recipe.image.isNotBlank()) {
+            header.setOnClickListener {
+                a.app.recipes.imageFile(recipe.image)?.takeIf { it.exists() }?.let { showPhoto(it) }
+            }
+        }
         // Recette IA : toucher la case sans photo en demande une ; un appui long sur la photo en demande une autre.
         if (recipe.aiAssisted && UserRecipes.isUser(recipe.id)) {
             if (photoFile == null) header.setOnClickListener { askImage(replace = false) }
@@ -106,6 +118,10 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         if (recipe.source == RecipeSource.USER) byline += tr("Ma recette")
         else if (recipe.source == RecipeSource.MEALIE) byline += tr("Depuis Mealie")
         else if (recipe.source == RecipeSource.TANDOOR) byline += tr("Depuis Tandoor")
+        else if (recipe.source == RecipeSource.FEED) {
+            byline += if (recipe.provider.isNotBlank()) tr("Depuis %s", recipe.provider) else tr("Depuis un flux personnalisé")
+            if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
+        }
         else if (recipe.source == RecipeSource.LIDL_COMMUNITY) {
             byline += tr("Communauté Lidl")
             if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
@@ -717,6 +733,8 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle dans Mealie.")
             else if (recipe.source == RecipeSource.TANDOOR)
             tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle dans Tandoor.")
+            else if (recipe.source == RecipeSource.FEED)
+            tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette reste telle quelle sur votre serveur.")
             else tr("Toque crée une copie de cette recette dans Mes recettes, telle qu'elle est affichée, pour que vous la modifiiez. La recette Lidl reste telle quelle."),
             tr("Créer ma version"), icon = Icon.Kind.EDIT) {
             a.push(RecipeEditScreen(a, UserRecipes.copyOf(shown), isNew = true))

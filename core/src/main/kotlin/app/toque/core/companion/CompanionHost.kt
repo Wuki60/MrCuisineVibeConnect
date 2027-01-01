@@ -47,7 +47,9 @@ enum class CatalogFilter(val key: String) {
     /** Les pastilles du robot (RecipeChip) : « Mes recettes », « Communauté » (toqueapp.org), « 30 min max », une catégorie. */
     USER("user"), COMMUNITY("community"), QUICK("quick"), CATEGORY("category"),
     /** Recettes d'un serveur Mealie (un téléphone plus ancien ignore cette pastille). */
-    MEALIE("mealie"), IMPORTED("imported"), LIDL_COMMUNITY("lidl_community");
+    MEALIE("mealie"), TANDOOR("tandoor"), IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"), VEGETARIAN("vegetarian"),
+    /** Recipes of a generic JSON feed or one of its named providers (ignored by older companion apps). */
+    FEED("feed"), PROVIDER("provider");
 
     companion object {
         fun of(key: String?): CatalogFilter? = if (key.isNullOrEmpty()) ALL else values().firstOrNull { it.key == key }
@@ -56,12 +58,21 @@ enum class CatalogFilter(val key: String) {
     }
 }
 
-/** [category] : le nom de la catégorie pour [CatalogFilter.CATEGORY], vide sinon. */
-data class CatalogQuery(val text: String = "", val filter: CatalogFilter = CatalogFilter.ALL, val offset: Int = 0, val limit: Int = 20,
-                        val category: String = "") {
+/** [category] : le nom de la catégorie pour [CatalogFilter.CATEGORY] ; [provider] : le fournisseur pour [CatalogFilter.PROVIDER]. */
+data class CatalogQuery(
+    val text: String = "",
+    val filter: CatalogFilter = CatalogFilter.ALL,
+    val offset: Int = 0,
+    val limit: Int = 20,
+    val category: String = "",
+    val provider: String = "",
+) {
     /** La pastille du robot qui correspond. */
-    val chip: RecipeChip get() =
-        if (filter == CatalogFilter.CATEGORY) RecipeChip.category(category) else RecipeChip(RecipeChip.Kind.of(filter.key)!!)
+    val chip: RecipeChip get() = when (filter) {
+        CatalogFilter.CATEGORY -> RecipeChip.category(category)
+        CatalogFilter.PROVIDER -> RecipeChip.provider(provider)
+        else -> RecipeChip(RecipeChip.Kind.of(filter.key)!!)
+    }
 }
 
 /** Image d'une recette : JPEG, PNG ou WebP. */
@@ -404,7 +415,8 @@ object CatalogSearch {
         val from = query.offset.coerceIn(0, list.size)
         val items = list.subList(from, minOf(list.size, from + query.limit.coerceAtLeast(0))).map { e ->
             RecipeSummary(e.id, e.title, e.category, e.totalMinutes, e.favorite, e.source == app.toque.core.recipes.RecipeSource.USER,
-                e.image.isNotBlank(), e.machineSteps, e.rating, e.author, e.isVegetarian)
+                e.image.isNotBlank(), e.machineSteps, e.rating, e.author, e.isVegetarian,
+                e.source.name.lowercase(java.util.Locale.ROOT), e.provider)
         }
         val filters = if (query.offset == 0) RecipeChip.list(index, chip).map { CatalogChipWire.of(it) } else null
         return CatalogPageWire(list.size, from, items, filters)

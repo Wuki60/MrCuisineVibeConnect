@@ -555,7 +555,7 @@ class RecipeRepoTest {
      * la table d'une version précédente est effacée et refaite une fois, les tables de la personne restent intactes.
      */
     @Test fun recipesFollowTheChosenRobotAndOldSummariesAreRebuilt() {
-        assertEquals(3, SearchWords.VERSION)
+        assertEquals(4, SearchWords.VERSION)
         val list = catalogue(30) + listOf(
             Recipe(id = "smart-site", title = "Soupe pour le Smart", devices = listOf("MC3.0"), steps = listOf(Step("Servir."))),
             Recipe(id = "smart-mixer", title = "Purée mixée", steps = listOf(Step("Mixer.", StepMachine(StepProgram.MIXER, 30)))),
@@ -613,6 +613,26 @@ class RecipeRepoTest {
         waitFor("index complet") { again.loaded && again.index.full }
         assertEquals(31, again.count)
         assertEquals(before, ownerData())
+    }
+
+    @Test fun feedProviderSurvivesSummariesAndRestart() {
+        val repo = newRepo()
+        repo.load()
+        waitFor("index complet") { repo.loaded && repo.index.full }
+        val r1 = Recipe(id = "feed-a", title = "Velouté A", category = "Soupes", source = RecipeSource.FEED, provider = "Catalog A", steps = listOf(Step("Servir.")))
+        val r2 = Recipe(id = "feed-b", title = "Velouté B", category = "Soupes", source = RecipeSource.FEED, provider = "Catalog B", steps = listOf(Step("Servir.")))
+        repo.upsertAll(listOf(r1, r2))
+        assertEquals("Catalog A", repo.index.entry("feed-a")?.provider)
+        assertEquals(listOf("Catalog A", "Catalog B"), repo.index.providers)
+        closeAll()
+
+        val again = newRepo()
+        again.load()
+        waitFor("rechargé") { again.loaded && again.index.full }
+        assertEquals("Catalog A", again.index.entry("feed-a")?.provider)
+        assertEquals("Catalog B", again.index.entry("feed-b")?.provider)
+        assertEquals(listOf("Catalog A", "Catalog B"), again.index.providers)
+        assertEquals("Catalog A", again.get("feed-a")?.provider)
     }
 
     @Test fun failedUserWriteIsNotLostOnRefresh() {

@@ -47,6 +47,7 @@ object Wires {
         language = r.language.ifBlank { I18n.code },
         source = r.source.name.lowercase(Locale.ROOT),
         notes = if (r.source == RecipeSource.USER) r.notes else "",
+        provider = if (r.source == RecipeSource.FEED) r.provider else "",
     ).let { d ->
         if (baseServings <= 0 || r.servings <= 0) d else {
             val range = Portions.range(baseServings)
@@ -258,9 +259,14 @@ class CompanionApi(private val hub: CompanionHub) : HttpHandler {
         if (filter == CatalogFilter.CATEGORY) {
             if (category == null || category.isBlank() || category.length > 100 || category.any { it < ' ' }) return badParam("category")
         } else if (category != null) return badParam("category")
+        // Provider: required with filter=provider, forbidden otherwise.
+        val provider = r.query["provider"]
+        if (filter == CatalogFilter.PROVIDER) {
+            if (provider == null || provider.isBlank() || provider.length > 100 || provider.any { it < ' ' }) return badParam("provider")
+        } else if (provider != null) return badParam("provider")
         val offset = intParam(r, "offset", 0, 0, 100_000) ?: return badParam("offset")
         val limit = intParam(r, "limit", 20, 1, 50) ?: return badParam("limit")
-        val page = host.catalog(CatalogQuery(q, filter, offset.toInt(), limit.toInt(), category ?: ""))
+        val page = host.catalog(CatalogQuery(q, filter, offset.toInt(), limit.toInt(), category ?: "", provider ?: ""))
         return ok(page.toMap())
     }
 

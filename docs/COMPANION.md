@@ -365,8 +365,9 @@ section 5.
 | param | default | values |
 |---|---|---|
 | `q` | "" | free text, ≤ 100 characters (tolerant search: accents, plurals, typos) |
-| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `tandoor`, `vegetarian`, `quick`, `category` |
+| `filter` | `all` | `all`, `recent`, `frequent`, `favorites`, `user`, `community`, `lidl_community`, `imported`, `mealie`, `tandoor`, `feed`, `provider`, `vegetarian`, `quick`, `category` |
 | `category` | — | with `filter=category` only (required then): a category name, 1–100 characters, no control character |
+| `provider` | — | with `filter=provider` only (required then): a feed provider name, 1–100 characters, no control character |
 | `offset` | 0 | 0–100000 |
 | `limit` | 20 | clamped to 1–50 (the phone asks 48) |
 
@@ -391,11 +392,12 @@ A category that no longer exists gives an empty page, not an error. Reply:
  "filters":[{"filter":"all"},{"filter":"recent"},{"filter":"frequent"},{"filter":"favorites"},{"filter":"user"},
   {"filter":"quick"},{"filter":"category","category":"Desserts"},{"filter":"category","category":"Soupes"}]}
 ```
-`user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Two fields are there only
-when they say something (Toque 0.17.0 or later): `"author"`, and `"vegetarian":true` when the category or a label of the
-recipe says vegetarian or vegan. Errors:
+`user`: the robot owner's own recipe ("Ma recette"). `rating`: average out of 5, 0 if none. Optional fields present only
+when non-empty/true: `"author"`, `"vegetarian":true` when the category or a label of the recipe says vegetarian or vegan,
+`"source"` (`RecipeSource` lowercase, e.g. `"imported"`, `"user"`, `"mealie"`, `"tandoor"`, `"feed"`), and `"provider"`
+(the custom-feed provider label when present). Errors:
 `400 bad_request` for a bad parameter (unknown `filter`, `category` missing, empty or too long with
-`filter=category`, `category` given with another filter).
+`filter=category`, `category` given with another filter, or `provider` missing/empty/invalid with `filter=provider` or given with another filter).
 
 `filters` (first page only, `offset=0`; absent on the next pages): the robot's chips, in the order of
 its screen. Always `all`, `recent`, `frequent`, `favorites`; then `user` when the catalogue holds a
@@ -416,7 +418,7 @@ fixed chips.
 ### GET /api/recipes/{id}
 
 `RecipeDetail`: `id, title, category, servings, servingUnit, prepMinutes, totalMinutes, difficulty`
-(1 easy, 2 medium, 3 hard)`, favorite, user, author, rating, ratingCount, hasImage, ingredients, steps, language, source`.
+(1 easy, 2 medium, 3 hard)`, favorite, user, author, rating, ratingCount, hasImage, ingredients, steps, language, source`, plus optional `provider` (for custom-feed recipes with a provider label).
 ```json
 {"id":"perso-veloute-de-potimarron","title":"Velouté de potimarron","category":"Soupes","servings":4,"servingUnit":"",
  "prepMinutes":10,"totalMinutes":35,"difficulty":1,"favorite":true,"user":true,"author":"","rating":0,"ratingCount":0,"hasImage":true,

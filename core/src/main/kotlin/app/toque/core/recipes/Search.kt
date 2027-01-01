@@ -176,6 +176,10 @@ data class RecipeFilter(
     val sources: Set<RecipeSource> = emptySet(),
     val author: String = "",
     val vegetarianOnly: Boolean = false,
+    /** Single feed provider filter (matches [RecipeSource.FEED] recipes with this [Recipe.provider]). */
+    val provider: String = "",
+    /** Multiple feed providers (combinable with [sources] in the robot's Source modal). */
+    val providers: Set<String> = emptySet(),
 )
 
 /**
@@ -190,8 +194,9 @@ object SearchWords {
     /**
      * Change quand le découpage des mots change : les mots enregistrés sont alors recalculés.
      * 3 : ajoute l'auteur dans les fiches et dans l'index de recherche.
+     * 4 : ajoute le fournisseur (provider) des recettes de flux dans les fiches.
      */
-    const val VERSION = 3
+    const val VERSION = 4
 
     private val VEGETARIAN = listOf("vegetar", "végétar", "wegetar", "вегетар", "vegan", "végan", "wegań", "wegan", "веган")
     private val NOT = Regex("(?:^|\\W)(?:non|not|no|nicht|pas|nie|не)\\W")
@@ -207,7 +212,7 @@ object SearchWords {
 
     fun entry(r: Recipe): SearchIndex.Entry =
         SearchIndex.Entry(r.id, r.title, r.category, r.tags, r.favorite, r.source, r.totalMinutes, r.image,
-            r.machineSteps, TextNorm.normalize(r.title), r.rating, r.ratingCount, r.language, r.author)
+            r.machineSteps, TextNorm.normalize(r.title), r.rating, r.ratingCount, r.language, r.author, r.provider)
 
     fun of(r: Recipe): IndexedRecipe {
         // terme -> poids le plus fort (titre > catégorie/étiquettes/auteur > ingrédients > étapes)
@@ -296,6 +301,8 @@ class SearchIndex private constructor(parts: Parts) {
         val language: String = "",
         /** Auteur ou collection (vide si absent de la recette). */
         val author: String = "",
+        /** Fournisseur d'une recette de flux personnalisé (vide sinon). */
+        val provider: String = "",
     ) {
         /** Modifiable sur place : une étoile touchée ne reconstruit pas l'index. */
         @Volatile var favorite: Boolean = favorite
@@ -444,6 +451,16 @@ class SearchIndex private constructor(parts: Parts) {
         entries.map { it.category }.filter { it.isNotBlank() }.distinct().sortedBy { TextNorm.normalize(it) }
     }
 
+    /** Distinct named providers present among custom-feed recipes, sorted alphabetically. */
+    val providers: List<String> by lazy {
+        entries.asSequence()
+            .filter { it.source == RecipeSource.FEED && it.provider.isNotBlank() }
+            .map { it.provider }
+            .distinct()
+            .sortedBy { TextNorm.normalize(it) }
+            .toList()
+    }
+
     /**
      * Les auteurs d'au moins [min] recettes de [category] (vide : tout le catalogue), du plus fourni au moins
      * fourni, avec leur nombre de recettes. L'auteur des recettes officielles n'en est pas un : c'est une origine.
@@ -502,8 +519,15 @@ class SearchIndex private constructor(parts: Parts) {
     private fun accepts(e: Entry, f: RecipeFilter): Boolean {
         if (f.category.isNotEmpty() && e.category != f.category) return false
         if (f.favoritesOnly && !e.favorite) return false
-        if (f.source != null && e.source != f.source) return false
-        if (f.sources.isNotEmpty() && e.source !in f.sources) return false
+        val hasOrigin = f.source != null || f.sources.isNotEmpty() || f.provider.isNotEmpty() || f.providers.isNotEmpty()
+        if (hasOrigin) {
+            val matchSource = (f.source != null && e.source == f.source) || (f.sources.isNotEmpty() && e.source in f.sources)
+            val matchProvider = e.source == RecipeSource.FEED && (
+                (f.provider.isNotEmpty() && e.provider == f.provider) ||
+                (f.providers.isNotEmpty() && e.provider in f.providers)
+            )
+            if (!matchSource && !matchProvider) return false
+        }
         if (f.author.isNotEmpty() && !e.author.equals(f.author, ignoreCase = true)) return false
         if (f.vegetarianOnly && !e.isVegetarian) return false
         if (f.maxMinutes > 0 && (e.totalMinutes <= 0 || e.totalMinutes > f.maxMinutes)) return false

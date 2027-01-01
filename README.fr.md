@@ -185,6 +185,10 @@ distributions pas encore essayées.
   (*Réglages › Recettes › Tandoor*, avec un jeton d'API en lecture), toutes ses recettes arrivent sur le
   robot, en lecture seule, avec une pastille « Tandoor ». Les certificats installés sur le robot sont
   acceptés (serveur avec sa propre autorité).
+- **Un flux personnalisé** : tout serveur auto-hébergé ou passerelle publiant le format JSON
+  `toque-recettes-1` (*Réglages › Recettes › Flux personnalisé*, jeton Bearer facultatif), avec pesées et
+  réglages machine structurés, en lecture seule et synchronisé de façon incrémentale :
+  [docs/FEED.md](docs/FEED.md).
 - **Recettes écrites dans un fichier** : le format JSON d'une recette Toque, avec un exemple, et comment
   l'importer sur le robot : [docs/RECIPES.md](docs/RECIPES.md).
 - **Auteur, notes et avis** : chaque recette affiche qui l'a publiée et sa note sur le site, et la

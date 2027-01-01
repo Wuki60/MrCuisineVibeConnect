@@ -122,6 +122,7 @@ class RecipesScreen(
     private val visibleChipList = ArrayList<RecipeChip>()
     private val adapter = Adapter()
     private var unsub: (() -> Unit)? = null
+    private var unsubFeed: (() -> Unit)? = null
     private val runSearch = Runnable { search() }
     private val focusInput = Runnable { a.showKeyboard(input) }
     private val knob by lazy { KnobFocus(view, ListKnob()) }
@@ -508,7 +509,7 @@ class RecipesScreen(
     }
 
     private fun visibleChips(): List<RecipeChip> =
-        selection.chips(a.app.recipes.index).filter { it.filter.source == null }
+        selection.chips(a.app.recipes.index).filter { !it.isOrigin }
 
     private fun buildChips() {
         val before = chipViews.size
@@ -617,6 +618,8 @@ class RecipesScreen(
         emptyText.text = when {
             !resultsLoaded -> tr("Chargement…")
             offer -> tr("Aucune recette adaptée")
+            none && a.app.feed.busy -> a.app.feed.progressText.ifEmpty { tr("Synchronisation en cours…") }
+            none && !a.prefs.lidlEnabled -> tr("Aucune recette pour l'instant.\nRéglages › Recettes.")
             none && a.prefs.mode == Prefs.Mode.HARDWARE ->
                 tr("Les recettes Lidl apparaîtront après la première synchronisation.\nRéglages › Recettes › Lidl › Synchroniser.")
             none -> tr("Les recettes Lidl apparaîtront après la première synchronisation, une fois Toque installé sur le robot.")
@@ -678,6 +681,7 @@ class RecipesScreen(
         showLitChip()
         search()
         unsub = a.app.recipes.onChange { buildChips(); search() }
+        unsubFeed = a.app.feed.onChange { if (a.app.recipes.count == 0) refreshEmpty() }
         if (focusSearch && !focusedOnce) {
             focusedOnce = true
             view.postDelayed(focusInput, 150)
@@ -689,6 +693,8 @@ class RecipesScreen(
         view.removeCallbacks(runSearch)
         enterScroll()
         unsub?.invoke()
+        unsubFeed?.invoke()
+        unsubFeed = null
     }
 
     override fun onKnob(delta: Int): Boolean {
@@ -911,6 +917,7 @@ class RecipesScreen(
         return if (e.source == RecipeSource.USER) e.author.trim().let { if (it.length > 14) it.take(13).trim() + "…" else it }.ifEmpty { tr("Perso") }
         else if (e.source == RecipeSource.MEALIE) "Mealie"
         else if (e.source == RecipeSource.TANDOOR) "Tandoor"
+        else if (e.source == RecipeSource.FEED) e.provider.trim().let { if (it.length > 16) it.take(15).trim() + "…" else it }.ifEmpty { tr("Flux personnalisé") }
         else if (e.source == RecipeSource.COMMUNITY && lang == I18n.code.substringBefore('-')) ""
         else lang.uppercase()
     }
@@ -974,7 +981,13 @@ class RecipesScreen(
                 placeholderBg.colors = Ui.placeholderPair(bucket)
             }
             initials.text = Ui.initials(e.title)
-            ImageLoader.load(image, a.app.recipes.imageFile(e.image), imgSize)
+            ImageLoader.load(
+                image,
+                a.app.recipes.imageFile(e.image),
+                imgSize,
+                missingName = e.image,
+                fetch = if (e.source == RecipeSource.FEED) a.app.feed::fetchPhotoNow else null,
+            )
         }
     }
 

@@ -772,18 +772,24 @@ data class RecipeSummary(
     val rating: Double = 0.0,
     val author: String = "",
     val vegetarian: Boolean = false,
+    /** Origin of the recipe ([RecipeDetail.SOURCE_IMPORTED], `"feed"`, `"mealie"`, …); empty on older robots. */
+    val source: String = "",
+    /** Optional provider label for custom-feed recipes (e.g. a blog or catalog name); empty otherwise. */
+    val provider: String = "",
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf("id" to id, "title" to title, "category" to category,
         "totalMinutes" to totalMinutes, "favorite" to favorite, "user" to user, "hasImage" to hasImage,
         "machineSteps" to machineSteps, "rating" to rating).apply {
         if (author.isNotEmpty()) put("author", author)
         if (vegetarian) put("vegetarian", true)
+        if (source.isNotEmpty()) put("source", source)
+        if (provider.isNotEmpty()) put("provider", provider)
     }
 
     companion object {
         fun fromMap(m: Map<String, Any?>) = RecipeSummary(W.s(m, "id"), W.s(m, "title"), W.s(m, "category"),
             W.i(m, "totalMinutes"), W.b(m, "favorite"), W.b(m, "user"), W.b(m, "hasImage"), W.i(m, "machineSteps"),
-            W.d(m, "rating"), W.s(m, "author"), W.b(m, "vegetarian"))
+            W.d(m, "rating"), W.s(m, "author"), W.b(m, "vegetarian"), W.s(m, "source"), W.s(m, "provider"))
     }
 }
 
@@ -804,20 +810,28 @@ data class CatalogPageWire(val total: Int = 0, val offset: Int = 0, val items: L
     }
 }
 
-/** Une pastille du robot : le filtre à envoyer (`filter`, et `category` pour une catégorie). */
-data class CatalogChipWire(val filter: String = "", val category: String = "") {
-    fun toMap(): Map<String, Any?> = linkedMapOf<String, Any?>("filter" to filter).apply { if (category.isNotEmpty()) put("category", category) }
+/** Une pastille du robot : le filtre à envoyer (`filter`, `category` pour une catégorie, `provider` pour un fournisseur de flux). */
+data class CatalogChipWire(val filter: String = "", val category: String = "", val provider: String = "") {
+    fun toMap(): Map<String, Any?> = linkedMapOf<String, Any?>("filter" to filter).apply {
+        if (category.isNotEmpty()) put("category", category)
+        if (provider.isNotEmpty()) put("provider", provider)
+    }
 
     /** La pastille, ou null pour un filtre que ce téléphone ne connaît pas (robot plus récent). */
     fun toChip(): RecipeChip? {
         val kind = RecipeChip.Kind.of(filter) ?: return null
         if (kind == RecipeChip.Kind.CATEGORY) return if (category.isBlank()) null else RecipeChip.category(category)
+        if (kind == RecipeChip.Kind.PROVIDER) return if (provider.isBlank()) null else RecipeChip.provider(provider)
         return RecipeChip(kind)
     }
 
     companion object {
-        fun of(c: RecipeChip) = CatalogChipWire(c.kind.key, if (c.kind == RecipeChip.Kind.CATEGORY) c.category else "")
-        fun fromMap(m: Map<String, Any?>) = CatalogChipWire(W.s(m, "filter"), W.s(m, "category"))
+        fun of(c: RecipeChip) = CatalogChipWire(
+            c.kind.key,
+            if (c.kind == RecipeChip.Kind.CATEGORY) c.category else "",
+            if (c.kind == RecipeChip.Kind.PROVIDER) c.provider else "",
+        )
+        fun fromMap(m: Map<String, Any?>) = CatalogChipWire(W.s(m, "filter"), W.s(m, "category"), W.s(m, "provider"))
     }
 }
 
@@ -887,11 +901,15 @@ data class RecipeDetail(
     val ownSettings: Boolean = false,
     /** Notes de l'utilisateur sur sa recette perso (texte simple) ; vide, et non écrit, sinon et chez un robot plus ancien. */
     val notes: String = "",
+    /** Optional provider label for custom-feed recipes; empty (and omitted) otherwise and on older robots. */
+    val provider: String = "",
 ) {
     /** Recette d'un serveur Mealie, en lecture seule sur le robot (« Depuis Mealie »). */
     val mealie: Boolean get() = source == SOURCE_MEALIE
     /** Recette de la communauté toqueapp.org. */
     val community: Boolean get() = source == SOURCE_COMMUNITY
+    /** Recipe from a generic JSON custom feed. */
+    val feed: Boolean get() = source == SOURCE_FEED
 
     fun toMap(): Map<String, Any?> = linkedMapOf("id" to id, "title" to title, "category" to category,
         "servings" to servings, "servingUnit" to servingUnit, "prepMinutes" to prepMinutes,
@@ -903,6 +921,7 @@ data class RecipeDetail(
         if (source.isNotEmpty()) put("source", source)
         if (ownSettings) put("ownSettings", true)
         if (notes.isNotEmpty()) put("notes", notes)
+        if (provider.isNotEmpty()) put("provider", provider)
     }
 
     companion object {
@@ -911,6 +930,8 @@ data class RecipeDetail(
         const val SOURCE_COMMUNITY = "community"
         const val SOURCE_LIDL_COMMUNITY = "lidl_community"
         const val SOURCE_MEALIE = "mealie"
+        const val SOURCE_TANDOOR = "tandoor"
+        const val SOURCE_FEED = "feed"
 
         fun fromMap(m: Map<String, Any?>) = RecipeDetail(W.s(m, "id"), W.s(m, "title"), W.s(m, "category"),
             W.i(m, "servings"), W.s(m, "servingUnit"), W.i(m, "prepMinutes"), W.i(m, "totalMinutes"),
@@ -918,7 +939,7 @@ data class RecipeDetail(
             W.d(m, "rating"), W.i(m, "ratingCount"), W.b(m, "hasImage"),
             W.objs(m, "ingredients").map { IngredientGroupWire.fromMap(it) }, W.objs(m, "steps").map { StepWire.fromMap(it) },
             W.i(m, "baseServings"), W.i(m, "minServings"), W.i(m, "maxServings"), W.i(m, "totalGrams"), W.b(m, "bowlTooFull"),
-            W.s(m, "language"), W.s(m, "source"), m["ownSettings"] == true, W.s(m, "notes"))
+            W.s(m, "language"), W.s(m, "source"), m["ownSettings"] == true, W.s(m, "notes"), W.s(m, "provider"))
     }
 }
 
