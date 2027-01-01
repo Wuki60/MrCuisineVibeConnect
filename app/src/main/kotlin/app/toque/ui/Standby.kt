@@ -294,7 +294,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         refresh()
         v.alpha = 0f
         v.animate().alpha(1f).setDuration(800).start()
-        brightness(0.02f)
+        brightness(level(a.prefs.standbyBrightness))
         // Anneau de la molette : ce qui est réglé pour la veille (rien si c'est la même chose qu'allumé).
         a.prefs.ring.standby?.let { KnobLight.start(it) }
         main.postDelayed(tick, 60_000)

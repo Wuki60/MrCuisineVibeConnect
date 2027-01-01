@@ -51,6 +51,15 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
             p.standbyMinutes = it
             render()
         }))
+        // La luminosité de l'écran de veille : seulement quand il y a une veille.
+        if (p.standbyMinutes > 0) {
+            rest.addView(Ui.divider(c))
+            rest.addView(row(tr("Luminosité"), null, pills(Standby.DIM_LEVELS, p.standbyBrightness, { if (it == 0) tr("Minimum") else tr("%d %%", it) }) {
+                p.standbyBrightness = it
+                render()
+                preview(it)
+            }))
+        }
         col.addView(rest)
 
         val job = block(tr("Pendant un programme"))

@@ -369,10 +369,10 @@ class StandbyDuringProgramTest {
         assertEquals(5, app.prefs.standbyMinutes)
         // Les pastilles ont toutes la même largeur : alignées à droite, leurs colonnes tombent les unes sous les autres.
         val pills = all(page().view).filter { it is TextView && it.isClickable && shown(it) }
-        assertEquals("quatre réglages : 6 + 5 + 5 + 5 choix", 21, pills.size)
+        assertEquals("cinq réglages : 6 + 5 + 5 + 5 + 5 choix", 26, pills.size)
         assertEquals(pills.map { (it as TextView).text to it.width }.toString(), 1, pills.map { it.width }.distinct().size)
         val rights = pills.groupBy { v -> IntArray(2).also { v.getLocationOnScreen(it) }[1] }.values.map { line -> line.map { v -> IntArray(2).also { v.getLocationOnScreen(it) }[0] + v.width }.sorted() }
-        assertEquals(4, rights.size)
+        assertEquals(5, rights.size)
         for (line in rights) assertEquals("colonnes alignées", rights.first().takeLast(5), line.takeLast(5))
         shot("57-reglages-veille-de-l-ecran")
 

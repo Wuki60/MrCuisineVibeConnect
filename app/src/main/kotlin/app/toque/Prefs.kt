@@ -173,6 +173,8 @@ class Prefs(context: Context) {
     var sound: Boolean by boolPref("sound", true)
     /** Mise en veille de l'écran après ce nombre de minutes sans geste (0 : jamais). */
     var standbyMinutes: Int by intPref("standbyMinutes", 10)
+    /** Luminosité de l'écran de veille, en pour cent ; 0 : la plus faible que l'écran sait tenir. */
+    var standbyBrightness: Int by intPref("standbyBrightness", 0)
     /** Pendant un programme, minutes sans geste avant que l'écran baisse sa luminosité (0 : jamais). */
     var jobDimMinutes: Int by intPref("jobDimMinutes", 0)
     /** Cette luminosité réduite, en pour cent ; 0 : la plus faible que l'écran sait tenir. */
