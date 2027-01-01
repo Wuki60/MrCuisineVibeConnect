@@ -1,15 +1,19 @@
 package app.toque.ui
 
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.core.i18n.tr
+import app.toque.Http
 import app.toque.Prefs
 import app.toque.core.machine.JobState
 import app.toque.core.machine.RootShell
@@ -18,6 +22,8 @@ import app.toque.core.ring.Rgb
 import app.toque.core.robot.RobotProfiles
 import app.toque.core.machine.Snapshot
 import app.toque.core.time.KitchenTimerList
+import java.io.File
+import java.util.Calendar
 import kotlin.random.Random
 
 /**
@@ -48,11 +54,20 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private var box: LinearLayout? = null
     private var step: TextView? = null
     private var clock: TextView? = null
+    private var large: LargeClock? = null
     private var hot: TextView? = null
+    private var hint: TextView? = null
     /** Les minuteurs de cuisine sous l'heure : leurs lignes, et de quoi ne plus les suivre au réveil. */
     private var timerList: LinearLayout? = null
     private var timerRows: List<TimerRow> = emptyList()
     private var unsubscribeTimers: (() -> Unit)? = null
+    /** La photo affichée ([Prefs.standbyView]) ; vide : l'écran noir. */
+    private var photo: ImageView? = null
+    /** La photo suivante est demandée, pas encore arrivée : une seule demande à la fois. */
+    private var photoLoading: ImageView? = null
+    private val photoChange = Runnable { nextPhoto() }
+    /** L'heure en petit est dans le coin de la photo. */
+    private var corner = false
     private var running = false
     private var wokeMs = 0L
     /** Cette veille est une extinction totale (base en veille, rétroéclairage à 0). */
@@ -95,6 +110,8 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         override fun run() {
             refresh()
             move()
+            photoTick()
+            brightness(restBrightness())
             main.postDelayed(this, 60_000)
         }
     }
@@ -138,8 +155,15 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         return true
     }
 
-    /** Bouton rotatif : un tour envoie plusieurs crans, on ignore aussi ceux qui suivent le réveil. */
-    fun onKnob(): Boolean {
+    /**
+     * Bouton rotatif : un tour envoie plusieurs crans, on ignore aussi ceux qui suivent le réveil. Devant une photo,
+     * tourner ([turned]) montre la suivante sans réveiller ; l'appui et l'écran réveillent.
+     */
+    fun onKnob(turned: Boolean): Boolean {
+        if (turned && asleep && photo?.drawable != null && photosAllowed()) {
+            nextPhoto()
+            return true
+        }
         knobWake = true
         val woke = onInput()
         knobWake = false
@@ -264,12 +288,15 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
             KnobLight.start(Rgb(0, 0, 0))
             return
         }
+        val img = ImageView(a).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        v.addView(img, Ui.flp())
+        photo = img
         val b = Ui.vertical(a, Gravity.CENTER_HORIZONTAL)
         // Pendant un programme, au-dessus de son décompte : l'étape (« Étape 3 · Velouté ») ou le nom du programme.
         val st = Ui.ellipsize(Ui.text(a, "", 26f, 0xFF8A9099.toInt(), Ui.MEDIUM), 2).apply { gravity = Gravity.CENTER }
         b.addView(st, Ui.lp(Ui.WRAP, Ui.WRAP))
         // L'heure ; pendant un programme, le temps qui lui reste.
-        val t = Ui.text(a, "", 150f, 0xFF7C828B.toInt(), Ui.THIN)
+        val t = Ui.text(a, "", CLOCK_SIZE, CLOCK_TEXT, Ui.THIN)
         b.addView(t, Ui.lp(Ui.WRAP, Ui.WRAP))
         // La veille est noire dans les deux thèmes : l'avertissement garde sa teinte claire.
         val h = Ui.text(a, "", 22f, Ui.WARN_ON_DARK, Ui.MEDIUM)
@@ -278,11 +305,16 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         val list = Ui.vertical(a)
         val rows = List(KitchenTimerList.MAX) { i -> timerRow().also { list.addView(it.view, Ui.lp(t = if (i > 0) 6 else 0)) } }
         b.addView(list, Ui.lp(Ui.WRAP, Ui.WRAP, t = 14))
-        b.addView(Ui.text(a, tr("Touchez l'écran pour reprendre"), 17f, 0xFF3E434A.toInt()), Ui.lp(Ui.WRAP, Ui.WRAP, t = 18))
+        val touch = Ui.text(a, tr("Touchez l'écran pour reprendre"), 17f, HINT_TEXT)
+        hint = touch
+        b.addView(touch, Ui.lp(Ui.WRAP, Ui.WRAP, t = 18))
         v.addView(b, FrameLayout.LayoutParams(Ui.WRAP, Ui.WRAP, Gravity.CENTER).apply {
             leftMargin = Ui.u(60)
             rightMargin = Ui.u(60)
         })
+        val big = LargeClock(a, a.prefs.greetingName, KitchenTimerList.MAX)
+        v.addView(big, Ui.flp())
+        large = big
         box = b
         step = st
         clock = t
@@ -294,7 +326,8 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         refresh()
         v.alpha = 0f
         v.animate().alpha(1f).setDuration(800).start()
-        brightness(0.02f)
+        brightness(restBrightness())
+        nextPhoto()
         // Anneau de la molette : ce qui est réglé pour la veille (rien si c'est la même chose qu'allumé).
         a.prefs.ring.standby?.let { KnobLight.start(it) }
         main.postDelayed(tick, 60_000)
@@ -308,9 +341,16 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         v.animate().cancel()
         root.removeView(v)
         view = null
+        main.removeCallbacks(photoChange)
+        photo?.setImageDrawable(null)
+        photo = null
+        photoLoading = null
         box = null
+        corner = false
         step = null
         clock = null
+        large = null
+        hint = null
         hot = null
         timerList = null
         timerRows = emptyList()
@@ -372,6 +412,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
             it.visibility = if (temp >= 50) View.VISIBLE else View.GONE
         }
         refreshTimers()
+        arrange(job)
     }
 
     /** Une ligne par minuteur de cuisine : d'abord ceux qui ont fini sans « OK », puis ceux qui courent. */
@@ -380,6 +421,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         val timers = Timers.of(a)
         val now = timers.now()
         val shown = (timers.ringing + timers.running).take(timerRows.size)
+        large?.update(hot?.text?.toString().orEmpty(), shown.map { LargeClock.Timer(it.label, Ui.clock(it.remaining(now)), it.ended(now)) })
         list.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
         for ((i, row) in timerRows.withIndex()) {
             val t = shown.getOrNull(i)
@@ -413,10 +455,142 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         if (t.text.toString() != text) t.text = text
     }
 
+    /** Photos permises : choisies, à cette heure, et robot au repos. */
+    private fun photosAllowed(): Boolean =
+        restView().hasPhotos && !a.snapshot.busy
+
+    /** L'écran de veille choisi ; en dehors de ses heures, l'écran noir. Heure pas encore connue : il se montre. */
+    private fun restView(): Prefs.StandbyView = if (!WallClock.known || inHours(a.prefs.standbyFrom, a.prefs.standbyTo, hourOfDay())) a.prefs.standbyView else Prefs.StandbyView.NONE
+
+    /** Chaque minute : les photos s'en vont ou reviennent selon l'heure ; entre elles, [photoChange]. */
+    private fun photoTick() {
+        val img = photo ?: return
+        if (!photosAllowed()) {
+            main.removeCallbacks(photoChange)
+            if (img.drawable != null) showPhoto(null)
+        } else if (img.drawable == null) nextPhoto()
+    }
+
+    /** Une photo de recette au hasard ou celle que rend l'adresse choisie, décodée hors du fil principal ; aucune ou illisible : rien ne change, nouvel essai dans la minute. */
+    private fun nextPhoto() {
+        val img = photo ?: return
+        if (!photosAllowed() || photoLoading === img) return
+        val seconds = a.prefs.standbyPhotoSeconds
+        photoIn(seconds)
+        val width = a.resources.displayMetrics.widthPixels
+        // Réveillé entre-temps, ou un programme a démarré : la photo n'a plus sa place.
+        val show = { bmp: Bitmap? ->
+            if (photo === img) {
+                photoLoading = null
+                if (photosAllowed()) {
+                    photoIn(if (bmp != null) seconds else minOf(seconds, PHOTO_RETRY_S))
+                    if (bmp != null) showPhoto(bmp)
+                }
+            }
+        }
+        if (a.prefs.standbyView == Prefs.StandbyView.PHOTOS) {
+            photoLoading = img
+            fetchPhoto(a.prefs.standbyPhotoUrl, width) { show(it) }
+            return
+        }
+        val entries = a.app.recipes.index.entries
+        if (entries.isEmpty()) return
+        var file: File? = null
+        var tries = 0
+        while (file == null && tries++ < 40) file = a.app.recipes.imageFile(entries[Random.nextInt(entries.size)].image)
+        photoLoading = if (file != null) img else null
+        ImageLoader.loadOnce(file ?: return, width) { show(it) }
+    }
+
+    private fun photoIn(seconds: Int) {
+        main.removeCallbacks(photoChange)
+        main.postDelayed(photoChange, seconds * 1_000L)
+    }
+
+    /** Montre [bmp] seule, sur tout l'écran ; null : retour à l'heure. */
+    private fun showPhoto(bmp: Bitmap?) {
+        val img = photo ?: return
+        if (bmp == null) img.setImageDrawable(null)
+        else {
+            val whole = when (a.prefs.standbyPhotoFit) {
+                // Une photo en hauteur se voit en entier (les visages ne sont pas coupés), les autres remplissent l'écran.
+                Prefs.PhotoFit.AUTO -> bmp.height > bmp.width
+                Prefs.PhotoFit.FILL -> false
+                Prefs.PhotoFit.WHOLE -> true
+            }
+            img.scaleType = if (whole) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
+            img.setImageBitmap(bmp)
+        }
+        brightness(restBrightness())
+        refresh()
+    }
+
+    /** Luminosité de la veille : au plus bas pendant un programme ou sans rien à montrer, et jamais trop bas pour une photo. */
+    private fun restBrightness(): Float = level(when {
+        a.snapshot.busy || restView() == Prefs.StandbyView.NONE -> 0
+        photo?.drawable != null -> maxOf(a.prefs.standbyBrightness, PHOTO_MIN_BRIGHTNESS)
+        else -> a.prefs.standbyBrightness
+    })
+
+    /**
+     * Ce qui se voit, selon l'écran de veille choisi. Pendant un programme, toujours l'étape et le décompte. Le bol
+     * chaud et les minuteurs restent visibles partout, sur un fond sombre devant une photo ; l'heure en petit, si elle
+     * est réglée, se met dans un coin, ou au-dessus d'eux.
+     */
+    private fun arrange(job: Boolean) {
+        val b = box ?: return
+        val onPhoto = photo?.drawable != null
+        val kind = restView()
+        val small = onPhoto && !job && a.prefs.standbyPhotoClock
+        val time = job || small || (!onPhoto && kind != Prefs.StandbyView.NONE)
+        val info = hot?.visibility == View.VISIBLE || timerList?.visibility == View.VISIBLE
+        val big = time && !job && kind == Prefs.StandbyView.BIG_CLOCK
+        show(clock, time)
+        show(hint, time && !small)
+        show(large, big)
+        show(b, !big && (time || info))
+        val size = Ui.uf(if (small) SMALL_CLOCK_SIZE else CLOCK_SIZE)
+        clock?.let {
+            if (it.textSize != size) it.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
+            it.setTextColor(if (small) SMALL_CLOCK_TEXT else CLOCK_TEXT)
+            // En petit sur une photo, des chiffres fins ne se lisent pas de loin.
+            it.typeface = if (small) Ui.MEDIUM else Ui.THIN
+        }
+        val inCorner = small && !info
+        if (inCorner != corner) {
+            corner = inCorner
+            (b.layoutParams as FrameLayout.LayoutParams).apply {
+                gravity = if (inCorner) Gravity.BOTTOM or Gravity.END else Gravity.CENTER
+                rightMargin = Ui.u(if (inCorner) 24 else 60)
+                bottomMargin = if (inCorner) Ui.u(24) else 0
+            }
+            b.translationX = 0f
+            b.translationY = 0f
+            b.requestLayout()
+        }
+        if ((b.background != null) != onPhoto) {
+            b.background = if (onPhoto) Ui.round(0xCC000000.toInt(), 28f) else null
+            val h = if (onPhoto) Ui.u(24) else 0
+            val v = if (onPhoto) Ui.u(14) else 0
+            b.setPadding(h, v, h, v)
+        }
+    }
+
+    private fun show(v: View?, on: Boolean) {
+        val want = if (on) View.VISIBLE else View.GONE
+        if (v != null && v.visibility != want) v.visibility = want
+    }
+
     /** Déplace un peu l'heure chaque minute, pour ne pas marquer l'écran. */
     private fun move() {
         val v = view ?: return
         val b = box ?: return
+        large?.move()
+        if (corner) {
+            b.translationX = -Random.nextInt(Ui.u(16)).toFloat()
+            b.translationY = -Random.nextInt(Ui.u(16)).toFloat()
+            return
+        }
         val dx = ((v.width - b.width) / 2 - Ui.u(40)).coerceAtLeast(0)
         val dy = ((v.height - b.height) / 2 - Ui.u(40)).coerceAtLeast(0)
         b.translationX = if (dx > 0) Random.nextInt(-dx, dx + 1).toFloat() else 0f
@@ -448,6 +622,42 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         private const val RELIGHT_KNOB_WAIT_MS = 300L
         /** Le gris des minuteurs de cuisine sur l'écran de veille, celui de l'étape au-dessus du décompte. */
         private const val TIMER_TEXT = 0xFF8A9099.toInt()
+        private const val CLOCK_TEXT = 0xFF7C828B.toInt()
+        private const val HINT_TEXT = 0xFF3E434A.toInt()
+        private const val CLOCK_SIZE = 150f
+        private const val SMALL_CLOCK_SIZE = 52f
+        private const val SMALL_CLOCK_TEXT = 0xFFF2F4F8.toInt()
+        /** Secondes qu'une photo reste à l'écran. */
+        val PHOTO_EVERY = listOf(30, 60, 120, 300, 600)
+        /** Une photo n'est pas arrivée : au plus ce nombre de secondes avant la demande suivante. */
+        private const val PHOTO_RETRY_S = 60
+        /** [hour] est-elle entre [from] compris et [to] exclu ; passe minuit si [to] est avant [from] ; les mêmes : toujours. */
+        fun inHours(from: Int, to: Int, hour: Int): Boolean = when {
+            from == to -> true
+            from < to -> hour in from until to
+            else -> hour >= from || hour < to
+        }
+
+        /** Une photo d'un serveur : ses octets au plus. */
+        private const val PHOTO_MAX_BYTES = 6 * 1024 * 1024
+
+        /** L'image que rend [url], ou null ; attend le réseau. */
+        fun photoAt(url: String, width: Int, timeoutMs: Int = 15_000): Bitmap? =
+            try { ImageLoader.decode(Http.bytes(url, timeoutMs, PHOTO_MAX_BYTES), width) } catch (_: Exception) { null }
+
+        /** Demande une image à [url], hors du fil principal ; [done] reçoit null si l'adresse n'en rend pas. */
+        fun fetchPhoto(url: String, width: Int, done: (Bitmap?) -> Unit) {
+            val main = Handler(Looper.getMainLooper())
+            Thread({
+                val bmp = photoAt(url, width)
+                main.post { done(bmp) }
+            }, "toque-veille-photo").start()
+        }
+
+        /** L'heure qu'il est, 0 à 23 (remplaçable dans les essais). */
+        @Volatile var hourOfDay: () -> Int = { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+        /** En pour cent : au plus bas, une photo ne se voit pas. */
+        const val PHOTO_MIN_BRIGHTNESS = 35
 
         /** Au repos, minutes sans geste avant l'écran noir avec l'heure ; 0 : jamais. */
         val REST_AFTER = listOf(0, 2, 5, 10, 15, 30)

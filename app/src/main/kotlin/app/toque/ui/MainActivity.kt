@@ -703,8 +703,9 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN && standby.onKnob()) {
-            if (knobKind(event.keyCode) == PRESS) wakeKnobKeys += event.keyCode
+        val knob = knobKind(event.keyCode)
+        if (event.action == KeyEvent.ACTION_DOWN && standby.onKnob(turned = knob == -1 || knob == 1)) {
+            if (knob == PRESS) wakeKnobKeys += event.keyCode
             return true
         }
         // Programmes et Recettes agissent au relâchement : celui de l'appui qui réveille ne lance rien non plus.
@@ -789,7 +790,7 @@ class MainActivity : Activity() {
     }
 
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_SCROLL && standby.onKnob()) return true
+        if (event.action == MotionEvent.ACTION_SCROLL && standby.onKnob(turned = true)) return true
         if (splash.shown) return true
         if (event.action == MotionEvent.ACTION_SCROLL) {
             // Encodeur rotatif (AXIS_SCROLL) ou molette (AXIS_VSCROLL)
@@ -1307,6 +1308,21 @@ class MainActivity : Activity() {
             clockFormat.timeZone = java.util.TimeZone.getDefault()
             return clockFormat.format(Date())
         }
+
+        /** Le salut de l'accueil, selon l'heure, au prénom [name] s'il y en a un. */
+        fun greeting(name: String): String {
+            val suffix = if (name.isNotEmpty()) ", $name" else ""
+            // Heure pas encore réglée, salut neutre : « Bonjour » se traduit ailleurs par « Good morning ».
+            if (!WallClock.known) return tr("Bonjour !").let { if (name.isEmpty()) it else it.trim('!', '¡', ' ', '\u00A0', '\u202F') + suffix }
+            return when (java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)) {
+                in 5..11 -> tr("Bonjour")
+                in 12..17 -> tr("Bon après-midi")
+                else -> tr("Bonsoir")
+            } + suffix
+        }
+
+        /** La date du jour : « Vendredi 1 janvier », ou avec l'année. */
+        fun today(year: Boolean = false): String = SimpleDateFormat(if (year) tr("EEEE d MMMM yyyy") else tr("EEEE d MMMM"), I18n.locale).format(Date()).replaceFirstChar { it.uppercaseChar() }
     }
 }
 

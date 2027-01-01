@@ -17,10 +17,18 @@ import java.security.SecureRandom
  * Réception d'une clé API collée sur un téléphone (voir [AiKeyTransfer]) : un petit serveur à part, sur un
  * port libre du Wi-Fi, ouvert seulement tant que l'écran de la clé est affiché et cinq minutes au plus.
  * Il ne sert qu'une page et n'accepte qu'un message chiffré ; il n'a aucun accès au compagnon du téléphone,
- * à la machine ni aux recettes. Rien de ce qui passe ici n'est écrit au journal.
+ * à la machine ni aux recettes. L'adresse des photos de la veille prend le même chemin. Rien de ce qui passe ici n'est écrit au journal.
  */
-internal class AiKeyReceiver(context: Context, private val provider: AiProvider, private val onResult: (Boolean) -> Unit) {
-    private val c = context.applicationContext
+internal class AiKeyReceiver(
+    private val texts: AiKeyPageTexts,
+    private val kind: AiKeyOffer.Kind,
+    /** Garde ce qui est reçu, hors du fil de l'interface ; faux : refusé. */
+    private val keep: (String) -> Boolean,
+    private val onResult: (Boolean) -> Unit,
+) {
+    constructor(context: Context, provider: AiProvider, onResult: (Boolean) -> Unit) :
+        this(keyTexts(provider), AiKeyOffer.Kind.KEY, { AiSettings(context.applicationContext).saveKey(provider, it) }, onResult)
+
     private val main = Handler(Looper.getMainLooper())
     @Volatile private var server: HttpServer? = null
     @Volatile private var offer: AiKeyOffer? = null
@@ -46,20 +54,8 @@ internal class AiKeyReceiver(context: Context, private val provider: AiProvider,
         val random = SecureRandom()
         val secret = ByteArray(AiKeyTransfer.SECRET_BYTES).also { random.nextBytes(it) }
         val id = AiKeyTransfer.encode(ByteArray(9).also { random.nextBytes(it) })
-        val texts = AiKeyPageTexts(
-            title = tr("Clé API %s", provider.label),
-            intro = tr("Collez votre clé API ici. Elle est chiffrée avant d'être envoyée au robot."),
-            field = tr("Clé API %s", provider.label),
-            show = tr("Afficher la clé"),
-            send = tr("Envoyer au robot"),
-            sending = tr("Envoi…"),
-            done = tr("Clé enregistrée sur le robot. Vous pouvez fermer cette page."),
-            failed = tr("L'envoi a échoué. Réessayez."),
-            invalid = tr("Cela ne ressemble pas à une clé API."),
-            expired = tr("Ce code n'est plus valable. Affichez-en un nouveau sur le robot."),
-        )
-        val made = AiKeyOffer(id, secret, texts, System.currentTimeMillis() + AiKeyOffer.VALID_MS, { System.currentTimeMillis() }) { key ->
-            val saved = AiSettings(c).saveKey(provider, key)
+        val made = AiKeyOffer(id, secret, texts, System.currentTimeMillis() + AiKeyOffer.VALID_MS, { System.currentTimeMillis() }, kind) { text ->
+            val saved = keep(text)
             main.post { if (!stopped) onResult(saved) }
             saved
         }
@@ -76,6 +72,19 @@ internal class AiKeyReceiver(context: Context, private val provider: AiProvider,
     companion object {
         /** Faux dans les essais d'écran : ils n'ouvrent aucun port sur la machine qui les exécute. */
         @Volatile internal var enabled = true
+
+        private fun keyTexts(provider: AiProvider) = AiKeyPageTexts(
+            title = tr("Clé API %s", provider.label),
+            intro = tr("Collez votre clé API ici. Elle est chiffrée avant d'être envoyée au robot."),
+            field = tr("Clé API %s", provider.label),
+            show = tr("Afficher la clé"),
+            send = tr("Envoyer au robot"),
+            sending = tr("Envoi…"),
+            done = tr("Clé enregistrée sur le robot. Vous pouvez fermer cette page."),
+            failed = tr("L'envoi a échoué. Réessayez."),
+            invalid = tr("Cela ne ressemble pas à une clé API."),
+            expired = tr("Ce code n'est plus valable. Affichez-en un nouveau sur le robot."),
+        )
     }
 
     /** Ferme l'offre et le port. Sans effet si rien n'est ouvert. */

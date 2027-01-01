@@ -5,6 +5,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.Prefs
 import app.toque.core.i18n.tr
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
@@ -12,8 +13,8 @@ import app.toque.ui.Standby
 import app.toque.ui.Ui
 
 /**
- * Veille de l'écran, en deux blocs. « Au repos » : après combien de temps sans geste l'écran passe au noir avec
- * l'heure. « Pendant un programme » (un yaourt dure 8 h, l'écran n'a pas à rester allumé en plein) : après
+ * Veille de l'écran, en deux blocs. « Au repos » : après combien de temps sans geste l'écran passe en veille, ce
+ * qu'il montre alors (l'heure, des photos, rien), sa luminosité et à quelles heures. « Pendant un programme » (un yaourt dure 8 h, l'écran n'a pas à rester allumé en plein) : après
  * combien de temps il baisse sa luminosité, et à quel point ; puis après combien de temps il passe au noir, avec
  * l'étape et le temps restant à la place de l'heure.
  *
@@ -35,6 +36,9 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
         return Ui.scroll(c, col)
     }
 
+    /** Au retour de l'adresse des photos, le choix a pu changer. */
+    override fun onShow() = render()
+
     override fun onHide() {
         view.removeCallbacks(endPreview)
         endPreview.run()
@@ -47,10 +51,49 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
         fun after(m: Int) = if (m == 0) tr("Jamais") else tr("%d min", m)
 
         val rest = block(tr("Au repos"))
-        rest.addView(row(tr("Mise en veille après"), tr("Écran noir avec l'heure."), pills(Standby.REST_AFTER, p.standbyMinutes, ::after) {
+        rest.addView(row(tr("Mise en veille après"), null, pills(Standby.REST_AFTER, p.standbyMinutes, ::after) {
             p.standbyMinutes = it
             render()
         }))
+        // Ce que montre la veille, et sa luminosité : seulement quand il y en a une.
+        if (p.standbyMinutes > 0) {
+            val views = Prefs.StandbyView.values()
+            rest.addView(Ui.divider(c))
+            rest.addView(row(tr("Écran de veille"), null, pills(views.indices.toList(), p.standbyView.ordinal, { views[it].label }) {
+                if (views[it] == Prefs.StandbyView.PHOTOS) a.push(PhotoUrlScreen(a))
+                else { p.standbyView = views[it]; render() }
+            }))
+            if (p.standbyView.hasPhotos) {
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Changer de photo toutes les"), tr("Ou en tournant la molette."), pills(Standby.PHOTO_EVERY, p.standbyPhotoSeconds,
+                    { if (it < 60) tr("%d s", it) else tr("%d min", it / 60) }) {
+                    p.standbyPhotoSeconds = it
+                    render()
+                }))
+                val fits = Prefs.PhotoFit.values()
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Cadrage"), null, pills(fits.indices.toList(), p.standbyPhotoFit.ordinal, { fits[it].label }) {
+                    p.standbyPhotoFit = fits[it]
+                    render()
+                }))
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Petite heure sur la photo"), null, pills(listOf(0, 1), if (p.standbyPhotoClock) 1 else 0, { if (it == 1) tr("Oui") else tr("Non") }) {
+                    p.standbyPhotoClock = it == 1
+                    render()
+                }))
+            }
+            if (p.standbyView != Prefs.StandbyView.NONE) {
+                rest.addView(Ui.divider(c))
+                rest.addView(row(tr("Luminosité"), null, pills(Standby.DIM_LEVELS, p.standbyBrightness, { if (it == 0) tr("Minimum") else tr("%d %%", it) }) {
+                    p.standbyBrightness = it
+                    render()
+                    preview(it)
+                }))
+                rest.addView(Ui.divider(c))
+                val allDay = p.standbyFrom == p.standbyTo
+                rest.addView(row(tr("Horaires"), if (allDay) tr("Toute la journée.") else tr("En dehors, l'écran reste noir."), hours()))
+            }
+        }
         col.addView(rest)
 
         val job = block(tr("Pendant un programme"))
@@ -77,6 +120,18 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
         col.addView(Ui.text(c, Ui.guillemets(tr("Délais comptés depuis votre dernier geste. L'écran se rallume au moindre geste, à la fin d'un programme ou pour une alerte.")),
             16f, Ui.TEXT2).apply { setLineSpacing(0f, 1.15f) }, Ui.lp(t = 12))
         alignPills()
+    }
+
+    /** De telle heure à telle heure : deux « − heure + » ; après 23 h vient minuit. */
+    private fun hours(): View {
+        val p = a.prefs
+        fun step(hour: Int, set: (Int) -> Unit) = Edit.stepper(c, tr("%d:00", hour), true, true,
+            { set((hour + 23) % 24); render() }, { set((hour + 1) % 24); render() })
+        val box = Ui.horizontal(c)
+        box.addView(step(p.standbyFrom) { p.standbyFrom = it })
+        box.addView(Ui.text(c, "–", 18f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, l = 10, r = 10))
+        box.addView(step(p.standbyTo) { p.standbyTo = it })
+        return box
     }
 
     /** Un bloc de réglages, encadré, avec son titre : « Au repos », « Pendant un programme ». */
