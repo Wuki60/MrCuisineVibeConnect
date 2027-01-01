@@ -306,7 +306,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
             db.execSQL("CREATE TABLE IF NOT EXISTS $SUMMARIES (id TEXT PRIMARY KEY, ok INTEGER NOT NULL, title TEXT NOT NULL, " +
                 "norm_title TEXT NOT NULL, category TEXT NOT NULL, tags TEXT NOT NULL, minutes INTEGER NOT NULL, image TEXT NOT NULL, " +
                 "machine_steps INTEGER NOT NULL, rating REAL NOT NULL, rating_count INTEGER NOT NULL, language TEXT NOT NULL, " +
-                "source TEXT NOT NULL, head TEXT NOT NULL, body TEXT NOT NULL, robots TEXT NOT NULL, author TEXT NOT NULL)")
+                "source TEXT NOT NULL, head TEXT NOT NULL, body TEXT NOT NULL, robots TEXT NOT NULL, author TEXT NOT NULL, provider TEXT NOT NULL)")
             // Toute écriture dans recipes (y compris par une version plus ancienne de Toque) efface la fiche.
             db.execSQL("CREATE TRIGGER IF NOT EXISTS ${SUMMARIES}_ins AFTER INSERT ON recipes BEGIN DELETE FROM $SUMMARIES WHERE id = NEW.id; END")
             db.execSQL("CREATE TRIGGER IF NOT EXISTS ${SUMMARIES}_upd AFTER UPDATE ON recipes BEGIN DELETE FROM $SUMMARIES WHERE id = OLD.id OR id = NEW.id; END")
@@ -399,6 +399,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         v.put("body", ix.body)
         v.put("robots", robots)
         v.put("author", e.author)
+        v.put("provider", e.provider)
         db.insertWithOnConflict(SUMMARIES, null, v, SQLiteDatabase.CONFLICT_REPLACE)
     }
 
@@ -407,7 +408,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val v = ContentValues()
         v.put("id", id)
         v.put("ok", 0)
-        for (k in listOf("title", "norm_title", "category", "tags", "image", "language", "source", "head", "body", "robots", "author")) v.put(k, "")
+        for (k in listOf("title", "norm_title", "category", "tags", "image", "language", "source", "head", "body", "robots", "author", "provider")) v.put(k, "")
         for (k in listOf("minutes", "machine_steps", "rating_count")) v.put(k, 0)
         v.put("rating", 0.0)
         db.insertWithOnConflict(SUMMARIES, null, v, SQLiteDatabase.CONFLICT_REPLACE)
@@ -419,7 +420,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
      */
     private fun readSummaries(db: SQLiteDatabase, withBody: Boolean): List<IndexedRecipe> {
         val out = ArrayList<IndexedRecipe>()
-        val cols = "rowid, id, title, norm_title, category, tags, minutes, image, machine_steps, rating, rating_count, language, source, head, robots, author" +
+        val cols = "rowid, id, title, norm_title, category, tags, minutes, image, machine_steps, rating, rating_count, language, source, head, robots, author, provider" +
             if (withBody) ", body" else ""
         val active = RobotProfiles.active
         val robot = " " + active.id + " "
@@ -448,8 +449,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
                     val e = SearchIndex.Entry(c.getString(1), c.getString(2), c.getString(4),
                         if (tags.isEmpty()) emptyList() else tags.split('\n'), false,
                         source,
-                        c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11), c.getString(15))
-                    out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(16) else "")
+                        c.getInt(6), c.getString(7), c.getInt(8), c.getString(3), c.getDouble(9), c.getInt(10), c.getString(11), c.getString(15), c.getString(16))
+                    out += IndexedRecipe(e, c.getString(13), if (withBody) c.getString(17) else "")
                 }
             }
             if (n < CHUNK) break

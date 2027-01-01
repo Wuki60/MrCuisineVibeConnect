@@ -94,6 +94,8 @@ data class ChipSelection(
     val tandoor: Boolean = false,
     /** Recipes of a generic JSON feed; never with another origin. */
     val feed: Boolean = false,
+    /** Named providers inside a custom JSON feed (combinable with other origins in the robot's Source modal). */
+    val providers: Set<String> = emptySet(),
     val lidlCommunity: Boolean = false,
     val official: Boolean = false,
     val vegetarian: Boolean = false,
@@ -102,8 +104,19 @@ data class ChipSelection(
     /** Aucun filtre ni vue : « Toutes ». */
     val isAll: Boolean get() = usage == null && !hasFilters
 
-    /** Origines allumées, dans l'ordre de [ORIGINS] ; plusieurs seulement par la fenêtre « Source » du robot (#190). */
-    val origins: Set<RecipeChip> get() = ORIGINS.filterTo(LinkedHashSet()) { isOrigin(it) }
+    /** Origines allumées, dans l'ordre de [ORIGINS] (fournisseurs de flux nommés compris) ; plusieurs seulement par la fenêtre « Source » du robot (#190). */
+    val origins: Set<RecipeChip> get() {
+        val out = LinkedHashSet<RecipeChip>()
+        for (o in ORIGINS) {
+            if (o == RecipeChip.FEED) {
+                for (p in providers) out += RecipeChip.provider(p)
+                if (feed) out += o
+            } else if (isOrigin(o)) {
+                out += o
+            }
+        }
+        return out
+    }
 
     /** L'origine allumée quand il n'y en a qu'une ; null : aucune, ou plusieurs ([origins]). */
     val origin: RecipeChip? get() = origins.singleOrNull()
@@ -116,6 +129,7 @@ data class ChipSelection(
         RecipeChip.Kind.MEALIE -> mealie
         RecipeChip.Kind.TANDOOR -> tandoor
         RecipeChip.Kind.FEED -> feed
+        RecipeChip.Kind.PROVIDER -> chip.provider.isNotEmpty() && chip.provider in providers
         else -> false
     }
 
@@ -130,6 +144,9 @@ data class ChipSelection(
         lidlCommunity = RecipeChip.LIDL_COMMUNITY in chips, official = RecipeChip.IMPORTED in chips,
         mealie = RecipeChip.MEALIE in chips, tandoor = RecipeChip.TANDOOR in chips,
         feed = RecipeChip.FEED in chips,
+        providers = chips.mapNotNullTo(LinkedHashSet()) {
+            if (it.kind == RecipeChip.Kind.PROVIDER && it.provider.isNotEmpty()) it.provider else null
+        },
         author = "",
     )
 
@@ -150,9 +167,24 @@ data class ChipSelection(
      */
     fun sourceChoices(index: SearchIndex): List<RecipeChip> {
         val present = index.entries.mapTo(HashSet()) { it.source }
-        val inCatalog = ORIGINS.filter { it.filter.source in present }
-        val lidlUseful = inCatalog.any { it != RecipeChip.IMPORTED }
-        return ORIGINS.filter { (it in inCatalog && (it != RecipeChip.IMPORTED || lidlUseful)) || isOrigin(it) }
+        val namedProviders = index.providers
+        val hasUnlabeledFeed = index.entries.any { it.source == RecipeSource.FEED && it.provider.isBlank() }
+        val inCatalog = ORIGINS.filter {
+            if (it == RecipeChip.FEED) hasUnlabeledFeed || (RecipeSource.FEED in present && namedProviders.isEmpty())
+            else it.filter.source in present
+        }
+        val lidlUseful = inCatalog.any { it != RecipeChip.IMPORTED } || namedProviders.isNotEmpty()
+        val out = ArrayList<RecipeChip>()
+        for (o in ORIGINS) {
+            if (o == RecipeChip.FEED) {
+                for (p in namedProviders) out += RecipeChip.provider(p)
+                for (p in providers) if (p !in namedProviders) out += RecipeChip.provider(p)
+                if (o in inCatalog || isOrigin(o)) out += o
+            } else if ((o in inCatalog && (o != RecipeChip.IMPORTED || lidlUseful)) || isOrigin(o)) {
+                out += o
+            }
+        }
+        return out
     }
 
     val byUsage: Boolean get() = usage != null
@@ -164,7 +196,7 @@ data class ChipSelection(
         RecipeChip.Kind.FAVORITES -> favorites
         RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
         RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR,
-        RecipeChip.Kind.FEED -> isOrigin(chip)
+        RecipeChip.Kind.FEED, RecipeChip.Kind.PROVIDER -> isOrigin(chip)
         RecipeChip.Kind.QUICK -> quick
         RecipeChip.Kind.VEGETARIAN -> vegetarian
         RecipeChip.Kind.CATEGORY -> category.isNotEmpty() && category == chip.category
@@ -183,7 +215,7 @@ data class ChipSelection(
             RecipeChip.Kind.FAVORITES -> filters.copy(favorites = !filters.favorites)
             RecipeChip.Kind.USER, RecipeChip.Kind.COMMUNITY, RecipeChip.Kind.IMPORTED,
             RecipeChip.Kind.LIDL_COMMUNITY, RecipeChip.Kind.MEALIE, RecipeChip.Kind.TANDOOR,
-            RecipeChip.Kind.FEED -> filters.withOrigin(if (filters.origin == chip) null else chip)
+            RecipeChip.Kind.FEED, RecipeChip.Kind.PROVIDER -> filters.withOrigin(if (filters.origin == chip) null else chip)
             RecipeChip.Kind.QUICK -> filters.copy(quick = !filters.quick)
             RecipeChip.Kind.VEGETARIAN -> filters.copy(vegetarian = !filters.vegetarian)
             RecipeChip.Kind.CATEGORY -> filters.copy(category = if (filters.category == chip.category) "" else chip.category)
@@ -191,15 +223,21 @@ data class ChipSelection(
     }
 
     /** Filtre de recherche : tous les filtres allumés à la fois. */
-    val filter: RecipeFilter get() = RecipeFilter(
-        category = category,
-        favoritesOnly = favorites,
-        source = origin?.filter?.source,
-        maxMinutes = if (quick) RecipeChip.QUICK_MINUTES else 0,
-        sources = if (origins.size > 1) origins.mapNotNullTo(LinkedHashSet()) { it.filter.source } else emptySet(),
-        author = author,
-        vegetarianOnly = vegetarian,
-    )
+    val filter: RecipeFilter get() {
+        val selectedSources = ORIGINS.filter { isOrigin(it) }.mapNotNullTo(LinkedHashSet()) { it.filter.source }
+        val combined = selectedSources.isNotEmpty() && providers.isNotEmpty()
+        return RecipeFilter(
+            category = category,
+            favoritesOnly = favorites,
+            source = if (!combined) selectedSources.singleOrNull() else null,
+            maxMinutes = if (quick) RecipeChip.QUICK_MINUTES else 0,
+            sources = if (combined || selectedSources.size > 1) selectedSources else emptySet(),
+            author = author,
+            vegetarianOnly = vegetarian,
+            provider = if (!combined) providers.singleOrNull().orEmpty() else "",
+            providers = if (combined || providers.size > 1) providers else emptySet(),
+        )
+    }
 
     /** Les pastilles à montrer (celles de [RecipeChip.list]), la pastille d'origine allumée gardée. */
     fun chips(index: SearchIndex): List<RecipeChip> {

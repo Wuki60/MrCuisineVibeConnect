@@ -309,4 +309,99 @@ class RecipeFeedTest {
         assertEquals(0 to 2, steps.first())
         assertEquals(2 to 2, steps.last())
     }
+
+    @Test fun feedProviderFlowsFromIndexRecipeAndFeedNameAndTracksStampChanges() {
+        assertEquals("Alpha Beta", FeedRecipes.cleanProvider("  Alpha\t|Beta\n "))
+        assertEquals(FeedRecipes.MAX_PROVIDER_LENGTH, FeedRecipes.cleanProvider("x".repeat(50)).length)
+        assertEquals("https://host/a.webp", FeedClient.photoUrlFromStamp("v1|h1|https://host/a.webp"))
+        assertEquals("https://host/a.webp", FeedClient.photoUrlFromStamp("v1|h1|Catalog A|https://host/a.webp"))
+        assertEquals("", FeedClient.photoUrlFromStamp("v1|h1|Catalog A|"))
+
+        val f = Fake()
+        f.replies["/recipes?page=1"] = """{
+          "format": "toque-feed-1",
+          "name": "Home Server",
+          "total": 3,
+          "hasNext": false,
+          "items": [
+            {"id": "a", "revision": "1", "provider": "Catalog A", "image": "/img/a.webp", "imageHash": "h1"},
+            {"id": "b", "revision": "1", "image": "/img/b.webp", "imageHash": "h2"},
+            {"id": "c", "revision": "1", "recipe": {"title": "Inline C", "provider": "Catalog B", "steps": [{"text": "Mix."}]}}
+          ]
+        }"""
+        f.replies["/recipes/a"] = guidedJson
+        f.replies["/recipes/b"] = guidedJson
+
+        val store = Store()
+        val first = FeedSync(FeedClient(BASE, TOKEN, f), store).run()
+        assertTrue(first.ok)
+        assertEquals(3, first.added)
+        assertEquals("Catalog A", store.recipes.getValue("feed-a").provider)
+        assertEquals("Home Server", store.recipes.getValue("feed-b").provider)
+        assertEquals("Catalog B", store.recipes.getValue("feed-c").provider)
+        assertEquals("$BASE/img/a.webp", FeedClient.photoUrlFromStamp(store.index.getValue("a")))
+
+        // Roundtrip through RecipeCodec preserves provider; UserRecipes.copyOf clears it.
+        val encoded = app.toque.core.recipes.RecipeCodec.encode(store.recipes.getValue("feed-a"))
+        assertEquals("Catalog A", app.toque.core.recipes.RecipeCodec.decode(encoded)!!.provider)
+        assertEquals("", app.toque.core.recipes.UserRecipes.copyOf(store.recipes.getValue("feed-a")).provider)
+
+        // Changing provider alone triggers an incremental update without changing the photo hash.
+        val photoBefore = store.recipes.getValue("feed-a").image
+        f.replies["/recipes?page=1"] = """{
+          "format": "toque-feed-1",
+          "name": "Home Server",
+          "total": 3,
+          "hasNext": false,
+          "items": [
+            {"id": "a", "revision": "1", "provider": "Catalog A2", "image": "/img/a.webp", "imageHash": "h1"},
+            {"id": "b", "revision": "1", "image": "/img/b.webp", "imageHash": "h2"},
+            {"id": "c", "revision": "1", "recipe": {"title": "Inline C", "provider": "Catalog B", "steps": [{"text": "Mix."}]}}
+          ]
+        }"""
+        val second = FeedSync(FeedClient(BASE, TOKEN, f), store).run()
+        assertTrue(second.ok)
+        assertEquals(0, second.added)
+        assertEquals(1, second.updated)
+        assertEquals("Catalog A2", store.recipes.getValue("feed-a").provider)
+        assertEquals(photoBefore, store.recipes.getValue("feed-a").image)
+    }
+
+    @Test fun providerChipsFilterIndividuallyAndCombineWithOtherOrigins() {
+        val catA = Recipe("feed-a", "Soupe A", category = "Soupes", source = RecipeSource.FEED, provider = "Catalog A")
+        val catB = Recipe("feed-b", "Soupe B", category = "Soupes", source = RecipeSource.FEED, provider = "Catalog B")
+        val user = Recipe("perso-1", "Soupe maison", category = "Soupes", source = RecipeSource.USER)
+        val idx = SearchIndex(listOf(catB, catA, user))
+
+        assertEquals(listOf("Catalog A", "Catalog B"), idx.providers)
+        val chipA = RecipeChip.provider("Catalog A")
+        val chipB = RecipeChip.provider("Catalog B")
+        assertTrue(chipA.isOrigin)
+        // Named providers replace the generic FEED chip when all feed recipes have a provider.
+        assertEquals(listOf(RecipeChip.USER, chipA, chipB), ChipSelection().sourceChoices(idx))
+        assertTrue(chipA in RecipeChip.list(idx))
+        assertTrue(chipB in RecipeChip.list(idx))
+        assertFalse(RecipeChip.FEED in RecipeChip.list(idx))
+        // Legacy FEED filter still selects all feed recipes for backwards compatibility.
+        assertEquals(setOf("feed-a", "feed-b"), RecipeChip.select(idx, RecipeChip.FEED, "").map { it.entry.id }.toSet())
+
+        val selA = ChipSelection().tap(chipA)
+        assertEquals(chipA, selA.origin)
+        assertEquals(listOf("feed-a"), selA.select(idx, "").map { it.entry.id })
+
+        // Combine provider + USER origin.
+        val combined = selA.toggleOrigin(RecipeChip.USER)
+        assertNull(combined.origin)
+        assertEquals(setOf(RecipeChip.USER, chipA), combined.origins)
+        assertEquals(setOf("perso-1", "feed-a"), combined.select(idx, "").map { it.entry.id }.toSet())
+
+        // Combine two providers.
+        val bothProviders = selA.toggleOrigin(chipB)
+        assertEquals(setOf("feed-a", "feed-b"), bothProviders.select(idx, "").map { it.entry.id }.toSet())
+
+        // Mixed feed with an unlabeled recipe keeps FEED alongside named providers.
+        val unlabeled = Recipe("feed-u", "Soupe U", category = "Soupes", source = RecipeSource.FEED)
+        val mixed = SearchIndex(listOf(catA, unlabeled))
+        assertEquals(listOf(chipA, RecipeChip.FEED), ChipSelection().sourceChoices(mixed))
+    }
 }

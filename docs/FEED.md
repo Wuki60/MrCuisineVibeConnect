@@ -34,12 +34,14 @@ recettes). Deux formats de réponse sont acceptés.
 ```json
 {
   "format": "toque-feed-1",
+  "name": "Ma Cuisine",
   "total": 2,
   "hasNext": false,
   "items": [
     {
       "id": "soupe-carottes",
       "revision": "2026-04-12T10:00:00Z",
+      "provider": "Mon Blog",
       "image": "/images/soupe-carottes.jpg",
       "imageHash": "a1b2c3d4"
     },
@@ -118,6 +120,10 @@ sur chaque recette) :
   sur le robot sous `feed-<id>`.
 - **`revision`** (ou `updatedAt`, facultatif) : chaîne quelconque qui change quand la recette est
   modifiée. Si absente sur une recette intégrée, Toque calcule une empreinte du JSON.
+- **`provider`** et **`name`** au niveau du flux (facultatifs) : libellé court du fournisseur
+  (32 caractères max), affiché sur la vignette, dans le bandeau de la fiche et comme filtre de
+  source sur le robot comme sur le compagnon. Un `provider` sur l'entrée ou la recette prime sur
+  `name` ; si les deux manquent, Toque affiche *Flux personnalisé*.
 - **`image`** et **`imageHash`** (facultatifs) : URL absolue `http(s)://` ou chemin relatif à la
   racine `/…` résolu sur l'origine du flux. Téléchargée et redimensionnée en WebP (800 px max).
   Changer `imageHash` (ou `image`) déclenche un nouveau téléchargement.

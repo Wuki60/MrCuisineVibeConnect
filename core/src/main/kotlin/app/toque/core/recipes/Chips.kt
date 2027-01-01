@@ -7,7 +7,7 @@ import app.toque.core.i18n.tr
  * robot et sur le téléphone : la liste ([list]) et ce qu'elle montre ([select]) ne se calculent
  * qu'ici. [category] n'a de sens que pour [Kind.CATEGORY].
  */
-data class RecipeChip(val kind: Kind, val category: String = "") {
+data class RecipeChip(val kind: Kind, val category: String = "", val provider: String = "") {
     enum class Kind(val key: String) {
         ALL("all"), RECENT("recent"), FREQUENT("frequent"), FAVORITES("favorites"), USER("user"), COMMUNITY("community"), QUICK("quick"), CATEGORY("category"),
         /** Recettes d'un serveur Mealie (ajoutée après les autres : son rang ne déplace aucune clé). */
@@ -16,17 +16,26 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         TANDOOR("tandoor"),
         IMPORTED("imported"), LIDL_COMMUNITY("lidl_community"), VEGETARIAN("vegetarian"),
         /** Recipes of a generic JSON feed (toque-recettes-1). */
-        FEED("feed");
+        FEED("feed"),
+        /** Recipes from a named provider inside a custom JSON feed. */
+        PROVIDER("provider");
 
         companion object {
             fun of(key: String): Kind? = values().firstOrNull { it.key == key }
         }
     }
 
-    /** Clé stable : « all », « quick », « category:Soupes ». */
-    val key: String get() = if (kind == Kind.CATEGORY) "category:$category" else kind.key
+    /** Clé stable : « all », « quick », « category:Soupes », « provider:Mon Blog ». */
+    val key: String get() = when (kind) {
+        Kind.CATEGORY -> "category:$category"
+        Kind.PROVIDER -> "provider:$provider"
+        else -> kind.key
+    }
 
-    /** Texte de la pastille : traduit pour les filtres fixes, tel quel pour une catégorie (donnée du catalogue). */
+    /** True for origin/source chips shown in the robot's Source dialog rather than the main chip strip. */
+    val isOrigin: Boolean get() = kind in ORIGIN_KINDS
+
+    /** Texte de la pastille : traduit pour les filtres fixes, tel quel pour une catégorie ou un fournisseur. */
     val label: String get() = when (kind) {
         Kind.ALL -> tr("Toutes")
         Kind.RECENT -> tr("Récentes")
@@ -39,6 +48,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.MEALIE -> "Mealie"
         Kind.TANDOOR -> "Tandoor"
         Kind.FEED -> tr("Flux personnalisé")
+        Kind.PROVIDER -> provider
         Kind.QUICK -> tr("30 min max")
         Kind.VEGETARIAN -> tr("Végétarien")
         Kind.CATEGORY -> category
@@ -57,6 +67,7 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         Kind.MEALIE -> RecipeFilter(source = RecipeSource.MEALIE)
         Kind.TANDOOR -> RecipeFilter(source = RecipeSource.TANDOOR)
         Kind.FEED -> RecipeFilter(source = RecipeSource.FEED)
+        Kind.PROVIDER -> RecipeFilter(provider = provider)
         Kind.QUICK -> RecipeFilter(maxMinutes = QUICK_MINUTES)
         Kind.VEGETARIAN -> RecipeFilter(vegetarianOnly = true)
         Kind.CATEGORY -> RecipeFilter(category = category)
@@ -77,7 +88,13 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
         val FEED = RecipeChip(Kind.FEED)
         val QUICK = RecipeChip(Kind.QUICK)
         val VEGETARIAN = RecipeChip(Kind.VEGETARIAN)
-        fun category(name: String) = RecipeChip(Kind.CATEGORY, name)
+        fun category(name: String) = RecipeChip(Kind.CATEGORY, category = name)
+        fun provider(name: String) = RecipeChip(Kind.PROVIDER, provider = name)
+
+        private val ORIGIN_KINDS = setOf(
+            Kind.USER, Kind.COMMUNITY, Kind.IMPORTED, Kind.LIDL_COMMUNITY,
+            Kind.MEALIE, Kind.TANDOOR, Kind.FEED, Kind.PROVIDER,
+        )
 
         /** Les pastilles toujours là (et les seules d'un robot qui ne donne pas sa liste). */
         val FIXED: List<RecipeChip> = listOf(ALL, RECENT, FREQUENT, FAVORITES)
@@ -99,7 +116,11 @@ data class RecipeChip(val kind: Kind, val category: String = "") {
             if (selected?.kind == Kind.IMPORTED || (members && index.entries.any { it.source == RecipeSource.IMPORTED })) out += IMPORTED
             if (selected?.kind == Kind.MEALIE || index.entries.any { it.source == RecipeSource.MEALIE }) out += MEALIE
             if (selected?.kind == Kind.TANDOOR || index.entries.any { it.source == RecipeSource.TANDOOR }) out += TANDOOR
-            if (selected?.kind == Kind.FEED || index.entries.any { it.source == RecipeSource.FEED }) out += FEED
+            val namedProviders = index.providers
+            val hasUnlabeledFeed = index.entries.any { it.source == RecipeSource.FEED && it.provider.isBlank() }
+            for (p in namedProviders) out += provider(p)
+            if (selected?.kind == Kind.PROVIDER && selected.provider.isNotEmpty() && selected.provider !in namedProviders) out += selected
+            if (selected?.kind == Kind.FEED || hasUnlabeledFeed || (namedProviders.isEmpty() && index.entries.any { it.source == RecipeSource.FEED })) out += FEED
             if (selected?.kind == Kind.VEGETARIAN || index.entries.any { it.isVegetarian }) out += VEGETARIAN
             out += QUICK
             for (cat in index.categories.take(MAX_CATEGORIES)) out += category(cat)

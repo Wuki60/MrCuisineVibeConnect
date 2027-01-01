@@ -26,12 +26,24 @@ import java.util.Locale
 object FeedRecipes {
     const val ID_PREFIX = "feed-"
     const val FORMAT = "toque-feed-1"
+    const val MAX_PROVIDER_LENGTH = 32
 
     private val EXTERNAL_ID = Regex("[A-Za-z0-9._-]{1,80}")
     private val PHOTO_KEY = Regex("(.+)-[0-9a-f]{8}")
+    private val WHITESPACE = Regex("\\s+")
 
     /** Photos of JSON feed recipes in the robot's photo folder. */
     val PHOTO_NAME = Regex("feed-[A-Za-z0-9._-]{1,80}(?:-[0-9a-f]{8})?\\.webp")
+
+    /** Sanitizes an optional feed provider label: strips control chars and pipes, collapses whitespace, caps length. */
+    fun cleanProvider(raw: String?): String {
+        if (raw.isNullOrBlank()) return ""
+        val sb = StringBuilder(raw.length)
+        for (c in raw) {
+            if (c < ' ' || c == '\u007F' || c == '|') sb.append(' ') else sb.append(c)
+        }
+        return WHITESPACE.replace(sb.toString().trim(), " ").take(MAX_PROVIDER_LENGTH).trim()
+    }
 
     fun isFeed(id: String): Boolean = id.startsWith(ID_PREFIX)
 
@@ -74,17 +86,20 @@ object FeedRecipes {
         raw: Map<String, Any?>,
         imageUrl: String = "",
         imageHash: String = "",
+        provider: String = "",
     ): Recipe? {
         val cleanId = externalId.trim()
         val tid = toqueId(cleanId) ?: return null
         val parsed = RecipeCodec.fromMap(raw, RecipeSource.FEED) ?: return null
         val resolvedImage = imageUrl.trim().ifEmpty { raw.str("image")?.trim().orEmpty() }
         val resolvedHash = imageHash.trim().ifEmpty { raw.str("imageHash")?.trim().orEmpty() }
+        val resolvedProvider = cleanProvider(provider.ifBlank { raw.str("provider") })
         return parsed.copy(
             id = tid,
             source = RecipeSource.FEED,
             favorite = false,
             smartSupplement = false,
+            provider = resolvedProvider,
             image = if (resolvedImage.isEmpty()) "" else photoName(cleanId, resolvedImage, resolvedHash),
             steps = parsed.steps.map { s ->
                 if (s.machine != null) s.copy(needsReview = true, reviewAlone = false)
@@ -112,13 +127,14 @@ class FeedClient(
     /** Refusal or unreadable reply; [status]: HTTP code (0: not a JSON recipe feed). */
     class FeedException(val status: Int, message: String) : IOException(message)
 
-    /** One recipe entry in the index: [stamp] changes when the recipe or its photo changes. */
+    /** One recipe entry in the index: [stamp] changes when the recipe, provider, or photo changes. */
     class Summary(
         val id: String,
         val stamp: String,
         val image: String,
         val imageHash: String = "",
         val inlineRecipe: Map<String, Any?>? = null,
+        val provider: String = "",
     )
 
     class Page(val items: List<Summary>, val total: Int, val hasNext: Boolean)
@@ -126,6 +142,7 @@ class FeedClient(
     /** A page of the recipe index. */
     fun page(n: Int, perPage: Int = PER_PAGE): Page {
         val m = get("/recipes?page=$n&perPage=$perPage")
+        val feedName = FeedRecipes.cleanProvider(m.str("name"))
         val rawItems = m["items"]
         if (rawItems is List<*>) {
             val items = rawItems.mapNotNull { any ->
@@ -137,11 +154,16 @@ class FeedClient(
                 val rawImage = o.str("image")?.trim().orEmpty().ifEmpty { inlineObj?.str("image")?.trim().orEmpty().orEmpty() }
                 val image = absolute(rawImage)
                 val imageHash = o.str("imageHash")?.trim().orEmpty().ifEmpty { inlineObj?.str("imageHash")?.trim().orEmpty().orEmpty() }
+                val provider = FeedRecipes.cleanProvider(
+                    o.str("provider")?.takeIf { it.isNotBlank() }
+                        ?: inlineObj?.str("provider")?.takeIf { it.isNotBlank() }
+                        ?: feedName
+                )
                 val rev = o.str("revision")?.trim()
                     ?: o.str("updatedAt")?.trim()
                     ?: inlineObj?.let { stableStamp(it) }
                     ?: ""
-                Summary(id, buildStamp(rev, imageHash, image), image, imageHash, inlineObj)
+                Summary(id, buildStamp(rev, imageHash, image, provider), image, imageHash, inlineObj, provider)
             }
             val total = m.int("total") ?: items.size
             val hasNext = m.bool("hasNext") ?: (m.int("nextPage") != null)
@@ -155,8 +177,9 @@ class FeedClient(
                 if (!FeedRecipes.isValidId(id)) return@mapNotNull null
                 val image = absolute(o.str("image")?.trim().orEmpty())
                 val imageHash = o.str("imageHash")?.trim().orEmpty()
+                val provider = FeedRecipes.cleanProvider(o.str("provider")?.takeIf { it.isNotBlank() } ?: feedName)
                 val rev = o.str("revision")?.trim() ?: o.str("updatedAt")?.trim() ?: stableStamp(o)
-                Summary(id, buildStamp(rev, imageHash, image), image, imageHash, o)
+                Summary(id, buildStamp(rev, imageHash, image, provider), image, imageHash, o, provider)
             }
             return Page(items, items.size, hasNext = false)
         }
@@ -251,12 +274,20 @@ class FeedClient(
 
         /** Extracts the absolute photo URL stored in [Summary.stamp], or "" if none. */
         fun photoUrlFromStamp(stamp: String): String {
-            val parts = stamp.split('|', limit = 3)
-            return if (parts.size == 3) parts[2].trim() else ""
+            val parts = stamp.split('|', limit = 4)
+            if (parts.size < 3) return ""
+            val third = parts[2].trim()
+            if (parts.size == 3 || third.startsWith("http://") || third.startsWith("https://")) {
+                return if (parts.size == 3) third else (parts[2] + "|" + parts[3]).trim()
+            }
+            return parts[3].trim()
         }
 
-        private fun buildStamp(rev: String, imageHash: String, imageUrl: String): String =
-            cleanPart(rev) + "|" + cleanPart(imageHash) + "|" + imageUrl.replace('\n', ' ').trim()
+        private fun buildStamp(rev: String, imageHash: String, imageUrl: String, provider: String = ""): String {
+            val cleanUrl = imageUrl.replace('\n', ' ').trim()
+            return if (provider.isEmpty()) cleanPart(rev) + "|" + cleanPart(imageHash) + "|" + cleanUrl
+            else cleanPart(rev) + "|" + cleanPart(imageHash) + "|" + cleanPart(provider) + "|" + cleanUrl
+        }
 
         private fun cleanPart(s: String): String = s.replace('|', '_').replace('\n', ' ').trim()
 
@@ -372,7 +403,7 @@ class FeedSync(
                     if (e.status == 401 || e.status == 403) throw e
                     null
                 }
-                val r = raw?.let { FeedRecipes.toRecipe(s.id, it, s.image, s.imageHash) }
+                val r = raw?.let { FeedRecipes.toRecipe(s.id, it, s.image, s.imageHash, s.provider) }
                 if (r == null) {
                     skipped++
                     continue

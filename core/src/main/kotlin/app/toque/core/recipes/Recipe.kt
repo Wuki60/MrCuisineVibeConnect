@@ -216,6 +216,8 @@ data class Recipe(
     val aiGenerated: Boolean = false,
     /** Fiche supplémentaire du catalogue Smart, téléchargée sur un Connect. */
     val smartSupplement: Boolean = false,
+    /** Optional upstream provider/collection name for custom feed recipes (empty: generic feed label). */
+    val provider: String = "",
 ) {
     val aiAssisted: Boolean get() = aiGenerated || UserRecipes.isAi(id)
     val machineSteps: Int get() = steps.count { it.machine != null }
@@ -263,6 +265,7 @@ object RecipeCodec {
         // Les empreintes des recettes existantes (notamment celles du Compagnon) restent identiques.
         if (r.aiAssisted) put("aiGenerated", true)
         if (r.smartSupplement) put("smartSupplement", true)
+        if (r.provider.isNotBlank()) put("provider", r.provider.trim())
     }
 
     fun fromMap(m: Map<String, Any?>, fallbackSource: RecipeSource = RecipeSource.IMPORTED): Recipe? {
@@ -318,6 +321,7 @@ object RecipeCodec {
             smartSupplement = m.bool("smartSupplement") ?: false,
             devices = m["devices"].list().mapNotNull { (it as? String)?.trim()?.takeIf { d -> d.isNotEmpty() } },
             aiGenerated = m.bool("aiGenerated") == true || UserRecipes.isAi(id),
+            provider = m.str("provider")?.trim().orEmpty(),
         )
     }
 
@@ -421,6 +425,7 @@ object UserRecipes {
         devices = if (r.smartSupplement) emptyList() else r.devices,
         favorite = false,
         author = "",
+        provider = "",
         rating = 0.0,
         ratingCount = 0,
         ingredients = r.ingredients.map { g -> g.copy(items = g.items.map { it.copy(originalQty = "") }) },
@@ -435,6 +440,7 @@ object UserRecipes {
         smartSupplement = false,
         devices = if (r.smartSupplement) emptyList() else r.devices,
         favorite = false,
+        provider = "",
     )
 
     /** Ce qui empêche d'enregistrer la recette, ou null (voir [RecipeRules.check]). */

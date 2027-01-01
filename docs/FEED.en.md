@@ -34,12 +34,14 @@ recipes). Two response shapes are supported.
 ```json
 {
   "format": "toque-feed-1",
+  "name": "Home Kitchen",
   "total": 2,
   "hasNext": false,
   "items": [
     {
       "id": "carrot-soup",
       "revision": "2026-04-12T10:00:00Z",
+      "provider": "My Blog",
       "image": "/images/carrot-soup.jpg",
       "imageHash": "a1b2c3d4"
     },
@@ -118,6 +120,10 @@ recipe):
   the robot as `feed-<id>`.
 - **`revision`** (or `updatedAt`, optional): any string that changes when the recipe changes. If
   omitted on an inline recipe, Toque hashes the JSON payload.
+- **`provider`** & feed-level **`name`** (optional): short source/provider label (up to 32
+  characters) shown as the recipe card badge, in the recipe byline, and as an individual source
+  filter on both the robot and the companion. An item or recipe `provider` overrides a feed-level
+  `name`; if both are omitted, Toque displays the generic *Custom Feed* label.
 - **`image`** & **`imageHash`** (optional): absolute `http(s)://` URL or root-relative `/path`
   resolved against the feed's origin. Downloaded and resized to WebP (max 800 px). Changing
   `imageHash` (or `image`) triggers a re-download.

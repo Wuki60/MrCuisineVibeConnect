@@ -106,7 +106,10 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
         if (recipe.source == RecipeSource.USER) byline += tr("Ma recette")
         else if (recipe.source == RecipeSource.MEALIE) byline += tr("Depuis Mealie")
         else if (recipe.source == RecipeSource.TANDOOR) byline += tr("Depuis Tandoor")
-        else if (recipe.source == RecipeSource.FEED) byline += tr("Depuis un flux personnalisé")
+        else if (recipe.source == RecipeSource.FEED) {
+            byline += if (recipe.provider.isNotBlank()) tr("Depuis %s", recipe.provider) else tr("Depuis un flux personnalisé")
+            if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
+        }
         else if (recipe.source == RecipeSource.LIDL_COMMUNITY) {
             byline += tr("Communauté Lidl")
             if (recipe.author.isNotBlank()) byline += tr("Par %s", authorName(recipe.author))
