@@ -345,18 +345,24 @@ class FeedSync(
                 tid != null && (tid !in present || index[s.id] != s.stamp)
             }
             var processed = 0
+            var sinceIndexFlush = 0
             if (todo.isNotEmpty()) onProgress(0, todo.size)
             val batch = ArrayList<Recipe>(BATCH)
-            fun flush() {
-                if (batch.isEmpty()) return
-                store.save(batch)
-                store.index = HashMap(index)
-                batch.clear()
-                onProgress(processed, todo.size)
+            fun flush(forceIndex: Boolean = false) {
+                if (batch.isNotEmpty()) {
+                    store.save(batch)
+                    sinceIndexFlush += batch.size
+                    batch.clear()
+                    onProgress(processed, todo.size)
+                }
+                if (sinceIndexFlush > 0 && (forceIndex || sinceIndexFlush >= INDEX_FLUSH_EVERY)) {
+                    store.index = HashMap(index)
+                    sinceIndexFlush = 0
+                }
             }
             for (s in todo) {
                 if (stop()) {
-                    flush()
+                    flush(forceIndex = true)
                     throw Stopped()
                 }
                 processed++
@@ -381,7 +387,7 @@ class FeedSync(
                 batch += r
                 if (batch.size >= BATCH) flush()
             }
-            flush()
+            flush(forceIndex = true)
             if (todo.isNotEmpty()) onProgress(processed, todo.size)
             if (complete) {
                 val keep = HashSet<String>()
@@ -422,8 +428,9 @@ class FeedSync(
     }
 
     companion object {
-        private const val BATCH = 20
-        /** 250 pages of 100: up to 25 000 recipes. */
-        private const val MAX_PAGES = 250
+        private const val BATCH = 100
+        private const val INDEX_FLUSH_EVERY = 500
+        /** 1 500 pages of 100: up to 150 000 recipes. */
+        private const val MAX_PAGES = 1500
     }
 }
