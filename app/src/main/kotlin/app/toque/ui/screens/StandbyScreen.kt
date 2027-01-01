@@ -1,20 +1,12 @@
 package app.toque.ui.screens
 
-import android.content.Context
-import android.text.InputType
-import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.view.inputmethod.EditorInfo
-import android.view.inputmethod.InputMethodManager
-import android.widget.EditText
-import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.Prefs
 import app.toque.core.i18n.tr
-import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Standby
@@ -44,6 +36,9 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
         return Ui.scroll(c, col)
     }
 
+    /** Au retour de l'adresse des photos, le choix a pu changer. */
+    override fun onShow() = render()
+
     override fun onHide() {
         view.removeCallbacks(endPreview)
         endPreview.run()
@@ -65,7 +60,7 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
             val views = Prefs.StandbyView.values()
             rest.addView(Ui.divider(c))
             rest.addView(row(tr("Écran de veille"), null, pills(views.indices.toList(), p.standbyView.ordinal, { views[it].label }) {
-                if (views[it] == Prefs.StandbyView.PHOTOS) askPhotoUrl()
+                if (views[it] == Prefs.StandbyView.PHOTOS) a.push(PhotoUrlScreen(a))
                 else { p.standbyView = views[it]; render() }
             }))
             if (p.standbyView != Prefs.StandbyView.NONE) {
@@ -118,66 +113,6 @@ class StandbyScreen(a: MainActivity) : Screen(a) {
         box.addView(Ui.text(c, "–", 18f, Ui.TEXT2), Ui.lp(Ui.WRAP, Ui.WRAP, l = 10, r = 10))
         box.addView(step(p.standbyTo) { p.standbyTo = it })
         return box
-    }
-
-    /** L'adresse des photos, en haut de l'écran pour que le clavier ne la couvre pas ; essayée avant d'être gardée. */
-    private fun askPhotoUrl() {
-        val imm = a.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-        val card = Ui.card(a, 28f, Ui.SURFACE2)
-        card.setPadding(Ui.u(32), Ui.u(24), Ui.u(32), Ui.u(22))
-        card.addView(Ui.text(a, tr("Adresse des photos"), 24f, Ui.TEXT, Ui.MEDIUM))
-        val input = EditText(a).apply {
-            setText(a.prefs.standbyPhotoUrl)
-            setSelection(text.length)
-            hint = "http://192.168.1.20:3000/image"
-            setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.uf(21f))
-            setTextColor(Ui.TEXT)
-            setHintTextColor(Ui.TEXT3)
-            background = Ui.round(Ui.SURFACE, 16f, Ui.STROKE, 1f)
-            setPadding(Ui.u(16), Ui.u(12), Ui.u(16), Ui.u(12))
-            setSingleLine()
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-            imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or EditorInfo.IME_ACTION_DONE
-            contentDescription = tr("Adresse des photos")
-        }
-        card.addView(input, Ui.lp(Ui.MATCH, Ui.u(60), t = 16))
-        card.addView(Ui.text(a, tr("Elle doit rendre une image à chaque demande, par exemple celle d'un serveur de photos de la maison."), 16f, Ui.TEXT2), Ui.lp(t = 8, b = 18))
-        fun close() {
-            imm.hideSoftInputFromWindow(input.windowToken, 0)
-            a.closeOverlay()
-        }
-        var trying = false
-        fun commit() {
-            if (trying) return
-            trying = true
-            val url = input.text.toString().trim()
-            Standby.fetchPhoto(url, a.resources.displayMetrics.widthPixels) { bmp ->
-                trying = false
-                // Fenêtre fermée pendant l'essai : rien n'est changé.
-                if (!input.isAttachedToWindow) return@fetchPhoto
-                if (bmp == null) { a.toast(tr("Pas d'image à cette adresse.")); return@fetchPhoto }
-                a.prefs.standbyPhotoUrl = url
-                a.prefs.standbyView = Prefs.StandbyView.PHOTOS
-                close()
-                render()
-            }
-        }
-        input.setOnEditorActionListener { _, action, _ ->
-            if (action == EditorInfo.IME_ACTION_DONE) { commit(); true } else false
-        }
-        val buttons = Ui.horizontal(a, Gravity.END or Gravity.CENTER_VERTICAL)
-        buttons.addView(Ui.button(a, tr("Annuler"), Ui.Style.GHOST, height = 56, textSize = 17f) { close() })
-        buttons.addView(Ui.spacer(a, w = 12))
-        buttons.addView(Ui.button(a, tr("OK"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 56, textSize = 17f) { commit() })
-        card.addView(buttons)
-        a.showOverlay(card, 720, dismissOnScrim = false)
-        (card.layoutParams as FrameLayout.LayoutParams).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            topMargin = Ui.u(14)
-        }
-        card.requestLayout()
-        input.requestFocus()
-        input.post { imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT) }
     }
 
     /** Un bloc de réglages, encadré, avec son titre : « Au repos », « Pendant un programme ». */

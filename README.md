@@ -286,6 +286,7 @@ distributions not tested yet.
   The same page sets its brightness and what it shows: this clock, a large clock, recipe photos, photos from
   an address on your network that returns an image each time it is asked (a self-hosted photo server), or nothing; and between
   which hours, the screen staying black outside them. Photos change every 5 minutes, never during a program.
+  The address can be pasted on a phone, after scanning a QR code on the robot.
   During a long program (a yogurt lasts 8 h), the screen can dim, then go black with the step and
   its time left; both are off by default, and a pause, the end, an alert, the lid or the scale light
   it again (the scale once the weight has settled, not on a knock; *Wake on scale* turns that off). On the Connect, **deep sleep** (*Settings › Screen*) also cuts the motor base's power and the backlight while

@@ -572,11 +572,15 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         /** Une photo d'un serveur : ses octets au plus. */
         private const val PHOTO_MAX_BYTES = 6 * 1024 * 1024
 
+        /** L'image que rend [url], ou null ; attend le réseau. */
+        fun photoAt(url: String, width: Int, timeoutMs: Int = 15_000): Bitmap? =
+            try { ImageLoader.decode(Http.bytes(url, timeoutMs, PHOTO_MAX_BYTES), width) } catch (_: Exception) { null }
+
         /** Demande une image à [url], hors du fil principal ; [done] reçoit null si l'adresse n'en rend pas. */
         fun fetchPhoto(url: String, width: Int, done: (Bitmap?) -> Unit) {
             val main = Handler(Looper.getMainLooper())
             Thread({
-                val bmp = try { ImageLoader.decode(Http.bytes(url, maxBytes = PHOTO_MAX_BYTES), width) } catch (_: Exception) { null }
+                val bmp = photoAt(url, width)
                 main.post { done(bmp) }
             }, "toque-veille-photo").start()
         }

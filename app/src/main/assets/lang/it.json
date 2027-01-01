@@ -1462,5 +1462,10 @@
   "Déjà dans la liste": "Già nella lista",
   "Ajouter": "Aggiungi",
   "Par auteur": "Per autore",
-  "Auteurs": "Autori"
+  "Auteurs": "Autori",
+  "1. Téléphone sur le même Wi-Fi.\n2. Scannez le code avec l'appareil photo.\n3. Collez l'adresse et envoyez-la.": "1. Telefono sullo stesso Wi-Fi.\n2. Inquadra il codice con la fotocamera.\n3. Incolla l'indirizzo e invialo.",
+  "Ou sur le robot": "Oppure sul robot",
+  "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Incolla qui l'indirizzo. Il robot lo prova prima di salvarlo.",
+  "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Indirizzo salvato sul robot. Puoi chiudere questa pagina.",
+  "Cela ne ressemble pas à une adresse.": "Non sembra un indirizzo."
 }

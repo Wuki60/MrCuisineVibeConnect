@@ -1462,5 +1462,10 @@
   "Déjà dans la liste": "Schon auf der Liste",
   "Ajouter": "Hinzufügen",
   "Par auteur": "Nach Autor",
-  "Auteurs": "Autoren"
+  "Auteurs": "Autoren",
+  "1. Téléphone sur le même Wi-Fi.\n2. Scannez le code avec l'appareil photo.\n3. Collez l'adresse et envoyez-la.": "1. Handy ins selbe WLAN.\n2. Code mit der Kamera scannen.\n3. Adresse einfügen und senden.",
+  "Ou sur le robot": "Oder am Roboter",
+  "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Füge die Adresse hier ein. Der Roboter prüft sie vor dem Speichern.",
+  "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Adresse am Roboter gespeichert. Du kannst diese Seite schließen.",
+  "Cela ne ressemble pas à une adresse.": "Das sieht nicht wie eine Adresse aus."
 }

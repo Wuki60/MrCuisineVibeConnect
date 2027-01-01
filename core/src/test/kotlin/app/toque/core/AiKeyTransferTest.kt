@@ -123,6 +123,32 @@ class AiKeyTransferTest {
         assertEquals(listOf(key), got)
     }
 
+    /** Une adresse : courte, visible, et corrigée avec le même code quand le robot la refuse. */
+    @Test fun anAddressCanBeCorrectedOnThePhone() {
+        val good = "http://10.0.0.5/image"
+        val got = ArrayList<String>()
+        fun seal(s: String) = AiKeyTransfer.seal(secret, nonce, s)
+        fun offer(onText: (String) -> Boolean) = AiKeyOffer("id", secret, texts, until = 10L, now = { 0L }, kind = AiKeyOffer.Kind.ADDRESS, onKey = onText)
+        val offer = offer { got += it; it == good }
+        val html = String(get(offer).body, Charsets.UTF_8)
+        assertTrue(html.contains("type=\"text\"") && html.contains("MIN=8,KEY=false"))
+        assertFalse(html.contains("type=\"password\" autocomplete") || html.contains("type=\"checkbox\""))
+        assertEquals(400, post(offer, seal("court")).status)
+        assertEquals(422, post(offer, seal("10.0.0.5/autre")).status)
+        assertFalse(offer.closed)
+        assertEquals(200, post(offer, seal(good)).status)
+        assertEquals(410, post(offer, seal(good)).status)
+        assertEquals(listOf("10.0.0.5/autre", good), got)
+        // Cinq refus : le code meurt.
+        val wrong = offer { false }
+        repeat(AiKeyOffer.MAX_FAILURES) { assertEquals(422, post(wrong, seal(good)).status) }
+        assertEquals(410, post(wrong, seal(good)).status)
+        // Écran quitté pendant l'essai : le téléphone ne croit pas l'adresse gardée.
+        lateinit var left: AiKeyOffer
+        left = offer { left.close(); true }
+        assertEquals(410, post(left, seal(good)).status)
+    }
+
     /** De bout en bout sur un vrai port (boucle locale) : la page se lit, la clé arrive, un message trop gros est refusé. */
     @Test fun aRealServerCarriesTheOffer() {
         val got = ArrayList<String>()

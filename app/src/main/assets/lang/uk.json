@@ -1462,5 +1462,10 @@
   "Déjà dans la liste": "Уже в списку",
   "Ajouter": "Додати",
   "Par auteur": "За автором",
-  "Auteurs": "Автори"
+  "Auteurs": "Автори",
+  "1. Téléphone sur le même Wi-Fi.\n2. Scannez le code avec l'appareil photo.\n3. Collez l'adresse et envoyez-la.": "1. Телефон у тій самій мережі Wi-Fi.\n2. Відскануйте код камерою.\n3. Вставте адресу й надішліть її.",
+  "Ou sur le robot": "Або на роботі",
+  "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Вставте адресу сюди. Робот перевірить її перед збереженням.",
+  "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Адресу збережено на роботі. Можете закрити цю сторінку.",
+  "Cela ne ressemble pas à une adresse.": "Це не схоже на адресу."
 }

@@ -25,7 +25,7 @@ object AiKeyTransfer {
     const val NONCE_BYTES = 16
     private const val TAG_BYTES = 32
     /** Une clé : imprimable, sans espace, de longueur plausible (la même règle qu'à l'enregistrement). */
-    fun plausible(key: String): Boolean = key.length in 20..512 && key.all { it in '!'..'~' }
+    fun plausible(key: String, min: Int = 20): Boolean = key.length in min..512 && key.all { it in '!'..'~' }
 
     private fun hmac(key: ByteArray, data: ByteArray): ByteArray =
         Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, "HmacSHA256")) }.doFinal(data)
@@ -50,8 +50,8 @@ object AiKeyTransfer {
         return encode(body + hmac(hmac(secret, "mac".toByteArray()), body))
     }
 
-    /** La clé contenue dans [message], ou null : mauvais secret, message abîmé ou qui n'est pas une clé. */
-    fun open(secret: ByteArray, message: String): String? {
+    /** La clé contenue dans [message], ou null : mauvais secret, message abîmé ou qui n'est pas une clé (d'au moins [min] caractères). */
+    fun open(secret: ByteArray, message: String, min: Int = 20): String? {
         if (secret.size != SECRET_BYTES) return null
         val bytes = decode(message.trim()) ?: return null
         if (bytes.size <= NONCE_BYTES + TAG_BYTES) return null
@@ -62,7 +62,7 @@ object AiKeyTransfer {
         val plain = stream(hmac(secret, "enc".toByteArray()), nonce, body.copyOfRange(NONCE_BYTES, body.size))
         val key = String(plain, Charsets.US_ASCII)
         plain.fill(0)
-        return key.takeIf { plausible(it) }
+        return key.takeIf { plausible(it, min) }
     }
 
     private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -188,6 +188,8 @@ class AiKeyPageTexts(
     val failed: String,
     val invalid: String,
     val expired: String,
+    /** L'adresse a été essayée, sans succès ([AiKeyOffer.Kind.ADDRESS]). */
+    val refused: String = failed,
 )
 
 /**
@@ -195,6 +197,9 @@ class AiKeyPageTexts(
  * reçoit un seul message chiffré, le déchiffre et remet la clé à [onKey] (vrai : enregistrée) ; puis elle
  * se ferme. Elle se ferme aussi à l'échéance ([now] ≥ [until]) et après [MAX_FAILURES] messages illisibles.
  * Rien de la clé n'est renvoyé ni journalisé.
+ *
+ * Le même chemin sert à une adresse ([Kind.ADDRESS]) : visible pendant la saisie, et que [onKey] peut refuser
+ * sans fermer l'offre, pour la corriger sur le téléphone.
  */
 class AiKeyOffer(
     val id: String,
@@ -202,16 +207,21 @@ class AiKeyOffer(
     private val texts: AiKeyPageTexts,
     private val until: Long,
     private val now: () -> Long,
+    private val kind: Kind = Kind.KEY,
     private val onKey: (String) -> Boolean,
 ) : HttpHandler {
+    /** Ce que le téléphone envoie ; [min] : la longueur à partir de laquelle c'est plausible. */
+    enum class Kind(val min: Int) { KEY(20), ADDRESS(8) }
+
     private var failures = 0
     private var finished = false
+    private var left = false
 
     /** L'offre a servi (clé reçue), ou elle est épuisée. */
     @get:Synchronized val closed: Boolean get() = finished || failures >= MAX_FAILURES || now() >= until
 
     /** Ferme l'offre (écran quitté) : plus aucun message n'est accepté. */
-    @Synchronized fun close() { finished = true }
+    @Synchronized fun close() { finished = true; left = true }
 
     /** L'adresse du QR code : le secret reste dans le fragment, que le navigateur n'envoie pas. */
     fun url(address: String, port: Int): String = "http://$address:$port/k/$id#" + AiKeyTransfer.encode(secret)
@@ -227,16 +237,32 @@ class AiKeyOffer(
         }
     }
 
-    @Synchronized private fun receive(message: String): HttpResponse {
-        if (closed) return answer(410, false)
-        val key = AiKeyTransfer.open(secret, message)
-        if (key == null) {
-            failures++
-            return answer(400, false)
+    private fun receive(message: String): HttpResponse {
+        val key = synchronized(this) {
+            if (closed) return answer(410, false)
+            val key = AiKeyTransfer.open(secret, message, kind.min)
+            if (key == null) {
+                failures++
+                return answer(400, false)
+            }
+            // Un seul essai d'enregistrement à la fois ; pour une clé, un seul tout court : le secret ne sert pas deux fois.
+            finished = true
+            key
         }
-        // Un seul essai d'enregistrement, réussi ou non : le secret ne sert pas deux fois.
-        finished = true
-        return if (onKey(key)) answer(200, true) else answer(500, false)
+        // Hors du verrou : essayer une adresse prend des secondes, et close() vient du fil de l'interface.
+        val ok = onKey(key)
+        if (kind == Kind.KEY) return if (ok) answer(200, true) else answer(500, false)
+        return synchronized(this) {
+            when {
+                left -> answer(410, false)
+                ok -> answer(200, true)
+                else -> {
+                    failures++
+                    finished = false
+                    answer(422, false)
+                }
+            }
+        }
     }
 
     private fun answer(status: Int, ok: Boolean) = HttpResponse(status, "application/json; charset=utf-8",
@@ -261,10 +287,10 @@ class AiKeyOffer(
     private fun expired() = head() + "<h1>${html(texts.title)}</h1><p id=\"m\">${html(texts.expired)}</p></body></html>"
 
     private fun form() = head() + "<h1>${html(texts.title)}</h1><p>${html(texts.intro)}</p>" +
-        "<input id=\"k\" type=\"password\" autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"${html(texts.field)}\">" +
-        "<label><input id=\"s\" type=\"checkbox\"> ${html(texts.show)}</label>" +
+        "<input id=\"k\" type=\"${if (kind == Kind.KEY) "password" else "text"}\" autocomplete=\"off\" autocapitalize=\"off\" autocorrect=\"off\" spellcheck=\"false\" placeholder=\"${html(texts.field)}\">" +
+        (if (kind == Kind.KEY) "<label><input id=\"s\" type=\"checkbox\"> ${html(texts.show)}</label>" else "<p></p>") +
         "<button id=\"b\">${html(texts.send)}</button><p id=\"m\"></p><script>(function(){" + AiKeyTransfer.SCRIPT +
-        "var T={sending:${js(texts.sending)},done:${js(texts.done)},failed:${js(texts.failed)},invalid:${js(texts.invalid)},expired:${js(texts.expired)}};" + PAGE_SCRIPT +
+        "var T={sending:${js(texts.sending)},done:${js(texts.done)},failed:${js(texts.failed)},invalid:${js(texts.invalid)},expired:${js(texts.expired)},refused:${js(texts.refused)}},MIN=${kind.min},KEY=${kind == Kind.KEY};" + PAGE_SCRIPT +
         "})();</script></body></html>"
 
     companion object {
@@ -286,13 +312,14 @@ var secret=b64d((location.hash||"").slice(1));
 try{history.replaceState(null,"",location.pathname);}catch(e){}
 function off(t){m.textContent=t;b.disabled=true;k.disabled=true;}
 if(!secret||secret.length!==32)off(T.expired);
-s.onclick=function(){k.type=s.checked?"text":"password";};
+if(s)s.onclick=function(){k.type=s.checked?"text":"password";};
 b.onclick=function(){
-  var text=(k.value||"").replace(/\s+/g,"");
+  // Dans une adresse, une espace ou un accent se code ; dans une clé, une espace vient du collage.
+  var text=KEY?(k.value||"").replace(/\s+/g,""):(k.value||"").replace(/^\s+|\s+$/g,"").replace(/[^!-~]+/g,encodeURIComponent);
   var nonce=[],i,r;
   if(window.crypto&&window.crypto.getRandomValues){r=new Uint8Array(16);window.crypto.getRandomValues(r);for(i=0;i<16;i++)nonce.push(r[i]);}
   else for(i=0;i<16;i++)nonce.push(Math.floor(Math.random()*256));
-  var msg=text.length>=20&&text.length<=512?toqueSeal(secret,nonce,text):null;
+  var msg=text.length>=MIN&&text.length<=512?toqueSeal(secret,nonce,text):null;
   if(!msg){m.textContent=T.invalid;return;}
   b.disabled=true;m.textContent=T.sending;
   var x=new XMLHttpRequest();
@@ -302,7 +329,7 @@ b.onclick=function(){
     if(x.readyState!==4)return;
     if(x.status===200){k.value="";off(T.done);}
     else if(x.status===410){k.value="";off(T.expired);}
-    else{m.textContent=T.failed;b.disabled=false;}
+    else{m.textContent=x.status===422?T.refused:T.failed;b.disabled=false;}
   };
   x.send(msg);
 };

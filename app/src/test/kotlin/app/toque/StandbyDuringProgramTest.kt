@@ -12,6 +12,9 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.TextView
+import app.toque.ai.AiKeyReceiver
+import app.toque.companion.LanAddress
+import app.toque.core.ai.AiKeyTransfer
 import app.toque.core.i18n.I18n
 import app.toque.core.machine.JobState
 import app.toque.core.recipes.Recipe
@@ -21,6 +24,7 @@ import app.toque.ui.MainActivity
 import app.toque.ui.Standby
 import app.toque.ui.Timers
 import app.toque.ui.screens.ManualScreen
+import app.toque.ui.screens.PhotoUrlScreen
 import app.toque.ui.screens.ProgramsScreen
 import app.toque.ui.screens.SettingsScreen
 import app.toque.ui.screens.StandbyScreen
@@ -786,26 +790,71 @@ class StandbyDuringProgramTest {
         } finally { Standby.hourOfDay = hour }
     }
 
+    private fun input(v: View = decor): android.widget.EditText? =
+        if (v is android.widget.EditText) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { input(g.getChildAt(it)) } }
+
     /** L'adresse est essayée avant d'être gardée. */
     @Test fun theAddressIsTriedBeforeItIsKept() {
+        AiKeyReceiver.enabled = false
+        try {
+            PhotoServer { "200 OK" to jpeg(1600, 1000) }.use { server ->
+                start()
+                activity.push(StandbyScreen(activity))
+                idle(3)
+                click("Photos")
+                assertTrue(activity.current is PhotoUrlScreen)
+                input()!!.setText("http://127.0.0.1:1/rien")
+                click("Enregistrer")
+                waitFor("refusée") { seen("Pas d'image à cette adresse.").isNotEmpty() }
+                assertEquals(Prefs.StandbyView.CLOCK, app.prefs.standbyView)
+                assertEquals("", app.prefs.standbyPhotoUrl)
+                // « http:// » s'ajoute tout seul.
+                input()!!.setText(server.url.removePrefix("http://"))
+                click("Enregistrer")
+                waitFor("gardée") { app.prefs.standbyView == Prefs.StandbyView.PHOTOS }
+                assertEquals(server.url, app.prefs.standbyPhotoUrl)
+                idle(5)
+                assertTrue(activity.current is StandbyScreen)
+                assertTrue(seen("Photos").any { it.isSelected })
+            }
+        } finally { AiKeyReceiver.enabled = true }
+    }
+
+    /** L'adresse collée sur le téléphone : refusée si elle ne rend pas d'image, et corrigée avec le même code. */
+    @Test fun theAddressComesFromThePhone() {
+        org.junit.Assume.assumeTrue("pas de réseau local", LanAddress.ipv4() != null)
         PhotoServer { "200 OK" to jpeg(1600, 1000) }.use { server ->
             start()
             activity.push(StandbyScreen(activity))
             idle(3)
             click("Photos")
-            fun input(v: View = decor): android.widget.EditText? = if (v is android.widget.EditText) v else (v as? ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { input(g.getChildAt(it)) } }
+            val screen = activity.current as PhotoUrlScreen
+            waitFor("le code") { screen.phoneUrl != null }
             shot("57d-adresse-des-photos")
-            input()!!.setText("http://127.0.0.1:1/rien")
-            click("OK")
-            waitFor("refusée") { seen("Pas d'image à cette adresse.").isNotEmpty() }
-            assertEquals(Prefs.StandbyView.CLOCK, app.prefs.standbyView)
+            val (page, secret) = screen.phoneUrl!!.split("#")
+            /** Ce que fait la page du téléphone ; rend le statut. */
+            fun send(text: String): Int {
+                var status = 0
+                Thread {
+                    val nonce = ByteArray(16).also { java.security.SecureRandom().nextBytes(it) }
+                    val conn = java.net.URL(page).openConnection() as java.net.HttpURLConnection
+                    conn.requestMethod = "POST"
+                    conn.doOutput = true
+                    conn.outputStream.use { it.write(AiKeyTransfer.seal(AiKeyTransfer.decode(secret)!!, nonce, text).toByteArray()) }
+                    status = conn.responseCode
+                }.start()
+                waitFor("la réponse au téléphone") { status != 0 }
+                return status
+            }
+            assertEquals(422, send("http://127.0.0.1:1/rien"))
+            waitFor("dit aussi sur le robot") { seen("Pas d'image à cette adresse.").isNotEmpty() }
             assertEquals("", app.prefs.standbyPhotoUrl)
-            input()!!.setText(server.url)
-            click("OK")
+            assertEquals(Prefs.StandbyView.CLOCK, app.prefs.standbyView)
+            assertEquals(200, send(server.url))
             waitFor("gardée") { app.prefs.standbyView == Prefs.StandbyView.PHOTOS }
             assertEquals(server.url, app.prefs.standbyPhotoUrl)
-            idle(5)
-            assertEquals(null, input())
+            idle(3)
+            assertTrue(activity.current is StandbyScreen)
         }
     }
 

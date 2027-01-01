@@ -1462,5 +1462,10 @@
   "Déjà dans la liste": "Ja és a la llista",
   "Ajouter": "Afegeix",
   "Par auteur": "Per autor",
-  "Auteurs": "Autors"
+  "Auteurs": "Autors",
+  "1. Téléphone sur le même Wi-Fi.\n2. Scannez le code avec l'appareil photo.\n3. Collez l'adresse et envoyez-la.": "1. Telèfon al mateix Wi-Fi.\n2. Escaneja el codi amb la càmera.\n3. Enganxa l'adreça i envia-la.",
+  "Ou sur le robot": "O al robot",
+  "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Enganxa l'adreça aquí. El robot la prova abans de desar-la.",
+  "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Adreça desada al robot. Pots tancar aquesta pàgina.",
+  "Cela ne ressemble pas à une adresse.": "Això no sembla una adreça."
 }

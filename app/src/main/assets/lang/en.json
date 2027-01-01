@@ -1462,5 +1462,10 @@
   "Déjà dans la liste": "Already on the list",
   "Ajouter": "Add",
   "Par auteur": "By author",
-  "Auteurs": "Authors"
+  "Auteurs": "Authors",
+  "1. Téléphone sur le même Wi-Fi.\n2. Scannez le code avec l'appareil photo.\n3. Collez l'adresse et envoyez-la.": "1. Phone on the same Wi-Fi.\n2. Scan the code with the camera.\n3. Paste the address and send it.",
+  "Ou sur le robot": "Or on the robot",
+  "Collez l'adresse ici. Le robot l'essaie avant de la garder.": "Paste the address here. The robot tries it before keeping it.",
+  "Adresse enregistrée sur le robot. Vous pouvez fermer cette page.": "Address saved on the robot. You can close this page.",
+  "Cela ne ressemble pas à une adresse.": "This does not look like an address."
 }
