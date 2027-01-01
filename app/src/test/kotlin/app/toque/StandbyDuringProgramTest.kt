@@ -20,6 +20,7 @@ import app.toque.core.machine.JobState
 import app.toque.core.recipes.Recipe
 import app.toque.core.recipes.RecipeSource
 import app.toque.machine.MachineService
+import app.toque.ui.LargeClock
 import app.toque.ui.MainActivity
 import app.toque.ui.Standby
 import app.toque.ui.Timers
@@ -795,36 +796,52 @@ class StandbyDuringProgramTest {
         } finally { Standby.hourOfDay = hour }
     }
 
-    /** L'heure en grand : toute la largeur de l'écran, sans être coupée ; avec trois minuteurs, tout tient encore. */
-    @Test fun theBigClockFillsTheScreen() {
+    /** L'heure en grand, dans l'habit de l'accueil : au milieu, sans rien qui se chevauche ni dépasse, avec trois minuteurs, dans toutes les langues. */
+    @Test fun theLargeClockLooksLikeHome() {
         start()
         app.prefs.standbyMinutes = 2
         app.prefs.standbyBrightness = 20
+        app.prefs.greetingName = "Anna"
         app.prefs.standbyView = Prefs.StandbyView.BIG_CLOCK
-        fun fits(): TextView {
-            shot("42f-veille-grande-heure")
+        fun box(v: View) = android.graphics.Rect().also { assertTrue(v.getGlobalVisibleRect(it)); assertEquals("coupé en largeur", v.width, it.width()); assertEquals("coupé en hauteur", v.height, it.height()) }
+        fun fits() {
             val d = bigDigits()
+            // L'accueil, dessous, a le même salut.
+            val own = texts(generateSequence(d.parent) { it.parent }.first { it is LargeClock } as View)
             assertTrue(CLOCK.matches(d.text))
             assertEquals("sur une ligne", 1, d.lineCount)
-            val box = d.parent as View
-            assertTrue("largeur ${box.width}", box.width <= 1024 && d.layout.getLineWidth(0) <= d.width + 1)
-            assertTrue("hauteur ${box.height}", box.height <= 600)
-            assertTrue("dans l'écran", box.x >= 0 && box.y >= 0 && box.x + box.width <= 1024 && box.y + box.height <= 600)
-            return d
+            val clock = box(d)
+            assertTrue("au milieu : $clock", Math.abs(clock.centerX() - 512) <= 16 && Math.abs(clock.centerY() - 300) <= 16)
+            assertTrue("les chiffres sont grands", d.layout.getLineWidth(0) in 780f..1000f)
+            val date = box(own.single { shown(it) && it.text.toString() == MainActivity.today(year = true) && it.textSize < 40f })
+            val hello = box(own.single { shown(it) && it.text.toString() == MainActivity.greeting("Anna") && it.textSize in 35f..37f })
+            assertTrue("le salut à gauche de la date", hello.right <= date.left)
+            // Les chiffres sont plus bas que le haut de leur ligne.
+            assertTrue("la date au-dessus des chiffres", date.bottom < d.baseline + clock.top - d.textSize * 0.72f)
+            for (t in own) if (shown(t) && t.text.toString() in listOf("Riz", "Sauce", "Œufs"))
+                assertTrue("le minuteur sous les chiffres", box(t).top > clock.top + d.baseline)
         }
         pass(150_000L)
         assertTrue(activity.asleep)
         assertEquals(0.20f, brightness, 0.001f)
-        val d = fits()
-        assertTrue("les chiffres prennent la largeur : ${d.layout.getLineWidth(0)}", d.layout.getLineWidth(0) >= 800)
+        fits()
+        assertTrue(seen("Touchez l'écran pour reprendre").isEmpty())
+        shot("42f-veille-grande-heure")
         repeat(20) { pass(60_000L); fits() }
         touch()
+        assertFalse(activity.asleep)
+        assertEquals(full, brightness, 0.001f)
         val timers = Timers.of(activity)
-        for (n in listOf("Riz", "Sauce", "Œufs")) timers.start(n, 90 * 60_000L)
-        pass(150_000L)
-        repeat(20) { pass(60_000L); fits() }
-        shot("42g-veille-grande-heure-minuteurs")
-        touch()
+        for (n in listOf("Riz", "Sauce", "Œufs")) timers.start(n, 190 * 60_000L)
+        for (lang in listOf("fr", "de", "uk", "es", "ca", "en", "it", "pt-PT", "pl")) {
+            I18n.select(lang)
+            pass(150_000L)
+            assertEquals(1, seen("Riz").size)
+            repeat(3) { pass(60_000L); fits() }
+            shot("42g-veille-grande-heure-minuteurs-$lang")
+            touch()
+        }
+        I18n.select("fr")
         // Pendant un programme : l'étape et le décompte, comme toujours.
         app.prefs.jobStandbyMinutes = 2
         startCooking()

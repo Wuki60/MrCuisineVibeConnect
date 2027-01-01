@@ -6,7 +6,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.companion.RobotCompanion
 import app.toque.core.companion.WaitingEnd
-import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.CommunityRecipes
@@ -21,8 +20,6 @@ import app.toque.ui.Screen
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 import app.toque.ui.WallClock
-import java.text.SimpleDateFormat
-import java.util.Date
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
 
@@ -376,24 +373,15 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private fun refreshClock() {
         // À minuit, la recette prévue « aujourd'hui » change.
         refreshPlan()
-        val name = a.prefs.greetingName
-        val suffix = if (name.isNotEmpty()) ", $name" else ""
+        greeting.text = MainActivity.greeting(a.prefs.greetingName)
         // Après une coupure de courant, la tablette se croit en 2010 : rien de faux tant que l'heure n'est pas réglée.
         if (!WallClock.known) {
             clock.text = WallClock.UNKNOWN
             date.text = tr("Réglage de l'heure…")
-            // Salut neutre : « Bonjour » se traduit ailleurs par « Good morning ».
-            greeting.text = tr("Bonjour !").let { if (name.isEmpty()) it else it.trim('!', '¡', ' ', '\u00A0', '\u202F') + suffix }
             return
         }
         clock.text = MainActivity.now()
-        date.text = SimpleDateFormat(tr("EEEE d MMMM"), I18n.locale).format(Date()).replaceFirstChar { it.uppercaseChar() }
-        val h = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
-        greeting.text = when (h) {
-            in 5..11 -> tr("Bonjour") + suffix
-            in 12..17 -> tr("Bon après-midi") + suffix
-            else -> tr("Bonsoir") + suffix
-        }
+        date.text = MainActivity.today()
     }
 
     private fun refresh() {

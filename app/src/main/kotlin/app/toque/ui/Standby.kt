@@ -54,6 +54,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private var box: LinearLayout? = null
     private var step: TextView? = null
     private var clock: TextView? = null
+    private var large: LargeClock? = null
     private var hot: TextView? = null
     private var hint: TextView? = null
     /** Les minuteurs de cuisine sous l'heure : leurs lignes, et de quoi ne plus les suivre au réveil. */
@@ -311,6 +312,9 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
             leftMargin = Ui.u(60)
             rightMargin = Ui.u(60)
         })
+        val big = LargeClock(a, a.prefs.greetingName, KitchenTimerList.MAX)
+        v.addView(big, Ui.flp())
+        large = big
         box = b
         step = st
         clock = t
@@ -345,6 +349,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         corner = false
         step = null
         clock = null
+        large = null
         hint = null
         hot = null
         timerList = null
@@ -416,6 +421,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         val timers = Timers.of(a)
         val now = timers.now()
         val shown = (timers.ringing + timers.running).take(timerRows.size)
+        large?.update(hot?.text?.toString().orEmpty(), shown.map { LargeClock.Timer(it.label, Ui.clock(it.remaining(now)), it.ended(now)) })
         list.visibility = if (shown.isEmpty()) View.GONE else View.VISIBLE
         for ((i, row) in timerRows.withIndex()) {
             val t = shown.getOrNull(i)
@@ -540,10 +546,10 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         val info = hot?.visibility == View.VISIBLE || timerList?.visibility == View.VISIBLE
         val big = time && !job && kind == Prefs.StandbyView.BIG_CLOCK
         show(clock, time)
-        show(hint, time && !big && !small)
-        show(b, time || info)
-        // En grand, l'heure prend la largeur de l'écran ; un peu moins s'il faut de la place dessous.
-        val size = Ui.uf(if (small) SMALL_CLOCK_SIZE else if (!big) CLOCK_SIZE else if (info) BIG_CLOCK_WITH_INFO_SIZE else BIG_CLOCK_SIZE)
+        show(hint, time && !small)
+        show(large, big)
+        show(b, !big && (time || info))
+        val size = Ui.uf(if (small) SMALL_CLOCK_SIZE else CLOCK_SIZE)
         clock?.let {
             if (it.textSize != size) it.setTextSize(TypedValue.COMPLEX_UNIT_PX, size)
             it.setTextColor(if (small) SMALL_CLOCK_TEXT else CLOCK_TEXT)
@@ -579,6 +585,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
     private fun move() {
         val v = view ?: return
         val b = box ?: return
+        large?.move()
         if (corner) {
             b.translationX = -Random.nextInt(Ui.u(16)).toFloat()
             b.translationY = -Random.nextInt(Ui.u(16)).toFloat()
@@ -618,8 +625,6 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
         private const val CLOCK_TEXT = 0xFF7C828B.toInt()
         private const val HINT_TEXT = 0xFF3E434A.toInt()
         private const val CLOCK_SIZE = 150f
-        private const val BIG_CLOCK_SIZE = 370f
-        private const val BIG_CLOCK_WITH_INFO_SIZE = 270f
         private const val SMALL_CLOCK_SIZE = 52f
         private const val SMALL_CLOCK_TEXT = 0xFFF2F4F8.toInt()
         /** Secondes qu'une photo reste à l'écran. */

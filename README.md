@@ -283,7 +283,7 @@ distributions not tested yet.
   (2 to 30 min, or never, in *Settings › Screen › Screen standby*), a dimmed black screen shows the
   time, the bowl temperature when it is hot, and the kitchen timers still running (one line each, with
   its name and time left, the first to end on top). The gesture that wakes the screen does nothing else.
-  The same page sets its brightness and what it shows: this clock, a large clock, recipe photos, photos from
+  The same page sets its brightness and what it shows: this clock, a large clock that looks like the home screen, recipe photos, photos from
   an address on your network that returns an image each time it is asked (a self-hosted photo server), or nothing; and between
   which hours, the screen staying black outside them. Photos never show during a program; how often
   they change (30 s to 10 min, or at once by turning the knob), their framing and a small clock in a corner can be set.
