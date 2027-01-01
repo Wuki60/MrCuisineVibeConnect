@@ -202,12 +202,18 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         log?.write("recettes", "catalogue prêt en ${since(loadStartMs)} (${light.entries.size} recettes$note)")
         thenOnExec {
             scanImages()
+            if (light.entries.size > FULL_INDEX_MAX_RECIPES) {
+                log?.write("recettes", "catalogue volumineux (${light.entries.size} recettes) : recherche sur titres et étiquettes (mémoire)")
+                return@thenOnExec
+            }
             try {
                 beforeFullLoad?.invoke()
                 val s = writtenSeq
                 val full = SearchIndex.of(readSummaries(db, true), true)
                 publish(full, s)
                 log?.write("recettes", "recherche complète prête en ${since(loadStartMs)} (${full.entries.size} recettes)")
+            } catch (e: OutOfMemoryError) {
+                log?.write("recettes", "recherche complète ignorée (mémoire insuffisante) : $e")
             } catch (e: Exception) {
                 log?.write("recettes", "recherche complète impossible : $e")
             }
@@ -229,7 +235,7 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         }
     }
 
-    /** Recharge l'index après des écritures de la synchro : directement l'index complet (pas de retour aux titres seuls). */
+    /** Recharge l'index après des écritures de la synchro : complet jusqu'à [FULL_INDEX_MAX_RECIPES], sinon titres/étiquettes. */
     private fun reloadNow() {
         cacheVersion.incrementAndGet()
         recipeCache.evictAll()
@@ -238,7 +244,12 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
         val snap = writtenSeq
         val built = try {
             prepareSummaries(db)
-            SearchIndex.of(readSummaries(db, true), true).also { usedFallback = false }
+            val withBody = count(db, SUMMARIES) <= FULL_INDEX_MAX_RECIPES
+            SearchIndex.of(readSummaries(db, withBody), withBody).also { usedFallback = false }
+        } catch (e: OutOfMemoryError) {
+            log?.write("recettes", "index complet impossible (mémoire), repli titres : $e")
+            usedFallback = false
+            SearchIndex.of(readSummaries(db, false), false)
         } catch (e: Exception) {
             log?.write("recettes", "index de secours : $e")
             usedFallback = true
@@ -1207,6 +1218,8 @@ class RecipeRepo(private val context: Context, private val log: Logbook? = null)
 
         /** Fiches courtes et mots de recherche ; le numéro suit celui du découpage ([SearchWords.VERSION]). */
         val SUMMARIES = "summaries_v" + SearchWords.VERSION
+        /** Above this catalogue size, keep only titles/categories/tags/authors in RAM to stay inside a 256 MB heap. */
+        const val FULL_INDEX_MAX_RECIPES = 25_000
         /** Origines par nom, pour relire les fiches (une recherche par recette). */
         private val SOURCES = RecipeSource.values().associateBy { it.name }
         /** Lignes lues par requête. */
