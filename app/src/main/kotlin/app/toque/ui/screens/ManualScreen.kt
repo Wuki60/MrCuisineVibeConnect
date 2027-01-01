@@ -21,6 +21,7 @@ import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.TempRing
 import app.toque.ui.Ui
 import app.toque.ui.ValueCard
@@ -44,6 +45,8 @@ class ManualScreen(
     private val onPick: ((app.toque.core.recipes.StepMachine) -> Unit)? = null,
 ) : Screen(a) {
     override val title = if (onPick != null) tr("Réglage de l'étape") else JobKind.MANUAL.label
+    /** Choosing a step's setting is part of editing a recipe, not the main place: no rail then. */
+    override val railItem get() = if (onPick != null) null else SideRail.Item.COOK
 
     /** Températures du robot choisi (le Smart a 40 °C en plus) ; chauffe sans mélange seulement s'il la sait faire. */
     private val caps = RobotProfiles.active.capabilities
@@ -140,12 +143,24 @@ class ManualScreen(
         right.addView(weight, Ui.lp(Ui.WRAP, Ui.WRAP, t = 2))
         hint = Ui.text(c, "", 16f, Ui.WARN).apply { gravity = Gravity.CENTER }
         right.addView(hint, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
-        val balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
-        right.addView(balanceBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
-        startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
-        else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
-        right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
-        root.addView(right, LinearLayout.LayoutParams(Ui.u(300), Ui.MATCH))
+        if (Ui.rail && onPick == null) {
+            // Rail layout: a round start button, and the scale as a small round one beside it.
+            val row = Ui.horizontal(c, Gravity.CENTER)
+            val balanceBtn = Ui.circleButton(c, "", Icon.Kind.SCALE, 60, Ui.Style.SECONDARY) { a.push(ScaleScreen(a)) }
+            balanceBtn.contentDescription = tr("Balance")
+            row.addView(balanceBtn, LinearLayout.LayoutParams(Ui.u(Ui.circleWidth(60)), Ui.u(Ui.circleHeight(60))).apply { rightMargin = Ui.u(16) })
+            startBtn = Ui.circleButton(c, tr("Démarrer"), Icon.Kind.PLAY, START_SIZE, Ui.Style.PRIMARY, textSize = 16f) { start() }
+            row.addView(startBtn, LinearLayout.LayoutParams(Ui.u(Ui.circleWidth(START_SIZE)), Ui.u(Ui.circleHeight(START_SIZE))))
+            right.addView(row, Ui.lp(Ui.WRAP, Ui.WRAP, t = 10))
+        } else {
+            val balanceBtn = Ui.button(c, tr("Balance"), Ui.Style.SECONDARY, Icon.Kind.SCALE, height = 64, textSize = 18f) { a.push(ScaleScreen(a)) }
+            right.addView(balanceBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 8))
+            startBtn = if (onPick != null) Ui.button(c, tr("Utiliser ce réglage"), Ui.Style.PRIMARY, Icon.Kind.CHECK, height = 80, textSize = 22f) { start() }
+            else Ui.button(c, tr("Démarrer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 80, textSize = 24f) { start() }
+            right.addView(startBtn, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
+        }
+        // Rail layout: the content is 64 narrower; the panel gives that width back to the options row.
+        root.addView(right, LinearLayout.LayoutParams(Ui.u(if (Ui.rail) 264 else 300), Ui.MATCH))
         refresh()
         return root
     }
@@ -400,3 +415,6 @@ class ManualScreen(
         return true
     }
 }
+
+/** Rail layout: diameter of the round start button. */
+private const val START_SIZE = 104

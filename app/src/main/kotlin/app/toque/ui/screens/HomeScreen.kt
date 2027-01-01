@@ -1,8 +1,14 @@
 package app.toque.ui.screens
 
+import android.graphics.Outline
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
+import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import app.toque.companion.RobotCompanion
 import app.toque.core.companion.WaitingEnd
@@ -11,13 +17,17 @@ import app.toque.core.i18n.tr
 import app.toque.core.machine.Snapshot
 import app.toque.core.recipes.CommunityRecipes
 import app.toque.core.recipes.Portions
+import app.toque.core.recipes.SearchIndex
 import app.toque.core.recipes.UserRecipes
 import app.toque.ui.Icon
+import app.toque.ui.ImageLoader
 import app.toque.ui.KnobFocus
 import app.toque.ui.MachineBar
 import app.toque.ui.MainActivity
 import app.toque.ui.PlanCard
+import app.toque.ui.PlanText
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 import app.toque.ui.WallClock
@@ -28,7 +38,16 @@ import app.toque.core.robot.RobotProfiles
 
 class HomeScreen(a: MainActivity) : Screen(a) {
     // Pas de titre sur l'accueil : la barre du haut ne garde que l'état de la machine et l'heure.
-    override val title = ""
+    // Rail layout: the greeting is the bar's title; the day goes beside the time, at the end of the bar.
+    override val title: String get() = if (rail) greetingLine else ""
+    override val barShowsDate: Boolean get() = rail
+    override val railItem get() = SideRail.Item.HOME
+    private var greetingLine = ""
+    /**
+     * The layout this screen was built with. The theme can change while the screen still lives (the
+     * activity is recreated just after): it keeps answering with the views it has.
+     */
+    private val rail = Ui.rail
     private lateinit var clock: TextView
     private lateinit var date: TextView
     private lateinit var greeting: TextView
@@ -54,7 +73,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     /** Éléments que la molette parcourt, dans l'ordre de lecture, avec le rayon de leurs coins. */
     private val knobTargets = ArrayList<Pair<View, Float>>()
     private lateinit var recipesTile: View
-    private val knob by lazy { KnobFocus(view, HomeKnob()) }
+    private val knob by lazy { KnobFocus(view, if (rail) RailKnob() else HomeKnob()) }
     /** Titre de la recette guidée cherché dans la base (catalogue pas encore chargé) : une fois par recette. */
     private var titleLookup = ""
     private var unsub: (() -> Unit)? = null
@@ -72,6 +91,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     override fun build(): View {
+        if (rail) return buildRail()
         val root = Ui.horizontal(c, Gravity.TOP)
         root.setPadding(Ui.u(28), Ui.u(10), Ui.u(24), Ui.u(24))
 
@@ -118,28 +138,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         receivedCard = receivedCard()
         left.addView(receivedCard, Ui.lp(Ui.MATCH, Ui.WRAP, t = 16))
 
-        resumeCard = Ui.horizontal(c)
-        resumeCard.setPadding(Ui.u(22), Ui.u(16), Ui.u(18), Ui.u(16))
-        resumeCard.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 24f), 24f)
-        resumeCard.addView(Icon(c, Icon.Kind.PLAY, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(14) })
-        resumeText = Ui.ellipsize(Ui.text(c, "", 19f, Ui.TEXT, Ui.MEDIUM), 2)
-        resumeCard.addView(resumeText, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        // Zone de toucher plus grande que l'icône (au doigt, sur la carte).
-        val cancel = android.widget.FrameLayout(c)
-        cancel.addView(Icon(c, Icon.Kind.CLOSE, Ui.TEXT2), Ui.flp(Ui.u(24), Ui.u(24), Gravity.CENTER))
-        cancel.background = Ui.pressable(Ui.round(0, 28f), 28f)
-        cancel.isClickable = true
-        cancel.contentDescription = tr("Abandonner la recette")
-        cancel.setOnClickListener { abandonGuided() }
-        resumeCard.addView(cancel, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)).apply { leftMargin = Ui.u(8) })
-        resumeCard.isClickable = true
-        resumeCard.setOnClickListener {
-            val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
-            if (r != null) {
-                val problem = if (r.aiAssisted) app.toque.core.ai.AiRecipes.problem(r) else null
-                if (problem != null) a.toast(problem, Ui.WARN) else a.push(CookScreen(a, r, a.prefs.guidedStep))
-            } else { a.prefs.guidedRecipe = ""; refresh() }
-        }
+        resumeCard = resumeCard()
         knobTargets += search to 36f
         knobTargets += recent to 28f
         knobTargets += most to 28f
@@ -181,6 +180,441 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         val watch = TouchWatch(c) { knob.hide() }
         watch.addView(root, Ui.flp())
         return watch
+    }
+
+    /** La carte « Reprendre » de la recette guidée en cours ; un appui la rouvre à son étape, rien ne démarre. */
+    private fun resumeCard(): LinearLayout {
+        val card = Ui.horizontal(c)
+        card.setPadding(Ui.u(22), Ui.u(16), Ui.u(18), Ui.u(16))
+        card.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 24f), 24f)
+        card.addView(Icon(c, Icon.Kind.PLAY, Ui.ACCENT_INK), LinearLayout.LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(14) })
+        resumeText = Ui.ellipsize(Ui.text(c, "", 19f, Ui.TEXT, Ui.MEDIUM), 2)
+        card.addView(resumeText, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        // Zone de toucher plus grande que l'icône (au doigt, sur la carte).
+        val cancel = android.widget.FrameLayout(c)
+        cancel.addView(Icon(c, Icon.Kind.CLOSE, Ui.TEXT2), Ui.flp(Ui.u(24), Ui.u(24), Gravity.CENTER))
+        cancel.background = Ui.pressable(Ui.round(0, 28f), 28f)
+        cancel.isClickable = true
+        cancel.contentDescription = tr("Abandonner la recette")
+        cancel.setOnClickListener { abandonGuided() }
+        card.addView(cancel, LinearLayout.LayoutParams(Ui.u(56), Ui.u(56)).apply { leftMargin = Ui.u(8) })
+        card.isClickable = true
+        card.setOnClickListener {
+            val r = a.app.recipes.getAdjusted(a.prefs.guidedRecipe)
+            if (r != null) {
+                val problem = if (r.aiAssisted) app.toque.core.ai.AiRecipes.problem(r) else null
+                if (problem != null) a.toast(problem, Ui.WARN) else a.push(CookScreen(a, r, a.prefs.guidedStep))
+            } else { a.prefs.guidedRecipe = ""; refresh() }
+        }
+        return card
+    }
+
+    // ---- Rail layout ([app.toque.ui.ThemePalette.Layout.RAIL]) ----
+    // Same content as the classic Home, arranged differently: what needs attention in one line, the
+    // week's plan as a row of photos (or one line with the time and the day when nothing is planned),
+    // four tiles, and the recipes cooked last (a card in their place until one is). Further down, reached
+    // by scrolling, the recipes cooked most and the favourites. Recipes, search, the week and the settings
+    // are on the side rail.
+
+    private lateinit var railRoot: LinearLayout
+    private lateinit var railNotices: LinearLayout
+    private lateinit var updateChip: LinearLayout
+    private lateinit var railIdle: LinearLayout
+    private lateinit var railIdleText: TextView
+    private lateinit var railPlanButton: View
+    private lateinit var railPlan: PhotoRow
+    private lateinit var railRecent: PhotoRow
+    private lateinit var railEmpty: LinearLayout
+    private lateinit var railEmptyButton: View
+    private lateinit var railNoFavorites: LinearLayout
+    private lateinit var railMost: PhotoRow
+    private lateinit var railFavorites: PhotoRow
+    private var railRows: List<PhotoRow> = emptyList()
+    private lateinit var railScroll: ScrollView
+    private lateinit var railListLabel: TextView
+    private val railTiles = ArrayList<View>()
+    private var railSlots: List<Pair<View, Float>> = emptyList()
+
+    private fun buildRail(): View {
+        val root = Ui.vertical(c)
+        root.setPadding(Ui.u(8), Ui.u(2), 0, Ui.u(16))
+        root.clipChildren = false
+        railRoot = root
+
+        railNotices = Ui.horizontal(c)
+        resumeCard = resumeCard()
+        resumeCard.setPadding(Ui.u(20), Ui.u(4), Ui.u(10), Ui.u(4))
+        resumeCard.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 20f), 20f)
+        railNotices.addView(resumeCard, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
+        receivedCard = receivedCard()
+        receivedCard.setPadding(Ui.u(20), Ui.u(4), Ui.u(6), Ui.u(4))
+        receivedCard.background = Ui.pressable(Ui.round(Ui.ACCENT_DIM, 20f), 20f)
+        railNotices.addView(receivedCard, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { rightMargin = Ui.u(12) })
+        knobChip = Ui.chip(c, tr("Bouton rotatif à régler"), Icon.Kind.WARNING, Ui.WARN, Ui.WARN_DIM, 17f)
+        knobChip.isClickable = true
+        knobChip.setOnClickListener { a.push(KnobSetupScreen(a)) }
+        railNotices.addView(knobChip, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(48)).apply { rightMargin = Ui.u(12) })
+        // The classic Home says it under the Settings tile; here the settings are on the rail.
+        updateChip = Ui.chip(c, "", Icon.Kind.DOWNLOAD, Ui.ACCENT_INK, Ui.ACCENT_DIM, 17f)
+        updateChip.isClickable = true
+        updateChip.setOnClickListener { a.push(SettingsScreen(a)) }
+        railNotices.addView(updateChip, LinearLayout.LayoutParams(Ui.WRAP, Ui.u(48)))
+        root.addView(railNotices, Ui.lp(Ui.MATCH, Ui.WRAP, l = 16, r = 24, b = 10))
+
+        // Nothing planned: one quiet line says so, with the way to the week's plan. The day and the
+        // time are in the top bar; the height the line leaves goes to the recent recipes.
+        railIdle = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        railIdleText = Ui.ellipsize(Ui.text(c, "", 20f, Ui.TEXT2, Ui.LIGHT))
+        railIdle.addView(railIdleText, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
+        railPlanButton = Ui.button(c, tr("Planning"), Ui.Style.SECONDARY, Icon.Kind.CALENDAR, height = 52, textSize = 18f) {
+            a.push(PlannerScreen(a))
+        }
+        railIdle.addView(railPlanButton)
+        root.addView(railIdle, Ui.lp(Ui.MATCH, Ui.u(RAIL_IDLE), l = 16, r = 24))
+
+        railPlan = PhotoRow(tr("Planning"))
+        root.addView(railPlan.box, Ui.lp(Ui.MATCH, Ui.u(RAIL_ROW)))
+
+        val tiles = Ui.horizontal(c)
+        tiles.clipChildren = false
+        fun add(icon: Icon.Kind, label: String, last: Boolean = false, onClick: () -> Unit): TextView {
+            val (tile, text) = railTile(icon, label, onClick)
+            tiles.addView(tile, LinearLayout.LayoutParams(0, Ui.u(84 + Ui.SOFT_BELOW), 1f).apply { if (!last) rightMargin = Ui.u(8) })
+            railTiles += tile
+            return text
+        }
+        add(Icon.Kind.POT, tr("Cuisson manuelle")) { a.push(ManualScreen(a)) }
+        add(Icon.Kind.KNEAD, tr("Programmes")) { a.push(ProgramsScreen(a)) }
+        add(Icon.Kind.SCALE, tr("Balance")) { a.push(ScaleScreen(a)) }
+        railListLabel = add(Icon.Kind.CART, tr("Liste de courses"), last = true) { a.push(ShoppingScreen(a)) }
+        root.addView(tiles, Ui.lp(Ui.MATCH, Ui.WRAP, l = 13, t = 12, r = 21))
+
+        railRecent = PhotoRow(tr("Récentes"))
+        root.addView(railRecent.box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        // A robot that has not cooked yet: each of the two rows it will fill first has a quiet card in its
+        // place, with the words of the same empty list of the recipes. The first leads to the recipes.
+        railEmptyButton = Ui.button(c, tr("Recettes"), Ui.Style.SECONDARY, Icon.Kind.BOOK, height = 52, textSize = 18f) {
+            a.push(RecipesScreen(a))
+        }
+        railEmpty = railHint(tr("Récentes"), Icon.Kind.CLOCK,
+            tr("Aucune recette cuisinée pour l'instant.\nLes recettes apparaissent ici dès leur première cuisson."), railEmptyButton)
+        root.addView(railEmpty, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        // Below the first screen: the same lists as the "Fréquentes" and "Favoris" filters of the recipes.
+        railMost = PhotoRow(tr("Fréquentes"))
+        root.addView(railMost.box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
+        railFavorites = PhotoRow(tr("Favoris"))
+        root.addView(railFavorites.box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
+        railNoFavorites = railHint(tr("Favoris"), Icon.Kind.STAR,
+            tr("Aucun favori pour l'instant.\nTouchez l'étoile d'une recette pour l'ajouter."))
+        root.addView(railNoFavorites, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
+        railRows = listOf(railPlan, railRecent, railMost, railFavorites)
+
+        // Not used by this layout, kept so the shared refreshes have their views.
+        greeting = Ui.text(c)
+        clock = Ui.text(c)
+        date = Ui.text(c)
+        // The page scrolls down once its rows are taller than the screen; shorter, it fills it.
+        railScroll = ScrollView(c).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(root, FrameLayout.LayoutParams(Ui.MATCH, Ui.WRAP))
+        }
+        val watch = TouchWatch(c) { knob.hide() }
+        watch.addView(railScroll, Ui.flp())
+        return watch
+    }
+
+    /** A lifted tile: line icon above a short label. */
+    private fun railTile(icon: Icon.Kind, label: String, onClick: () -> Unit): Pair<LinearLayout, TextView> {
+        val t = Ui.vertical(c, Gravity.CENTER)
+        t.setPadding(Ui.u(10), 0, Ui.u(10), Ui.u(Ui.SOFT_BELOW))
+        t.background = Ui.pressable(Ui.softSurface(14f), 14f)
+        t.addView(Icon(c, icon, Ui.TEXT), LinearLayout.LayoutParams(Ui.u(30), Ui.u(30)))
+        val text = Ui.fitText(c, 16f, 12f, Ui.TEXT, Ui.MEDIUM)
+        text.gravity = Gravity.CENTER
+        text.text = label
+        t.addView(text, Ui.lp(Ui.MATCH, Ui.WRAP, t = 7))
+        t.isClickable = true
+        t.setOnClickListener { onClick() }
+        return t to text
+    }
+
+    /**
+     * In the place of a row that has no recipe yet: its heading over a quiet card with [text] (a first
+     * line, then what to do) and, if any, a [button]. Flat, unlike what is pressed.
+     */
+    private fun railHint(heading: String, icon: Icon.Kind, text: String, button: View? = null): LinearLayout {
+        val box = Ui.vertical(c)
+        box.addView(Ui.text(c, heading, 19f, Ui.TEXT, Ui.MEDIUM), Ui.lp(l = 16, b = 8))
+        val card = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        card.setPadding(Ui.u(24), Ui.u(20), Ui.u(20), Ui.u(20))
+        card.minimumHeight = Ui.u(92)
+        card.background = Ui.round(Ui.SURFACE2, 20f)
+        card.addView(Icon(c, icon, Ui.TEXT3), LinearLayout.LayoutParams(Ui.u(36), Ui.u(36)))
+        val lines = text.split('\n', limit = 2)
+        val texts = Ui.vertical(c)
+        texts.addView(Ui.text(c, lines[0], 19f, Ui.TEXT))
+        if (lines.size > 1) texts.addView(Ui.text(c, lines[1], 16f, Ui.TEXT2), Ui.lp(t = 2))
+        card.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(18); rightMargin = Ui.u(16) })
+        if (button != null) card.addView(button)
+        box.addView(card, Ui.lp(Ui.MATCH, Ui.WRAP, l = 16, r = 24))
+        return box
+    }
+
+    private class Photo(val key: String, val title: String, val line: String, val lineColor: Int,
+                        val image: java.io.File?, val open: () -> Unit)
+
+    /** A titled row of recipe photos that scrolls sideways; rebuilt only when its recipes change. */
+    private inner class PhotoRow(header: String) {
+        val box = Ui.vertical(c)
+        val cards = ArrayList<View>()
+        private val strip = Ui.horizontal(c, Gravity.TOP)
+        private val scroller = HorizontalScrollView(c).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setPadding(Ui.u(16), 0, Ui.u(8), 0)
+            addView(strip)
+        }
+        private var keys: List<String> = emptyList()
+        private var large = false
+
+        init {
+            // The heading has to be seen between two rows of photos: the ink and the weight of a title.
+            box.addView(Ui.text(c, header, 19f, Ui.TEXT, Ui.MEDIUM), Ui.lp(l = 16, b = 8))
+            box.addView(scroller)
+        }
+
+        /** True when the row was rebuilt (its cards are new views). [large]: the photos of a row that has the height. */
+        fun set(items: List<Photo>, large: Boolean = false): Boolean {
+            val next = items.map { it.key }
+            if (next == keys && large == this.large) return false
+            keys = next
+            this.large = large
+            val w = if (large) PHOTO_W_LARGE else PHOTO_W
+            val h = if (large) PHOTO_H_LARGE else PHOTO_H
+            strip.removeAllViews()
+            cards.clear()
+            for (p in items) {
+                val card = photoCard(p, w, h)
+                strip.addView(card, LinearLayout.LayoutParams(Ui.u(w), Ui.WRAP).apply { rightMargin = Ui.u(16) })
+                cards += card
+            }
+            scroller.scrollTo(0, 0)
+            return true
+        }
+
+        fun reveal(card: View) {
+            val left = card.left - Ui.u(8)
+            val right = card.right + Ui.u(24) - scroller.width
+            val x = scroller.scrollX
+            if (left < x) scroller.smoothScrollTo(left.coerceAtLeast(0), 0) else if (right > x) scroller.smoothScrollTo(right, 0)
+        }
+    }
+
+    private fun photoCard(p: Photo, w: Int, h: Int): View {
+        val card = Ui.vertical(c)
+        val frame = FrameLayout(c)
+        frame.background = Ui.gradient(Ui.placeholderColors(p.title), 14f)
+        frame.addView(Ui.text(c, Ui.initials(p.title), 44f, 0x66FFFFFF, Ui.THIN), Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
+        val image = ImageView(c).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        frame.addView(image, Ui.flp())
+        frame.clipToOutline = true
+        frame.outlineProvider = object : ViewOutlineProvider() {
+            override fun getOutline(view: View, outline: Outline) = outline.setRoundRect(0, 0, view.width, view.height, Ui.uf(14f))
+        }
+        ImageLoader.load(image, p.image, Ui.u(w))
+        card.addView(frame, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(h)))
+        card.addView(Ui.ellipsize(Ui.text(c, p.line, 14f, p.lineColor)), Ui.lp(t = 8))
+        card.addView(Ui.ellipsize(Ui.text(c, p.title, 17f, Ui.TEXT, Ui.BOLD)), Ui.lp(t = 2))
+        card.background = Ui.pressable(Ui.round(0, 14f), 14f)
+        card.contentDescription = p.title
+        card.isClickable = true
+        card.setOnClickListener { p.open() }
+        return card
+    }
+
+    private fun imageOf(recipeId: String): java.io.File? {
+        val repo = a.app.recipes
+        val e = if (repo.loaded) repo.index.entry(recipeId) else null
+        return e?.let { repo.imageFile(it.image) }
+    }
+
+    /** What is planned from today on, the next seven days, soonest first; cooked meals have left the row. */
+    private fun plannedPhotos(): List<Photo> {
+        if (!WallClock.known) return emptyList()
+        val store = a.app.plan
+        val today = store.today
+        return store.plan.meals.filter { it.day >= today && it.day < today + 7 && !it.cooked }.sortedBy { it.day }.take(RAIL_MAX).map { m ->
+            val file = imageOf(m.recipeId)
+            val line = if (m.day == today) tr("Aujourd'hui") else PlanText.day(m.day).replaceFirstChar { it.uppercaseChar() }
+            Photo("${m.key}|${m.day}|${m.title}|${file?.name}", m.title, line, if (m.day == today) Ui.ACCENT_INK else Ui.TEXT2, file) {
+                PlanCard.open(a, m)
+            }
+        }
+    }
+
+    /** The recipes cooked last, with the day they were. */
+    private fun recentPhotos(): List<Photo> {
+        val repo = a.app.recipes
+        if (!repo.loaded) return emptyList()
+        val format = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM, I18n.locale)
+        return repo.recentIds(RAIL_MAX).mapNotNull { id ->
+            val e = repo.index.entry(id) ?: return@mapNotNull null
+            val last = repo.usage(id)?.lastMs ?: 0L
+            val line = if (last > 0L) format.format(Date(last)) else ""
+            Photo("$id|$line|${e.title}|${e.image}", e.title, line, Ui.TEXT2, repo.imageFile(e.image)) {
+                repo.get(id)?.let { a.push(RecipeScreen(a, it)) }
+            }
+        }
+    }
+
+    /** The recipes cooked most often, with how many times. */
+    private fun mostPhotos(): List<Photo> {
+        val repo = a.app.recipes
+        if (!repo.loaded) return emptyList()
+        return repo.mostCookedIds(RAIL_MAX).mapNotNull { id ->
+            val e = repo.index.entry(id) ?: return@mapNotNull null
+            val n = repo.usage(id)?.count ?: 0
+            val line = if (n == 1) tr("1 fois") else tr("%d fois", n)
+            Photo("$id|$line|${e.title}|${e.image}", e.title, line, Ui.TEXT2, repo.imageFile(e.image)) {
+                repo.get(id)?.let { a.push(RecipeScreen(a, it)) }
+            }
+        }
+    }
+
+    /** The favourites, those cooked last first and the others by title, with how long they take. */
+    private fun favoritePhotos(): List<Photo> {
+        val repo = a.app.recipes
+        if (!repo.loaded) return emptyList()
+        val byTitle = java.text.Collator.getInstance(I18n.locale)
+        return repo.index.entries.filter { it.favorite }
+            .sortedWith(compareByDescending<SearchIndex.Entry> { repo.usage(it.id)?.lastMs ?: 0L }.thenBy(byTitle) { it.title })
+            .take(RAIL_FAVORITES).map { e ->
+                val line = if (e.totalMinutes > 0) "${e.totalMinutes} min" else ""
+                Photo("${e.id}|$line|${e.title}|${e.image}", e.title, line, Ui.TEXT2, repo.imageFile(e.image)) {
+                    repo.get(e.id)?.let { a.push(RecipeScreen(a, it)) }
+                }
+            }
+    }
+
+    private fun refreshRail() {
+        val update = a.updates.available
+        updateChip.visibility = if (update != null) View.VISIBLE else View.GONE
+        if (update != null) Ui.setText(Ui.chipText(updateChip), tr("Version %s disponible", update.version))
+        knobChip.visibility = if (a.prefs.knobReady) View.GONE else View.VISIBLE
+        val title = guidedTitle()
+        resumeCard.visibility = if (title != null) View.VISIBLE else View.GONE
+        if (title != null) resumeText.text = tr("Reprendre « %s » — étape %d", title, a.prefs.guidedStep + 1)
+        val w = a.app.companion?.hub?.waitingRecipe
+        receivedCard.visibility = if (w != null) View.VISIBLE else View.GONE
+        if (w != null) {
+            receivedTitle.text = w.title
+            val unit = a.app.recipes.get(w.recipeId)?.servingUnit.orEmpty()
+            receivedLabel.text = if (w.servings > 0) tr("Reçue du téléphone") + " · " + Portions.label(w.servings, unit) else tr("Reçue du téléphone")
+        }
+        // Two cards take the line: the reminders (also in the settings) come back when one leaves.
+        if (title != null && w != null) {
+            knobChip.visibility = View.GONE
+            updateChip.visibility = View.GONE
+        }
+        resumeText.maxLines = if (w != null) 1 else 2
+        railNotices.visibility = if (listOf(resumeCard, receivedCard, knobChip, updateChip).any { it.visibility == View.VISIBLE }) View.VISIBLE else View.GONE
+        refreshRailRows()
+    }
+
+    private fun refreshRailRows() {
+        val planned = plannedPhotos()
+        val recent = recentPhotos()
+        val most = mostPhotos()
+        val favorites = favoritePhotos()
+        val planShown = planned.isNotEmpty()
+        val notices = railNotices.visibility == View.VISIBLE
+        // Under the one line of an empty week the recent recipes have the height for larger photos, unless
+        // the notices or the machine bar take some of it. The rows that do not fit are scrolled to.
+        val rebuilt = railPlan.set(planned) or railRecent.set(recent, large = !planShown && !compact && !notices) or
+            railMost.set(most) or railFavorites.set(favorites)
+        railPlan.box.visibility = if (planShown) View.VISIBLE else View.GONE
+        railIdle.visibility = if (planShown) View.GONE else View.VISIBLE
+        Ui.setButtonEnabled(railPlanButton, WallClock.known)
+        railRecent.box.visibility = if (recent.isNotEmpty()) View.VISIBLE else View.GONE
+        railMost.box.visibility = if (most.isNotEmpty()) View.VISIBLE else View.GONE
+        railFavorites.box.visibility = if (favorites.isNotEmpty()) View.VISIBLE else View.GONE
+        // A robot that has not cooked yet: a card takes the place of the recent recipes, so the page keeps
+        // its shape. Not before the recipes are read: at start-up it would show for a moment. The card of
+        // the favourites only with it: later it would stay at the bottom for whoever stars no recipe.
+        val nothingCooked = recent.isEmpty() && a.app.recipes.loaded
+        railEmpty.visibility = if (nothingCooked) View.VISIBLE else View.GONE
+        railNoFavorites.visibility = if (nothingCooked && favorites.isEmpty()) View.VISIBLE else View.GONE
+        val open = a.app.plan.shopping.open
+        Ui.setText(railListLabel, if (open > 0) tr("Courses · %d", open) else tr("Liste de courses"))
+        if (rebuilt || railSlots.isEmpty()) {
+            knob.reset()
+            val slots = ArrayList<Pair<View, Float>>()
+            slots += resumeCard to 20f
+            slots += receivedCard to 20f
+            slots += knobChip to 24f
+            slots += updateChip to 24f
+            slots += railPlanButton to 31f
+            for (v in railPlan.cards) slots += v to 14f
+            for (v in railTiles) slots += v to 14f
+            for (v in railRecent.cards) slots += v to 14f
+            slots += railEmptyButton to 31f
+            for (v in railMost.cards) slots += v to 14f
+            for (v in railFavorites.cards) slots += v to 14f
+            for (v in a.railTargets) slots += v to 12f
+            railSlots = slots
+        }
+    }
+
+    /** Rail layout: back to the top of the page. */
+    fun toTop() {
+        if (::railScroll.isInitialized) railScroll.scrollTo(0, 0)
+    }
+
+    /** Scrolls the page so that [v], with the heading of its row, is on screen (the side rail is not on the page). */
+    private fun revealOnPage(v: View) {
+        var top = 0
+        var p: View = v
+        while (p !== railRoot) {
+            top += p.top
+            p = p.parent as? View ?: return
+        }
+        val y = railScroll.scrollY
+        val upper = (top - Ui.u(ROW_HEAD)).coerceAtLeast(0)
+        val lower = top + v.height + Ui.u(12) - railScroll.height
+        if (upper < y) railScroll.smoothScrollTo(0, upper) else if (lower > y) railScroll.smoothScrollTo(0, lower)
+    }
+
+    /** The knob in the rail layout: notices, the plan (or its button), the tiles, the rows of recipes, then the rail. */
+    private inner class RailKnob : KnobFocus.Slots {
+        override val size: Int get() = railSlots.size
+        override fun start(): Int {
+            val resume = railSlots.indexOfFirst { it.first === resumeCard }
+            if (usable(resume)) return resume
+            val first = railSlots.indexOfFirst { v -> railPlan.cards.any { it === v.first } || v.first === railTiles.firstOrNull() }
+            return if (usable(first)) first else railSlots.indices.firstOrNull { usable(it) } ?: -1
+        }
+        override fun usable(i: Int): Boolean {
+            if (i !in railSlots.indices) return false
+            var v: View? = railSlots[i].first
+            while (v != null) {
+                if (v.visibility != View.VISIBLE) return false
+                v = v.parent as? View
+            }
+            return railSlots[i].first.isEnabled
+        }
+        override fun mark(i: Int, on: Boolean) {
+            val (v, radius) = railSlots[i]
+            KnobFocus.frame(v, on, radius)
+            if (!on) return
+            railRows.firstOrNull { row -> row.cards.any { it === v } }?.reveal(v)
+            revealOnPage(v)
+        }
+        override fun activate(i: Int) {
+            railSlots[i].first.performClick()
+        }
     }
 
     /** La molette sur l'accueil : recherche, raccourcis, cartes, puis les six tuiles. */
@@ -251,6 +685,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     }
 
     private fun refreshPlan() {
+        if (rail) { refreshRailRows(); return }
         val store = a.app.plan
         // Recette en cours sur l'accueil : c'est elle qu'on reprend, celle du jour n'est pas proposée en plus.
         val meal = if (WallClock.known && resumeCard.visibility != View.VISIBLE) store.todayMeal() else null
@@ -364,6 +799,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private fun setCompact(on: Boolean) {
         if (on == compact) return
         compact = on
+        if (rail) { refreshRailRows(); return }
         for (p in tiles) {
             (p.text.layoutParams as LinearLayout.LayoutParams).weight = if (on) 8f else 2f
             p.sub.maxLines = if (on) 1 else 2
@@ -384,6 +820,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             date.text = tr("Réglage de l'heure…")
             // Salut neutre : « Bonjour » se traduit ailleurs par « Good morning ».
             greeting.text = tr("Bonjour !").let { if (name.isEmpty()) it else it.trim('!', '¡', ' ', '\u00A0', '\u202F') + suffix }
+            railHeader()
             return
         }
         clock.text = MainActivity.now()
@@ -394,9 +831,22 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             in 12..17 -> tr("Bon après-midi") + suffix
             else -> tr("Bonsoir") + suffix
         }
+        railHeader()
+    }
+
+    /** Rail layout: the greeting just computed goes to the top bar. */
+    private fun railHeader() {
+        if (!rail) return
+        // The line of a week without a plan says so, or that the clock is still being set.
+        Ui.setText(railIdleText, if (WallClock.known) tr("Rien de prévu") else date.text.toString())
+        val g = greeting.text.toString()
+        if (g == greetingLine) return
+        greetingLine = g
+        if (a.current === this) a.refreshTitle()
     }
 
     private fun refresh() {
+        if (rail) { refreshRail(); return }
         val repo = a.app.recipes
         val n = repo.count
         val perso = repo.index.entries.count { UserRecipes.isUser(it.id) }
@@ -471,6 +921,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
      * laissent leur place ; avec deux cartes, la ligne du planning et des courses aussi.
      */
     private fun refreshReceived() {
+        if (rail) { refreshRail(); return }
         val w = a.app.companion?.hub?.waitingRecipe
         receivedCard.visibility = if (w != null) View.VISIBLE else View.GONE
         if (w != null) {
@@ -516,6 +967,23 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         unsubPlan = null
         a.updates.onChange = null
         view.removeCallbacks(tick)
+    }
+
+    private companion object {
+        /** Rail layout: a photo of a row, the height of a row (title, photo, two lines), and how many recipes it holds. */
+        const val PHOTO_W = 196
+        const val PHOTO_H = 126
+        /** Three photos and the edge of a fourth across the screen. */
+        const val PHOTO_W_LARGE = 288
+        const val PHOTO_H_LARGE = 186
+        const val RAIL_ROW = 204
+        /** The line that stands for the week's plan, when nothing is planned. */
+        const val RAIL_IDLE = 68
+        const val RAIL_MAX = 8
+        /** The favourites have no order of their own to cut by: the row holds more of them. */
+        const val RAIL_FAVORITES = 12
+        /** The heading above the photos of a row. */
+        const val ROW_HEAD = 50
     }
 
     /** Retire la recette en cours de l'accueil (sans toucher à un programme qui tourne). */

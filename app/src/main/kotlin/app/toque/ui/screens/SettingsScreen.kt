@@ -46,6 +46,7 @@ import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.QrView
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.Sounds
 import app.toque.ui.Ui
 import app.toque.ui.UpdateFlow
@@ -63,6 +64,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private enum class Source { LIDL, SITE, MEALIE, TANDOOR, MINE, STOCK }
 
     override val title = tr("Réglages")
+    override val railItem get() = SideRail.Item.SETTINGS
     /** La famille ouverte. */
     var family = startOn ?: Family.SCREEN
         private set
@@ -299,7 +301,9 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         wheel.addView(Ui.button(c, tr("Roue des couleurs"), Ui.Style.SECONDARY, height = 52, textSize = 18f) { openWheel() })
         p.addView(setting(colour, wheel), Ui.lp(t = 8))
         val ten = Ui.horizontal(c)
-        for (color in Ui.ACCENTS) ten.addView(swatch(color), LinearLayout.LayoutParams(Ui.u(52), Ui.u(52)).apply { rightMargin = Ui.u(12) })
+        // Avec la barre latérale, le panneau est plus étroit : l'écart se resserre pour que les dix tiennent.
+        val gap = Ui.u(if (Ui.rail) 8 else 12)
+        for (color in Ui.ACCENTS) ten.addView(swatch(color), LinearLayout.LayoutParams(Ui.u(52), Ui.u(52)).apply { rightMargin = gap })
         p.addView(ten, Ui.lp(t = 10, b = 10))
         p.addView(Ui.button(c, tr("Réinitialiser les couleurs"), Ui.Style.SECONDARY, height = 52, textSize = 18f) {
             a.resetThemeColours()

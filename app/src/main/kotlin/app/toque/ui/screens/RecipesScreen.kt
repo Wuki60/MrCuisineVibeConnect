@@ -40,6 +40,7 @@ import app.toque.ui.KnobFocus
 import app.toque.ui.MainActivity
 import app.toque.ui.PlanCard
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.TouchWatch
 import app.toque.ui.Ui
 import java.lang.ref.WeakReference
@@ -70,6 +71,8 @@ class RecipesScreen(
         initialUsage == Usage.MOST -> tr("Fréquentes")
         else -> tr("Recettes")
     }
+    /** A recipe being picked for a day of the plan is a step of that task, not a main place: no rail. */
+    override val railItem get() = if (planDay != null) null else if (focusSearch) SideRail.Item.SEARCH else SideRail.Item.RECIPES
     override val titleCounter: String?
         get() = if (recipeCount > 0) {
             java.text.NumberFormat.getIntegerInstance(app.toque.core.i18n.I18n.locale).format(recipeCount)
@@ -944,7 +947,9 @@ class RecipesScreen(
         val meta = Ui.ellipsize(Ui.text(c, "", if (compact) 14f else 15f, Ui.TEXT2))
         val star = Icon(c, Icon.Kind.STAR_FILLED, if (compact) Ui.ACCENT_INK else Ui.ACCENT)
         val badge = Ui.text(c, "", if (compact) 12f else 13f, if (compact) Ui.ACCENT_INK else Ui.ON_PHOTO, Ui.MEDIUM)
-        val frameRadius = if (compact) 18f else 22f
+        /** Rail layout: the card is a lifted tile, a little less round. */
+        private val lifted = Ui.rail && !compact
+        val frameRadius = if (compact) 18f else if (lifted) 16f else 22f
         private val imgSize = Ui.u(if (compact) 96 else 260)
         private val placeholderBg = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0, 0)).apply {
             if (compact) setCornerRadius(Ui.uf(12f))
@@ -953,7 +958,9 @@ class RecipesScreen(
 
         init {
             root.tag = this
-            root.background = Ui.round(Ui.SURFACE, frameRadius)
+            root.background = if (lifted) Ui.softSurface(frameRadius) else Ui.round(Ui.SURFACE, frameRadius)
+            // The lifted tile keeps its shadow inside the view: the photo and the texts stay on its face.
+            if (lifted) root.setPadding(Ui.u(Ui.SOFT_SIDE), 0, Ui.u(Ui.SOFT_SIDE), Ui.u(Ui.SOFT_BELOW))
             root.layoutParams = AbsListView.LayoutParams(AbsListView.LayoutParams.MATCH_PARENT, Ui.u(if (compact) 60 else 232))
             imageBox.addView(initials, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.CENTER))
             imageBox.addView(image, Ui.flp())
@@ -1006,7 +1013,7 @@ class RecipesScreen(
             imageBox.addView(badge, Ui.flp(Ui.WRAP, Ui.WRAP, Gravity.TOP or Gravity.START).apply { setMargins(Ui.u(10), Ui.u(10), 0, 0) })
             imageBox.outlineProvider = object : ViewOutlineProvider() {
                 override fun getOutline(view: View, outline: Outline) =
-                    outline.setRoundRect(0, 0, view.width, view.height + Ui.u(22), Ui.uf(22f))
+                    outline.setRoundRect(0, 0, view.width, view.height + Ui.u(frameRadius), Ui.uf(frameRadius))
             }
             root.addView(imageBox, LinearLayout.LayoutParams(Ui.MATCH, Ui.u(128)))
             root.addView(title, Ui.lp(l = 14, t = 10, r = 12))

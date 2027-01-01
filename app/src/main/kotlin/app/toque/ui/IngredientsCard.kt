@@ -67,6 +67,9 @@ object IngredientsCard {
         val r = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
         r.minimumHeight = Ui.u(48)
         r.setPadding(0, Ui.u(6), 0, Ui.u(6))
+        // Rail layout: the symbol of the ingredient leads the row.
+        if (Ui.rail) r.addView(IngredientIcon(c, IngredientIcons.kind(name)),
+            LinearLayout.LayoutParams(Ui.u(IngredientIcon.SIZE_LARGE), Ui.u(IngredientIcon.SIZE_LARGE)).apply { rightMargin = Ui.u(12) })
         val q: TextView = Ui.fitText(c, qtySize, qtySize * 0.7f, if (changed) Ui.ACCENT else Ui.TEXT, Ui.LIGHT)
         q.text = qty
         r.addView(q, LinearLayout.LayoutParams(Ui.u(qtyWidth), Ui.WRAP).apply { rightMargin = Ui.u(14) })

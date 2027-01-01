@@ -13,7 +13,9 @@ import app.toque.core.i18n.tr
 
 /** Carte de réglage : libellé, grande valeur, boutons − / +, sélection pour le bouton rotatif. */
 class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
-    private val valueView = Ui.text(c, "", 64f, Ui.TEXT, Ui.LIGHT)
+    /** Rail layout: the content is centred, the − / + are round, and the digits fit a narrower card. */
+    private val rail = Ui.rail
+    private val valueView = Ui.text(c, "", if (rail) 56f else 64f, Ui.TEXT, Ui.LIGHT).apply { if (rail) setSingleLine() }
     private val unitView = Ui.text(c, "", 22f, Ui.TEXT2, Ui.LIGHT)
     private val subView = Ui.ellipsize(Ui.text(c, "", 16f, Ui.TEXT3))
     private val iconView = Icon(c, icon, Ui.TEXT2)
@@ -34,26 +36,42 @@ class ValueCard(c: Context, label: String, icon: Icon.Kind) : LinearLayout(c) {
 
     init {
         orientation = VERTICAL
-        setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(16))
+        if (rail) {
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(Ui.u(12), Ui.u(18), Ui.u(12), Ui.u(18))
+        } else setPadding(Ui.u(20), Ui.u(18), Ui.u(20), Ui.u(16))
         val head = Ui.horizontal(c)
-        head.addView(iconView, LayoutParams(Ui.u(24), Ui.u(24)).apply { rightMargin = Ui.u(8) })
+        head.addView(iconView, LayoutParams(Ui.u(if (rail) 20 else 24), Ui.u(if (rail) 20 else 24)).apply { rightMargin = Ui.u(8) })
         // « GESCHWINDIGKEIT » passait à la ligne (#59) : le texte rapetisse plutôt.
-        head.addView(Ui.fitText(c, 15f, 10f, Ui.TEXT2, Ui.MEDIUM).apply { letterSpacing = 0.08f; text = label.uppercase() }, LayoutParams(0, Ui.WRAP, 1f))
-        addView(head)
+        if (rail) head.addView(Ui.fitText(c, 15f, 11f, Ui.TEXT2).apply { text = label })
+        else head.addView(Ui.fitText(c, 15f, 10f, Ui.TEXT2, Ui.MEDIUM).apply { letterSpacing = 0.08f; text = label.uppercase() }, LayoutParams(0, Ui.WRAP, 1f))
+        addView(head, if (rail) LayoutParams(Ui.WRAP, Ui.WRAP) else LayoutParams(Ui.MATCH, Ui.WRAP))
         val row = Ui.horizontal(c, Gravity.BOTTOM)
         row.addView(valueView)
         row.addView(unitView, Ui.lp(Ui.WRAP, Ui.WRAP, l = 6, b = 10))
-        addView(row, Ui.lp(t = 10))
+        addView(row, if (rail) Ui.lp(Ui.WRAP, Ui.WRAP, t = 14) else Ui.lp(t = 10))
+        if (rail) subView.gravity = Gravity.CENTER
         addView(subView, Ui.lp(t = 2))
         addView(Ui.spacer(c, h = 0, weight = 1f))
         val buttons = Ui.horizontal(c)
-        minus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 60) { onSelect(); onMinus() }
-        plus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 60) { onSelect(); onPlus() }
+        if (rail) {
+            minus = Ui.circleButton(c, "", Icon.Kind.MINUS, ROUND, Ui.Style.SECONDARY) { onSelect(); onMinus() }
+            plus = Ui.circleButton(c, "", Icon.Kind.PLUS, ROUND, Ui.Style.SECONDARY) { onSelect(); onPlus() }
+        } else {
+            minus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.MINUS, height = 60) { onSelect(); onMinus() }
+            plus = Ui.button(c, "", Ui.Style.SECONDARY, Icon.Kind.PLUS, height = 60) { onSelect(); onPlus() }
+        }
         repeatOnHold(minus, { repeatEnabled }) { onMinus() }
         repeatOnHold(plus, { repeatEnabled }) { onPlus() }
-        buttons.addView(minus, LayoutParams(0, Ui.u(60), 1f).apply { rightMargin = Ui.u(10) })
-        buttons.addView(plus, LayoutParams(0, Ui.u(60), 1f))
-        addView(buttons, Ui.lp(t = 14))
+        if (rail) {
+            buttons.addView(minus, LayoutParams(Ui.u(Ui.circleWidth(ROUND)), Ui.u(Ui.circleHeight(ROUND))).apply { rightMargin = Ui.u(10) })
+            buttons.addView(plus, LayoutParams(Ui.u(Ui.circleWidth(ROUND)), Ui.u(Ui.circleHeight(ROUND))))
+            addView(buttons, Ui.lp(Ui.WRAP, Ui.WRAP, t = 14))
+        } else {
+            buttons.addView(minus, LayoutParams(0, Ui.u(60), 1f).apply { rightMargin = Ui.u(10) })
+            buttons.addView(plus, LayoutParams(0, Ui.u(60), 1f))
+            addView(buttons, Ui.lp(t = 14))
+        }
         isClickable = true
         setOnClickListener {
             val edit = onEdit
@@ -197,7 +215,7 @@ class HoldButton(c: Context, label: String, private val onDown: () -> Unit, priv
         setGravity(Gravity.CENTER)
         setPadding(Ui.u(22), 0, Ui.u(22), 0)
         minimumHeight = Ui.u(64)
-        background = Ui.round(Ui.SURFACE3, 32f)
+        background = if (Ui.rail) Ui.softSurface(32f) else Ui.round(Ui.SURFACE3, 32f)
         addView(icon, LayoutParams(Ui.u(26), Ui.u(26)).apply { rightMargin = Ui.u(10) })
         text = Ui.text(c, label, 20f, Ui.TEXT, Ui.MEDIUM)
         addView(text)
@@ -215,7 +233,7 @@ class HoldButton(c: Context, label: String, private val onDown: () -> Unit, priv
                 onDown()
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                background = Ui.round(Ui.SURFACE3, 32f)
+                background = if (Ui.rail) Ui.softSurface(32f) else Ui.round(Ui.SURFACE3, 32f)
                 text.setTextColor(Ui.TEXT)
                 icon.color = Ui.WARN
                 onUp()
@@ -224,3 +242,6 @@ class HoldButton(c: Context, label: String, private val onDown: () -> Unit, priv
         return true
     }
 }
+
+/** Rail layout: diameter of the round − / + buttons of a [ValueCard]. */
+private const val ROUND = 56

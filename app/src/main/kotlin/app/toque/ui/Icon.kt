@@ -79,7 +79,8 @@ class Icon(context: Context, var kind: Kind, color: Int) : View(context) {
             size >= 28 -> 2.35f
             else -> 2.0f
         }
-        stroke.strokeWidth = targetPx / s
+        // Rail layout: finer lines, in keeping with its quiet look.
+        stroke.strokeWidth = (if (Ui.rail) targetPx * 0.82f else targetPx) / s
         val p = path
         p.reset()
         when (kind) {

@@ -11,6 +11,7 @@ import app.toque.core.machine.Snapshot
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
+import app.toque.ui.SideRail
 import app.toque.ui.Ui
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -19,6 +20,8 @@ import java.util.Locale
 /** Balance intégrée avec panneau d'historique des pesées et auto-enregistrement. */
 class ScaleScreen(a: MainActivity, private val forcedIngredient: String? = null) : Screen(a) {
     override val title = tr("Balance")
+    /** Weighing one ingredient of a recipe step is part of that step: no rail then. */
+    override val railItem get() = if (forcedIngredient != null) null else SideRail.Item.COOK
     override val keepAwake: Boolean get() = true
 
     data class WeightEntry(

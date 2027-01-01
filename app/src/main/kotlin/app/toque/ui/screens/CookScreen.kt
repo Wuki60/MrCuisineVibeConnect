@@ -211,6 +211,13 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
 
         val body = Ui.horizontal(c, Gravity.TOP)
         val left = Ui.vertical(c)
+        // Rail layout: the step is a lifted card (its shadow lies inside the view), the settings beside it are plain.
+        val rail = Ui.rail
+        if (rail) {
+            left.background = Ui.softSurface(18f)
+            // Top: the "Ingrédients" button of a machine step keeps its distance from the edge of the card.
+            left.setPadding(Ui.u(22 + Ui.SOFT_SIDE), Ui.u(14), Ui.u(18 + Ui.SOFT_SIDE), Ui.u(12 + Ui.SOFT_BELOW))
+        }
         counter = Ui.text(c, "", 17f, Ui.TEXT2, Ui.MEDIUM).apply { letterSpacing = 0.06f }
         // « Ingrédients » à côté du numéro d'étape, sur les étapes machine (le panneau d'une étape à la main a le sien).
         val counterRow = Ui.horizontal(c)
@@ -230,7 +237,7 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         left.addView(Ui.scroll(c, text), LinearLayout.LayoutParams(Ui.MATCH, 0, 1f).apply { topMargin = Ui.u(4) })
 
         weighBox = Ui.vertical(c)
-        weighBox.background = Ui.round(Ui.SURFACE, 22f)
+        weighBox.background = if (rail) Ui.round(Ui.SURFACE2, 16f, Ui.STROKE, 1f) else Ui.round(Ui.SURFACE, 22f)
         weighBox.setPadding(Ui.u(20), Ui.u(14), Ui.u(16), Ui.u(14))
         weighBox.isClickable = true
         weighBox.setOnClickListener {
@@ -272,9 +279,12 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         body.addView(left, LinearLayout.LayoutParams(0, Ui.MATCH, 1f).apply { rightMargin = Ui.u(22) })
 
         panel = Ui.vertical(c)
-        panel.background = Ui.round(Ui.SURFACE, 26f)
-        panel.setPadding(Ui.u(22), Ui.u(18), Ui.u(22), Ui.u(16))
-        body.addView(panel, LinearLayout.LayoutParams(Ui.u(340), Ui.MATCH))
+        if (rail) panel.setPadding(Ui.u(6), Ui.u(10), Ui.u(6), Ui.u(6))
+        else {
+            panel.background = Ui.round(Ui.SURFACE, 26f)
+            panel.setPadding(Ui.u(22), Ui.u(18), Ui.u(22), Ui.u(16))
+        }
+        body.addView(panel, LinearLayout.LayoutParams(Ui.u(if (rail) 330 else 340), Ui.MATCH))
         root.addView(body, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         render()
         return root
@@ -609,8 +619,16 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
             startBtn = t
             panel.addView(t, Ui.lp(Ui.MATCH, Ui.u(70)))
         } else {
-            startBtn = Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66, textSize = 23f) { launch() }
-            panel.addView(startBtn)
+            if (Ui.rail) {
+                // Rail layout: the same button, round. What it does and when it is enabled do not change.
+                startBtn = Ui.circleButton(c, tr("Lancer"), Icon.Kind.PLAY, START_SIZE, Ui.Style.PRIMARY, textSize = 16f) { launch() }
+                panel.addView(startBtn, LinearLayout.LayoutParams(Ui.u(Ui.circleWidth(START_SIZE)), Ui.u(Ui.circleHeight(START_SIZE))).apply {
+                    gravity = Gravity.CENTER_HORIZONTAL
+                })
+            } else {
+                startBtn = Ui.button(c, tr("Lancer"), Ui.Style.PRIMARY, Icon.Kind.PLAY, height = 66, textSize = 23f) { launch() }
+                panel.addView(startBtn)
+            }
         }
         if (m.program == StepProgram.MANUAL && aiProblem == null) {
             panel.addView(Ui.button(c, tr("Ajuster à la main"), Ui.Style.GHOST, height = 46, textSize = 16f) {
@@ -1146,3 +1164,6 @@ class CookScreen(a: MainActivity, private val recipe: Recipe, startStep: Int) : 
         return true
     }
 }
+
+/** Rail layout: diameter of the round button that starts a step. */
+private const val START_SIZE = 100

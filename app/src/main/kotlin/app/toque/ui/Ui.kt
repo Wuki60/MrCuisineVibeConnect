@@ -52,6 +52,8 @@ object Ui {
     var theme: ThemePalette = ThemePalettes.original
         private set
     val light: Boolean get() = theme.light
+    /** The theme asks for the rail layouts (side rail, photo rows, round main buttons): see [ThemePalette.Layout]. */
+    val rail: Boolean get() = theme.layout == ThemePalette.Layout.RAIL
     val BG: Int get() = theme.bg
     val SURFACE: Int get() = theme.surface
     val SURFACE2: Int get() = theme.surface2
@@ -186,6 +188,7 @@ object Ui {
     /** Moulded edge with a few translucent native shapes: no bitmap blur or per-frame work.
      * Shadows stay within the view; insets are visual only and never alter touch geometry. */
     fun reliefSurface(radius: Float, inset: Boolean = false, selected: Boolean = false): Drawable {
+        if (rail) return if (inset) round(SURFACE, radius, OUTLINE, 1f) else softSurface(radius, selected)
         val layers = mutableListOf<Drawable>()
         if (!inset) repeat(5) { step ->
             val shadow = if (light) (STROKE and 0x00FFFFFF) or ((8 + step * 4) shl 24)
@@ -211,6 +214,52 @@ object Ui {
                 setLayerInset(edgeIndex + 1, u(6), u(3), u(6), u(8))
                 if (selected) setLayerInset(edgeIndex + 2, u(4), u(1), u(4), u(6))
             }
+        }
+    }
+
+    /** Room the shadow of a [softSurface] takes inside its view: at each side, and below. */
+    const val SOFT_SIDE = 3
+    const val SOFT_BELOW = 6
+
+    /** Outline of flat chips and fields: the plain stroke, a little firmer in the rail layout where it stands alone. */
+    val OUTLINE: Int get() = if (rail) mix(STROKE, TEXT3, 0.35f) else STROKE
+
+    /** [a] moved towards [b] by [t] (0..1), channel by channel; the result is opaque. */
+    fun mix(a: Int, b: Int, t: Float): Int {
+        fun ch(shift: Int): Int {
+            val x = (a shr shift) and 0xFF
+            val y = (b shr shift) and 0xFF
+            return Math.round(x + (y - x) * t).coerceIn(0, 255) shl shift
+        }
+        return (0xFF shl 24) or ch(16) or ch(8) or ch(0)
+    }
+
+    /**
+     * Rail layout: a quieter lift than the moulded edge of [reliefSurface]. A pale face with a light
+     * rim (or [fill], for a coloured button) sits on a short soft shadow drawn inside the view
+     * ([SOFT_SIDE] at the sides, [SOFT_BELOW] below): nothing depends on native elevation, and the
+     * touch area stays the whole view.
+     */
+    fun softSurface(radius: Float, selected: Boolean = false, fill: Int = 0): Drawable {
+        val layers = ArrayList<Drawable>()
+        val ink = (if (fill == 0) TEXT else mix(fill, Color.BLACK, 0.5f)) and 0x00FFFFFF
+        val alphas = if (fill == 0) intArrayOf(5, 7, 9, 13) else intArrayOf(8, 11, 15, 24)
+        for (a in alphas) layers += round(ink or (a shl 24), radius)
+        val face = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            if (fill == 0) theme.surfaceGradient.toIntArray()
+            else intArrayOf(mix(fill, Color.WHITE, 0.16f), fill, mix(fill, Color.BLACK, 0.05f)))
+        face.cornerRadius = uf(radius)
+        if (fill == 0) face.setStroke(maxOf(1, u(1)), theme.cardHighlight)
+        layers += face
+        if (selected) layers += round(Color.TRANSPARENT, radius, ACCENT_INK, 2f)
+        return object : LayerDrawable(layers.toTypedArray()) {
+            override fun getPadding(padding: Rect): Boolean { padding.set(0, 0, 0, 0); return false }
+        }.apply {
+            setLayerInset(0, 0, u(3), 0, 0)
+            setLayerInset(1, u(1), u(3), u(1), u(1))
+            setLayerInset(2, u(2), u(2), u(2), u(2))
+            setLayerInset(3, u(3), u(2), u(3), u(4))
+            for (i in 4 until layers.size) setLayerInset(i, u(SOFT_SIDE), 0, u(SOFT_SIDE), u(SOFT_BELOW))
         }
     }
 
@@ -350,9 +399,12 @@ object Ui {
         }
         val row = horizontal(c, Gravity.CENTER)
         row.minimumHeight = u(height)
-        row.setPadding(u(padH), 0, u(padH), 0)
-        val base = if (theme.raisedControls && style == Style.SECONDARY) reliefSurface(height / 2f)
-            else if (style == Style.GHOST) round(Color.TRANSPARENT, height / 2f, STROKE, 1.5f) else round(bg, height / 2f)
+        // Rail layout: every filled button is lifted, and its content is centred on the face, above the shadow.
+        val lifted = rail && style != Style.GHOST
+        row.setPadding(u(padH), 0, u(padH), if (lifted) u(SOFT_BELOW) else 0)
+        val base = if (lifted) softSurface(height / 2f, fill = if (style == Style.SECONDARY) 0 else bg)
+            else if (theme.raisedControls && style == Style.SECONDARY) reliefSurface(height / 2f)
+            else if (style == Style.GHOST) round(Color.TRANSPARENT, height / 2f, OUTLINE, 1.5f) else round(bg, height / 2f)
         row.background = pressable(base, height / 2f)
         if (theme.raisedControls && style == Style.SECONDARY) row.elevation = uf(2f)
         if (icon != null) {
@@ -366,6 +418,39 @@ object Ui {
         row.setOnClickListener { onClick(it) }
         return row
     }
+
+    /**
+     * Round main button of the rail layout (start, cook, tare): a lifted circle of [size] with an icon
+     * and a short label under it. The view is a little larger than the circle, for its shadow
+     * ([circleWidth], [circleHeight]). SECONDARY gives the pale circle of the lesser actions.
+     */
+    fun circleButton(c: Context, label: String, icon: Icon.Kind?, size: Int, style: Style = Style.PRIMARY,
+                     textSize: Float = 15f, onClick: (View) -> Unit): LinearLayout {
+        val (bg, fg) = when (style) {
+            Style.PRIMARY -> ACCENT to ON_ACCENT
+            Style.DANGER -> DANGER to Color.WHITE
+            Style.COOL -> COOL to ON_COOL
+            else -> 0 to TEXT
+        }
+        val b = vertical(c, Gravity.CENTER)
+        b.setPadding(u(SOFT_SIDE + 6), 0, u(SOFT_SIDE + 6), u(SOFT_BELOW))
+        b.background = pressable(softSurface(size / 2f, fill = bg), size / 2f)
+        val iconSize = if (label.isEmpty()) size * 0.42f else size * 0.30f
+        if (icon != null) b.addView(Icon(c, icon, fg), LinearLayout.LayoutParams(u(iconSize), u(iconSize)))
+        if (label.isNotEmpty()) b.addView(fitText(c, textSize, textSize * 0.7f, fg, MEDIUM).apply {
+            text = label
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(MATCH, WRAP).apply { if (icon != null) topMargin = u(3) })
+        b.minimumWidth = u(circleWidth(size))
+        b.minimumHeight = u(circleHeight(size))
+        b.isClickable = true
+        b.isFocusable = true
+        b.setOnClickListener { onClick(it) }
+        return b
+    }
+
+    fun circleWidth(size: Int): Int = size + 2 * SOFT_SIDE
+    fun circleHeight(size: Int): Int = size + SOFT_BELOW
 
     fun setButtonEnabled(b: View, enabled: Boolean) {
         b.isEnabled = enabled
@@ -499,9 +584,11 @@ object Ui {
 
     /** Puce sélectionnable (filtres, choix). */
     fun toggleChip(c: Context, label: String, selected: Boolean, onClick: () -> Unit): TextView {
-        val t = text(c, label, 17f, if (selected) ON_ACCENT else TEXT, MEDIUM)
+        // Rail layout: outlined chips; the chosen one takes the pale accent and its ink, not a full fill.
+        val t = text(c, label, 17f, if (rail) TEXT else if (selected) ON_ACCENT else TEXT, if (rail && !selected) REGULAR else MEDIUM)
         t.setPadding(u(18), u(10), u(18), u(10))
-        t.background = pressable(if (selected) round(ACCENT, 40f) else round(SURFACE2, 40f, STROKE, 1f), 40f)
+        t.background = pressable(if (rail) { if (selected) round(ACCENT_DIM, 40f, ACCENT_INK, 1.5f) else round(Color.TRANSPARENT, 40f, OUTLINE, 1f) }
+            else if (selected) round(ACCENT, 40f) else round(SURFACE2, 40f, STROKE, 1f), 40f)
         t.isClickable = true
         t.setOnClickListener { onClick() }
         return t
