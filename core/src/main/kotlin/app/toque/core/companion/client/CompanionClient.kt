@@ -186,11 +186,19 @@ class CompanionClient(
     fun journal(after: Long = 0, limit: Int = 100): JournalPage =
         JournalPage.fromMap(json(call("GET", "/api/journal?after=$after&limit=$limit", null)))
 
-    /** Une page du catalogue ; [category] seulement avec [CatalogFilter.CATEGORY]. */
-    fun recipes(text: String = "", filter: CatalogFilter = CatalogFilter.ALL, offset: Int = 0, limit: Int = 20, category: String = ""): CatalogPageWire =
+    /** Une page du catalogue ; [category] seulement avec [CatalogFilter.CATEGORY], [provider] seulement avec [CatalogFilter.PROVIDER]. */
+    fun recipes(
+        text: String = "",
+        filter: CatalogFilter = CatalogFilter.ALL,
+        offset: Int = 0,
+        limit: Int = 20,
+        category: String = "",
+        provider: String = "",
+    ): CatalogPageWire =
         CatalogPageWire.fromMap(json(call("GET",
             "/api/recipes?q=${enc(text)}&filter=${filter.key}&offset=$offset&limit=$limit" +
-                if (filter == CatalogFilter.CATEGORY) "&category=${enc(category)}" else "", null)))
+                (if (filter == CatalogFilter.CATEGORY) "&category=${enc(category)}" else "") +
+                (if (filter == CatalogFilter.PROVIDER) "&provider=${enc(provider)}" else ""), null)))
 
     /**
      * Fiche d'une recette ; [base] : à son propre nombre de personnes (`?base=1`). Un robot plus

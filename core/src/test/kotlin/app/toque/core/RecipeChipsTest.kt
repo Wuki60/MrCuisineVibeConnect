@@ -63,6 +63,7 @@ class RecipeChipsTest {
         RecipeChip.Kind.MEALIE -> robotBefore(q, RecipeFilter(source = RecipeSource.MEALIE), "")
         RecipeChip.Kind.TANDOOR -> robotBefore(q, RecipeFilter(source = RecipeSource.TANDOOR), "")
         RecipeChip.Kind.FEED -> robotBefore(q, RecipeFilter(source = RecipeSource.FEED), "")
+        RecipeChip.Kind.PROVIDER -> robotBefore(q, RecipeFilter(provider = chip.provider), "")
         RecipeChip.Kind.QUICK -> robotBefore(q, RecipeFilter(maxMinutes = 30), "")
         RecipeChip.Kind.VEGETARIAN -> robotBefore(q, RecipeFilter(vegetarianOnly = true), "")
         RecipeChip.Kind.CATEGORY -> robotBefore(q, RecipeFilter(category = chip.category), "")
@@ -195,10 +196,57 @@ class RecipeChipsTest {
             mapOf("category" to "Soupes"),
             mapOf("filter" to "Category", "category" to "Soupes"),
             mapOf("filter" to "categories"),
+            mapOf("filter" to "provider"),
+            mapOf("filter" to "provider", "provider" to ""),
+            mapOf("filter" to "provider", "provider" to "  "),
+            mapOf("filter" to "provider", "provider" to "x".repeat(101)),
+            mapOf("filter" to "provider", "provider" to "a\nb"),
+            mapOf("filter" to "all", "provider" to "Catalog A"),
+            mapOf("provider" to "Catalog A"),
         )) {
             val r = status(q)
             assertEquals("$q", 400, r.status)
             assertEquals("bad_request", ApiError.fromMap(f.json(r)).code)
         }
+    }
+
+    @Test fun companionWireAndCatalogExposeProviderChipsAndMetadata() {
+        val feedA = Recipe(id = "feed-a", title = "Velouté A", category = "Soupes", totalMinutes = 20,
+            source = RecipeSource.FEED, provider = "Catalog A", author = "Chef A")
+        val feedB = Recipe(id = "feed-b", title = "Velouté B", category = "Soupes", totalMinutes = 25,
+            source = RecipeSource.FEED, provider = "Catalog B")
+        val lidl = Recipe(id = "web-1", title = "Velouté Lidl", category = "Soupes", totalMinutes = 30,
+            source = RecipeSource.IMPORTED)
+        val idx = SearchIndex(listOf(feedA, feedB, lidl))
+
+        // Wire roundtrip for provider chips.
+        val chipA = RecipeChip.provider("Catalog A")
+        val wireChip = CatalogChipWire.of(chipA)
+        assertEquals(mapOf("filter" to "provider", "provider" to "Catalog A"), wireChip.toMap())
+        assertEquals(chipA, CatalogChipWire.fromMap(wireChip.toMap()).toChip())
+        assertNull(CatalogChipWire("provider", provider = "").toChip())
+
+        // CatalogSearch exposes source + provider on RecipeSummary and provider chips on offset 0.
+        val allPage = CatalogSearch.page(idx, CatalogQuery(limit = 50))
+        assertTrue(chipA in allPage.filters!!.mapNotNull { it.toChip() })
+        val summaryA = allPage.items.first { it.id == "feed-a" }
+        assertEquals("feed", summaryA.source)
+        assertEquals("Catalog A", summaryA.provider)
+        assertEquals(summaryA, app.toque.core.companion.RecipeSummary.fromMap(summaryA.toMap()))
+        // Older robot summary without source/provider still decodes cleanly.
+        val legacySummary = app.toque.core.companion.RecipeSummary.fromMap(mapOf("id" to "1", "title" to "Old"))
+        assertEquals("", legacySummary.source)
+        assertEquals("", legacySummary.provider)
+
+        // Filtering by provider matches only that provider.
+        val filtered = CatalogSearch.page(idx, CatalogQuery(filter = CatalogFilter.PROVIDER, provider = "Catalog A", limit = 50))
+        assertEquals(listOf("feed-a"), filtered.items.map { it.id })
+
+        // RecipeDetail exposes source="feed" and provider.
+        val detail = app.toque.core.companion.Wires.recipe(feedA)
+        assertEquals(app.toque.core.companion.RecipeDetail.SOURCE_FEED, detail.source)
+        assertTrue(detail.feed)
+        assertEquals("Catalog A", detail.provider)
+        assertEquals(detail, app.toque.core.companion.RecipeDetail.fromMap(detail.toMap()))
     }
 }
