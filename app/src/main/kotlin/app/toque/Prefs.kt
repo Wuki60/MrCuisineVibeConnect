@@ -63,6 +63,22 @@ class Prefs(context: Context) {
         }
     }
 
+    /** Écrans de veille au repos ; en ajouter un : une ligne ici, et son dessin dans `Standby`. */
+    enum class StandbyView(val key: String, private val fr: String) {
+        CLOCK("clock", trKey("Heure")),
+        BIG_CLOCK("bigclock", trKey("Grande")),
+        RECIPES("recipes", trKey("Recettes")),
+        PHOTOS("photos", trKey("Photos")),
+        NONE("none", trKey("Rien"));
+
+        val label: String get() = tr(fr)
+        val hasPhotos: Boolean get() = this == RECIPES || this == PHOTOS
+
+        companion object {
+            fun of(k: String?) = values().firstOrNull { it.key == k } ?: CLOCK
+        }
+    }
+
     // --- Réglages partagés avec le processus :machine (commit synchrone) ---
 
     var mode: Mode
@@ -175,6 +191,16 @@ class Prefs(context: Context) {
     var standbyMinutes: Int by intPref("standbyMinutes", 10)
     /** Luminosité de l'écran de veille, en pour cent ; 0 : la plus faible que l'écran sait tenir. */
     var standbyBrightness: Int by intPref("standbyBrightness", 0)
+    /** Ce que montre la veille au repos : la clé d'un [StandbyView]. */
+    var standbyViewKey: String by stringPref("standbyView", StandbyView.CLOCK.key)
+    var standbyView: StandbyView
+        get() = StandbyView.of(standbyViewKey)
+        set(v) { standbyViewKey = v.key }
+    /** Heures (0 à 23) entre lesquelles l'écran de veille se montre ; ailleurs, l'écran noir. Les mêmes : toute la journée. */
+    var standbyFrom: Int by intPref("standbyFrom", 0)
+    var standbyTo: Int by intPref("standbyTo", 0)
+    /** Adresse qui rend une image à chaque demande (un serveur de photos de la maison), pour [StandbyView.PHOTOS]. */
+    var standbyPhotoUrl: String by stringPref("standbyPhotoUrl", "")
     /** Pendant un programme, minutes sans geste avant que l'écran baisse sa luminosité (0 : jamais). */
     var jobDimMinutes: Int by intPref("jobDimMinutes", 0)
     /** Cette luminosité réduite, en pour cent ; 0 : la plus faible que l'écran sait tenir. */

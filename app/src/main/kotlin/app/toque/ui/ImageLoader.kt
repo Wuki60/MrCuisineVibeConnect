@@ -63,6 +63,31 @@ object ImageLoader {
         }
     }
 
+    /** Une grande image montrée seule (photos de la veille) : hors du cache, pour ne pas en chasser les vignettes. */
+    fun loadOnce(file: File, targetWidth: Int, done: (Bitmap?) -> Unit) {
+        exec.execute {
+            val bmp = decode(file, targetWidth)
+            main.post { done(bmp) }
+        }
+    }
+
+    /** Une image reçue du réseau, réduite à la largeur de l'écran ; null si ce n'en est pas une. À appeler hors du fil principal. */
+    fun decode(bytes: ByteArray, targetWidth: Int): Bitmap? = try {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || targetWidth <= 0) null
+        else {
+            var sample = 1
+            while (bounds.outWidth / (sample * 2) >= targetWidth) sample *= 2
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            })
+        }
+    } catch (_: Throwable) {
+        null
+    }
+
     private fun decode(file: File, targetWidth: Int): Bitmap? = try {
         if (targetWidth <= 0) null
         else {

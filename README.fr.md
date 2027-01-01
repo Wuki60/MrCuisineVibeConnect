@@ -298,7 +298,10 @@ distributions pas encore essayées.
   bouton rotatif (de 2 à 30 min, ou jamais, dans Réglages › Écran › Veille de l'écran), un écran noir
   assombri affiche l'heure, la température du bol quand il est chaud, et les minuteurs de cuisine en cours
   (une ligne chacun, son nom et ce qui lui reste, celui qui finit le premier en haut). Le geste qui réveille ne fait
-  rien d'autre. Pendant un long programme (un yaourt dure 8 h), l'écran peut baisser sa luminosité,
+  rien d'autre. La même page règle sa luminosité et ce qu'il montre : cette heure, l'heure en grand, les photos des recettes,
+  celles d'une adresse de votre réseau qui rend une image à chaque demande (un serveur de photos de la maison), ou rien ;
+  et entre quelles heures, l'écran restant noir en dehors. Les photos changent toutes les 5 minutes, jamais pendant un programme.
+  Pendant un long programme (un yaourt dure 8 h), l'écran peut baisser sa luminosité,
   puis passer au noir avec l'étape et le temps restant ; les deux sont coupés par défaut, et une
   pause, la fin, une alerte, le couvercle ou la balance le rallument (la balance une fois le poids stable, pas sur un
   choc ; *Réveil par la balance* coupe ce réveil). Sur le Connect, l'**extinction

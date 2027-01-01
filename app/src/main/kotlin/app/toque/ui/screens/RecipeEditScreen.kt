@@ -37,7 +37,7 @@ import app.toque.ui.Screen
 import app.toque.ui.Ui
 
 /** Petits éléments communs aux deux écrans d'édition. */
-private object Edit {
+internal object Edit {
     fun field(c: Context, value: String, hint: String, lines: Int = 1, number: Boolean = false, size: Float = 21f): EditText =
         EditText(c).apply {
             setText(value)
