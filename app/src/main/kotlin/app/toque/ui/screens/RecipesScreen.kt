@@ -981,7 +981,13 @@ class RecipesScreen(
                 placeholderBg.colors = Ui.placeholderPair(bucket)
             }
             initials.text = Ui.initials(e.title)
-            ImageLoader.load(image, a.app.recipes.imageFile(e.image), imgSize)
+            ImageLoader.load(
+                image,
+                a.app.recipes.imageFile(e.image),
+                imgSize,
+                missingName = e.image,
+                fetch = if (e.source == RecipeSource.FEED) a.app.feed::fetchPhotoNow else null,
+            )
         }
     }
 

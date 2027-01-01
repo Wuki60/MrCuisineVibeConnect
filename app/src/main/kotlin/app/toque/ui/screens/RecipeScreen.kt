@@ -76,10 +76,22 @@ class RecipeScreen(a: MainActivity, val recipe: Recipe, private var requestedSer
             override fun getOutline(view: View, outline: android.graphics.Outline) =
                 outline.setRoundRect(0, 0, view.width, view.height, Ui.uf(24f))
         }
-        ImageLoader.load(img, a.app.recipes.imageFile(recipe.image), Ui.u(420))
+        ImageLoader.load(
+            img,
+            a.app.recipes.imageFile(recipe.image),
+            Ui.u(420),
+            missingName = recipe.image,
+            fetch = if (recipe.source == RecipeSource.FEED) a.app.feed::fetchPhotoNow else null,
+        )
         // Toucher la photo l'affiche en grand ; toucher n'importe où la referme.
         val photoFile = a.app.recipes.imageFile(recipe.image)
-        if (photoFile != null && photoFile.exists()) header.setOnClickListener { showPhoto(photoFile) }
+        if (photoFile != null && photoFile.exists()) {
+            header.setOnClickListener { showPhoto(photoFile) }
+        } else if (recipe.source == RecipeSource.FEED && recipe.image.isNotBlank()) {
+            header.setOnClickListener {
+                a.app.recipes.imageFile(recipe.image)?.takeIf { it.exists() }?.let { showPhoto(it) }
+            }
+        }
         // Recette IA : toucher la case sans photo en demande une ; un appui long sur la photo en demande une autre.
         if (recipe.aiAssisted && UserRecipes.isUser(recipe.id)) {
             if (photoFile == null) header.setOnClickListener { askImage(replace = false) }

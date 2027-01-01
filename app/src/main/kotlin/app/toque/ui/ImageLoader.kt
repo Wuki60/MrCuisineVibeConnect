@@ -36,6 +36,10 @@ object ImageLoader {
     private val exec = ThreadPoolExecutor(2, 2, 30, TimeUnit.SECONDS, Lifo()) { r ->
         Thread(r, "toque-images").apply { priority = Thread.MIN_PRIORITY }
     }
+    /** Separate LIFO pool for on-demand remote feed photos so disk decodes never stall on network I/O. */
+    private val netExec = ThreadPoolExecutor(4, 4, 30, TimeUnit.SECONDS, Lifo()) { r ->
+        Thread(r, "toque-images-net").apply { priority = Thread.MIN_PRIORITY }
+    }
     private val main = Handler(Looper.getMainLooper())
 
     fun trimMemory(level: Int) {
@@ -43,11 +47,41 @@ object ImageLoader {
         else if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) cache.trimToSize(cache.maxSize() / 2)
     }
 
-    fun load(view: ImageView, file: File?, targetWidth: Int) {
+    fun load(
+        view: ImageView,
+        file: File?,
+        targetWidth: Int,
+        missingName: String = "",
+        fetch: ((String) -> File?)? = null,
+    ) {
         val path = file?.absolutePath
+        if (file == null || path == null || targetWidth <= 0) {
+            if (targetWidth > 0 && missingName.isNotEmpty() && fetch != null) {
+                val tag = "remote:$missingName"
+                view.tag = tag
+                view.setImageDrawable(null)
+                val ref = WeakReference(view)
+                netExec.execute {
+                    val v = ref.get() ?: return@execute
+                    if (v.tag != tag) return@execute
+                    val fetched = fetch(missingName) ?: return@execute
+                    val v2 = ref.get() ?: return@execute
+                    if (v2.tag != tag) return@execute
+                    val key = "${fetched.absolutePath}@$targetWidth"
+                    val bmp = cache.get(key) ?: decode(fetched, targetWidth)?.also { cache.put(key, it) } ?: return@execute
+                    main.post {
+                        val target = ref.get()
+                        if (target != null && target.tag == tag) target.setImageBitmap(bmp)
+                    }
+                }
+            } else {
+                view.tag = path
+                view.setImageDrawable(null)
+            }
+            return
+        }
         view.tag = path
         view.setImageDrawable(null)
-        if (file == null || path == null || targetWidth <= 0) return
         val key = "$path@$targetWidth"
         cache.get(key)?.let { view.setImageBitmap(it); return }
         val ref = WeakReference(view)

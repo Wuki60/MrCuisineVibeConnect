@@ -26,12 +26,14 @@ import javax.net.ssl.SSLHandshakeException
 class RecipeFeedTest {
     private class Fake : ToqueSite.Transport {
         val urls = ArrayList<String>()
+        val bodies = ArrayList<String?>()
         val headers = ArrayList<Map<String, String>>()
         val replies = LinkedHashMap<String, String>()
         var code = 200
         var error: IOException? = null
         override fun send(method: String, url: String, headers: Map<String, String>, body: String?): ToqueSite.Reply {
             urls += url
+            bodies += body
             this.headers += headers
             error?.let { throw it }
             if (code != 200) return ToqueSite.Reply(code, "{}")
@@ -209,7 +211,7 @@ class RecipeFeedTest {
         val res = FeedSync(FeedClient(BASE, "", f), store) { RobotProfiles.MC_CONNECT }.run()
         assertTrue(res.ok)
         assertEquals(1, res.added)
-        assertEquals(listOf("$BASE/recipes?page=1&perPage=100"), f.urls)
+        assertEquals(listOf("$BASE/recipes?page=1&perPage=500"), f.urls)
         assertEquals(setOf("feed-static-1"), store.recipes.keys)
         assertTrue(store.recipes.getValue("feed-static-1").steps[0].needsReview)
         // Without a token, no Authorization header is sent.
@@ -403,5 +405,33 @@ class RecipeFeedTest {
         val unlabeled = Recipe("feed-u", "Soupe U", category = "Soupes", source = RecipeSource.FEED)
         val mixed = SearchIndex(listOf(catA, unlabeled))
         assertEquals(listOf(chipA, RecipeChip.FEED), ChipSelection().sourceChoices(mixed))
+    }
+
+    @Test fun syncUsesBatchEndpointWhenAvailableAndFallsBackOtherwise() {
+        val f = Fake()
+        f.replies["/recipes?page=1"] = """{
+          "format": "toque-feed-1",
+          "total": 2,
+          "hasNext": false,
+          "items": [
+            {"id": "a", "revision": "1", "provider": "Catalog A"},
+            {"id": "b", "revision": "1", "provider": "Catalog B"}
+          ]
+        }"""
+        f.replies["/recipes/batch"] = """{
+          "recipes": [
+            {"id": "a", "title": "Recette A", "steps": [{"text": "Mixer."}]},
+            {"id": "b", "title": "Recette B", "steps": [{"text": "Cuire."}]}
+          ]
+        }"""
+        val store = Store()
+        val res = FeedSync(FeedClient(BASE, TOKEN, f), store).run()
+        assertTrue(res.ok)
+        assertEquals(2, res.added)
+        assertEquals(setOf("feed-a", "feed-b"), store.recipes.keys)
+        assertEquals("Catalog A", store.recipes.getValue("feed-a").provider)
+        assertEquals("Catalog B", store.recipes.getValue("feed-b").provider)
+        assertTrue(f.urls.any { it.endsWith("/recipes/batch") })
+        assertFalse(f.urls.any { it.endsWith("/recipes/a") || it.endsWith("/recipes/b") })
     }
 }

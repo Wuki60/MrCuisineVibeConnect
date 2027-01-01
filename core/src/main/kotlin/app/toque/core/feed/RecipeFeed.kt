@@ -193,6 +193,35 @@ class FeedClient(
         return get("/recipes/$clean")
     }
 
+    /**
+     * Optional batch detail endpoint (`POST /recipes/batch` with `{"ids":[...]}`). Returns a map
+     * from external id to raw recipe JSON, or `null` when the server does not implement batch
+     * fetching (HTTP 404/405/501) so callers fall back transparently to `GET /recipes/{id}`.
+     */
+    fun recipesBatch(externalIds: List<String>): Map<String, Map<String, Any?>>? {
+        val clean = externalIds.map { it.trim() }.filter { FeedRecipes.isValidId(it) }.distinct()
+        if (clean.isEmpty()) return emptyMap()
+        val h = linkedMapOf(
+            "Accept" to "application/json",
+            "Accept-Language" to I18n.code,
+            "Content-Type" to "application/json",
+        )
+        if (token.isNotBlank()) h["Authorization"] = "Bearer $token"
+        val body = Json.write(mapOf("ids" to clean), pretty = false)
+        val r = transport.send("POST", base + "/recipes/batch", h, body)
+        if (r.code == 404 || r.code == 405 || r.code == 501) return null
+        if (r.code !in 200..299) throw error(r)
+        val root = parse(r)
+        val rawList = (root["recipes"] as? List<*>) ?: (root["items"] as? List<*>) ?: return null
+        val out = LinkedHashMap<String, Map<String, Any?>>(rawList.size)
+        for (entry in rawList) {
+            val o = entry.obj()
+            val id = o.str("id")?.trim().orEmpty()
+            if (FeedRecipes.isValidId(id)) out[id] = o
+        }
+        return out
+    }
+
     /** Headers to download [photoUrl]: bearer token is sent only when the photo shares [base]'s origin. */
     fun photoHeaders(photoUrl: String): Map<String, String> =
         if (token.isNotBlank() && sameOrigin(base, photoUrl)) mapOf("Authorization" to "Bearer $token") else emptyMap()
@@ -212,7 +241,7 @@ class FeedClient(
     }
 
     companion object {
-        const val PER_PAGE = 100
+        const val PER_PAGE = 500
 
         private val SCHEME = Regex("^[A-Za-z][A-Za-z0-9+.-]*://")
         private val ADDRESS = Regex("^(?i)(https?)://([A-Za-z0-9.\\-]+(?::\\d{1,5})?|\\[[0-9A-Fa-f:.]+](?::\\d{1,5})?)(/[^?#]*)?(?:[?#].*)?$")
@@ -377,6 +406,7 @@ class FeedSync(
             }
             var processed = 0
             var sinceIndexFlush = 0
+            var batchSupported = true
             if (todo.isNotEmpty()) onProgress(0, todo.size)
             val batch = ArrayList<Recipe>(BATCH)
             fun flush(forceIndex: Boolean = false) {
@@ -391,32 +421,54 @@ class FeedSync(
                     sinceIndexFlush = 0
                 }
             }
-            for (s in todo) {
+            var idx = 0
+            while (idx < todo.size) {
                 if (stop()) {
                     flush(forceIndex = true)
                     throw Stopped()
                 }
-                processed++
-                val raw = s.inlineRecipe ?: try {
-                    client.recipe(s.id)
-                } catch (e: FeedClient.FeedException) {
-                    if (e.status == 401 || e.status == 403) throw e
-                    null
+                val end = minOf(idx + BATCH, todo.size)
+                val chunk = todo.subList(idx, end)
+                idx = end
+
+                val needIds = chunk.filter { it.inlineRecipe == null }.map { it.id }
+                val fetchedBatch: Map<String, Map<String, Any?>>? =
+                    if (batchSupported && needIds.size >= 2) {
+                        client.recipesBatch(needIds).also { if (it == null) batchSupported = false }
+                    } else null
+
+                for (s in chunk) {
+                    if (stop()) {
+                        flush(forceIndex = true)
+                        throw Stopped()
+                    }
+                    processed++
+                    val raw = s.inlineRecipe ?: if (fetchedBatch != null) {
+                        fetchedBatch[s.id]
+                    } else {
+                        try {
+                            client.recipe(s.id)
+                        } catch (e: FeedClient.FeedException) {
+                            if (e.status == 401 || e.status == 403) throw e
+                            null
+                        }
+                    }
+                    val r = raw?.let { FeedRecipes.toRecipe(s.id, it, s.image, s.imageHash, s.provider) }
+                    if (r == null) {
+                        skipped++
+                        continue
+                    }
+                    if (!RecipeCompat.supports(r, profile)) {
+                        incompatible++
+                        incompatibleIds += s.id
+                        continue
+                    }
+                    if (r.id in present) updated++ else added++
+                    index[s.id] = s.stamp
+                    batch += r
+                    if (batch.size >= BATCH) flush()
                 }
-                val r = raw?.let { FeedRecipes.toRecipe(s.id, it, s.image, s.imageHash, s.provider) }
-                if (r == null) {
-                    skipped++
-                    continue
-                }
-                if (!RecipeCompat.supports(r, profile)) {
-                    incompatible++
-                    incompatibleIds += s.id
-                    continue
-                }
-                if (r.id in present) updated++ else added++
-                index[s.id] = s.stamp
-                batch += r
-                if (batch.size >= BATCH) flush()
+                flush()
             }
             flush(forceIndex = true)
             if (todo.isNotEmpty()) onProgress(processed, todo.size)

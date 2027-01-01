@@ -306,7 +306,9 @@ class RobotHost(
         if (recipeId.length > MAX_ID) return null
         val repo = app.recipes
         val r = repo.get(recipeId) ?: return null
-        val f = repo.imageFile(r.image)?.canonicalFile ?: return null
+        val f = (repo.imageFile(r.image)
+            ?: if (r.source == RecipeSource.FEED && r.image.isNotBlank()) app.feed.fetchPhotoNow(r.image) else null
+        )?.canonicalFile ?: return null
         val dir = repo.imagesDir.canonicalFile
         if (!f.isFile || f.parentFile != dir || f.length() <= 0 || f.length() > MAX_IMAGE) return null
         val bytes = f.readBytes()

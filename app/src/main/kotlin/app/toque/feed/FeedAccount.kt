@@ -18,8 +18,10 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * A generic JSON recipe feed (`toque-recettes-1`) linked to the robot: recipes arrive read-only,
@@ -35,9 +37,16 @@ class FeedAccount(private val app: ToqueApp) {
     private val listeners = ArrayList<() -> Unit>()
     /** Stamps of the received recipes (id=revision|imageHash|imageUrl), in a separate file. */
     private val indexFile = File(app.filesDir, "feed-index.txt")
+    /** External id → absolute photo URL, populated lazily from [indexFile] for on-demand photo loading. */
+    @Volatile private var photoUrlsLoaded = false
+    private val photoUrls = ConcurrentHashMap<String, String>()
+    /** Per-photo lock preventing duplicate concurrent downloads of the same image. */
+    private val inflightPhotos = ConcurrentHashMap<String, Any>()
+    /** Recently failed photo filenames → timestamp (ms), to avoid hammering a dead URL on every scroll. */
+    private val failedPhotos = ConcurrentHashMap<String, Long>()
 
     private val transport = ToqueSite.Transport { method, url, headers, body ->
-        val (code, text) = Http.send(method, url, headers, body)
+        val (code, text) = Http.send(method, url, headers, body, timeoutMs = 30_000, maxBytes = 8 * 1024 * 1024)
         ToqueSite.Reply(code, text)
     }
 
@@ -155,8 +164,57 @@ class FeedAccount(private val app: ToqueApp) {
     }
 
     /**
+     * Fetches and caches a single feed photo on demand (used by [app.toque.ui.ImageLoader] and
+     * [app.toque.companion.RobotHost]). Safe to call from multiple background threads concurrently.
+     */
+    fun fetchPhotoNow(name: String): File? {
+        if (!prefs.feedLinked || name.isBlank()) return null
+        val extId = FeedRecipes.photoExternalId(name) ?: return null
+        val dest = File(repo.imagesDir, name)
+        if (dest.length() > 0) return dest
+        val failedAt = failedPhotos[name]
+        if (failedAt != null && System.currentTimeMillis() - failedAt < PHOTO_RETRY_BACKOFF_MS) return null
+        val url = photoUrlFor(extId)
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return null
+        val lock = inflightPhotos.computeIfAbsent(name) { Any() }
+        return try {
+            synchronized(lock) {
+                if (dest.length() > 0) return dest
+                val client = FeedClient(prefs.feedUrl, prefs.feedToken, transport)
+                if (savePhoto(url, client.photoHeaders(url), dest)) {
+                    failedPhotos.remove(name)
+                    repo.photoSaved(name)
+                    dest
+                } else {
+                    failedPhotos[name] = System.currentTimeMillis()
+                    null
+                }
+            }
+        } finally {
+            inflightPhotos.remove(name, lock)
+        }
+    }
+
+    private fun photoUrlFor(extId: String): String {
+        if (!photoUrlsLoaded) {
+            synchronized(photoUrls) {
+                if (!photoUrlsLoaded) {
+                    for ((k, v) in readIndex()) {
+                        val u = FeedClient.photoUrlFromStamp(v)
+                        if (u.isNotEmpty()) photoUrls[k] = u
+                    }
+                    photoUrlsLoaded = true
+                }
+            }
+        }
+        return photoUrls[extId].orEmpty()
+    }
+
+    /**
      * Photos of feed recipes, reduced to 800 px wide at most and saved as WebP once (a changed
-     * image hash or URL changes the filename). Removed recipe photos are cleaned up.
+     * image hash or URL changes the filename). Small feeds download missing photos in parallel
+     * during sync; large feeds (> [EAGER_PHOTO_LIMIT] missing) load photos lazily on demand via
+     * [fetchPhotoNow]. Removed recipe photos are always cleaned up.
      */
     private fun photos(download: Boolean = true): Int {
         if (!repo.loaded) return 0
@@ -170,19 +228,36 @@ class FeedAccount(private val app: ToqueApp) {
             if (url.startsWith("http://") || url.startsWith("https://")) wanted[e.image] = url
         }
         var got = 0
-        var consecutiveFailed = 0
         if (download && wanted.isNotEmpty()) {
-            val client = FeedClient(prefs.feedUrl, prefs.feedToken, transport)
-            for ((name, url) in wanted) {
-                if (!prefs.feedLinked) break
-                if (File(dir, name).length() > 0) continue
-                if (!savePhoto(url, client.photoHeaders(url), File(dir, name))) {
-                    if (++consecutiveFailed >= MAX_CONSECUTIVE_PHOTO_FAILURES) break
-                    continue
+            val missing = wanted.entries.filter { (name, _) -> File(dir, name).length() <= 0 }
+            if (missing.size > EAGER_PHOTO_LIMIT) {
+                app.log.write("feed", "${missing.size} photo(s) chargées à la demande")
+            } else if (missing.isNotEmpty()) {
+                val client = FeedClient(prefs.feedUrl, prefs.feedToken, transport)
+                val gotCount = AtomicInteger(0)
+                val consecutiveFailed = AtomicInteger(0)
+                val stop = AtomicBoolean(false)
+                val pool = Executors.newFixedThreadPool(PHOTO_WORKERS) { r ->
+                    Thread(r, "toque-feed-photo").apply { priority = Thread.NORM_PRIORITY - 1 }
                 }
-                consecutiveFailed = 0
-                got++
-                repo.photoSaved(name)
+                try {
+                    val futures = missing.map { (name, url) ->
+                        pool.submit {
+                            if (stop.get() || !prefs.feedLinked) return@submit
+                            if (savePhoto(url, client.photoHeaders(url), File(dir, name))) {
+                                consecutiveFailed.set(0)
+                                gotCount.incrementAndGet()
+                                repo.photoSaved(name)
+                            } else if (consecutiveFailed.incrementAndGet() >= MAX_CONSECUTIVE_PHOTO_FAILURES) {
+                                stop.set(true)
+                            }
+                        }
+                    }
+                    for (f in futures) try { f.get() } catch (_: Exception) {}
+                } finally {
+                    pool.shutdownNow()
+                }
+                got = gotCount.get()
             }
         }
         dir.listFiles()?.forEach { f ->
@@ -250,6 +325,15 @@ class FeedAccount(private val app: ToqueApp) {
     }
 
     private fun writeIndex(v: Map<String, String>) {
+        synchronized(photoUrls) {
+            photoUrls.clear()
+            for ((k, stamp) in v) {
+                val u = FeedClient.photoUrlFromStamp(stamp)
+                if (u.isNotEmpty()) photoUrls[k] = u
+            }
+            photoUrlsLoaded = true
+        }
+        failedPhotos.clear()
         try {
             val tmp = File(indexFile.parentFile, indexFile.name + ".part")
             tmp.writeText(v.entries.joinToString("\n") { "${it.key}=${it.value.replace('\n', ' ')}" })
@@ -265,5 +349,8 @@ class FeedAccount(private val app: ToqueApp) {
     companion object {
         private const val MAX_WIDTH = 800
         private const val MAX_CONSECUTIVE_PHOTO_FAILURES = 5
+        private const val PHOTO_WORKERS = 4
+        private const val EAGER_PHOTO_LIMIT = 250
+        private const val PHOTO_RETRY_BACKOFF_MS = 30_000L
     }
 }

@@ -24,8 +24,8 @@ An optional **Bearer token** can be configured:
 
 ## Endpoints
 
-Toque requests `GET <base>/recipes?page=1&perPage=100` (then `page=2`, … up to 250 pages / 25,000
-recipes). Two response shapes are supported.
+Toque requests `GET <base>/recipes?page=1&perPage=500` (then `page=2`, … up to 1,500 pages). Two
+response shapes are supported.
 
 ### 1. Paginated index + per-recipe endpoint (recommended for larger feeds)
 
@@ -62,7 +62,9 @@ recipes). Two response shapes are supported.
 }
 ```
 
-When an item does **not** include an inline `recipe` object, Toque fetches it on demand:
+When an item does **not** include an inline `recipe` object, Toque fetches changed recipes in
+batches when supported (`POST /recipes/batch` with `{"ids": ["carrot-soup", ...]}` returning
+`{"recipes": [ ... ]}`), falling back automatically to individual requests on HTTP 404/405:
 
 `GET /recipes/<id>`
 

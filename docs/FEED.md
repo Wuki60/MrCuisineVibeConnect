@@ -24,8 +24,8 @@ Un **jeton Bearer** facultatif peut être renseigné :
 
 ## Points d'accès
 
-Toque appelle `GET <base>/recipes?page=1&perPage=100` (puis `page=2`, … jusqu'à 250 pages / 25 000
-recettes). Deux formats de réponse sont acceptés.
+Toque appelle `GET <base>/recipes?page=1&perPage=500` (puis `page=2`, … jusqu'à 1 500 pages).
+Deux formats de réponse sont acceptés.
 
 ### 1. Index paginé + fiche par recette (recommandé pour les grands flux)
 
@@ -62,7 +62,10 @@ recettes). Deux formats de réponse sont acceptés.
 }
 ```
 
-Lorsqu'une entrée ne contient pas d'objet `recipe` intégré, Toque charge la fiche à la demande :
+Lorsqu'une entrée ne contient pas d'objet `recipe` intégré, Toque récupère les recettes modifiées
+par lots lorsque le serveur le propose (`POST /recipes/batch` avec `{"ids": ["soupe-carottes", ...]}`
+renvoyant `{"recipes": [ ... ]}`), ou retombe automatiquement sur des requêtes individuelles en cas de
+404/405 :
 
 `GET /recipes/<id>`
 
