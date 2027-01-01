@@ -212,8 +212,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     // ---- Rail layout ([app.toque.ui.ThemePalette.Layout.RAIL]) ----
     // Same content as the classic Home, arranged differently: what needs attention in one line, the
     // week's plan as a row of photos (or one line with the time and the day when nothing is planned),
-    // four tiles, and the recipes cooked last. Further down, reached by scrolling, the recipes cooked
-    // most and the favourites. Recipes, search, the week and the settings are on the side rail.
+    // four tiles, and the recipes cooked last (a card in their place until one is). Further down, reached
+    // by scrolling, the recipes cooked most and the favourites. Recipes, search, the week and the settings
+    // are on the side rail.
 
     private lateinit var railRoot: LinearLayout
     private lateinit var railNotices: LinearLayout
@@ -223,6 +224,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
     private lateinit var railPlanButton: View
     private lateinit var railPlan: PhotoRow
     private lateinit var railRecent: PhotoRow
+    private lateinit var railEmpty: LinearLayout
+    private lateinit var railEmptyButton: View
+    private lateinit var railNoFavorites: LinearLayout
     private lateinit var railMost: PhotoRow
     private lateinit var railFavorites: PhotoRow
     private var railRows: List<PhotoRow> = emptyList()
@@ -287,11 +291,22 @@ class HomeScreen(a: MainActivity) : Screen(a) {
 
         railRecent = PhotoRow(tr("Récentes"))
         root.addView(railRecent.box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
+        // A robot that has not cooked yet: each of the two rows it will fill first has a quiet card in its
+        // place, with the words of the same empty list of the recipes. The first leads to the recipes.
+        railEmptyButton = Ui.button(c, tr("Recettes"), Ui.Style.SECONDARY, Icon.Kind.BOOK, height = 52, textSize = 18f) {
+            a.push(RecipesScreen(a))
+        }
+        railEmpty = railHint(tr("Récentes"), Icon.Kind.CLOCK,
+            tr("Aucune recette cuisinée pour l'instant.\nLes recettes apparaissent ici dès leur première cuisson."), railEmptyButton)
+        root.addView(railEmpty, Ui.lp(Ui.MATCH, Ui.WRAP, t = 10))
         // Below the first screen: the same lists as the "Fréquentes" and "Favoris" filters of the recipes.
         railMost = PhotoRow(tr("Fréquentes"))
         root.addView(railMost.box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
         railFavorites = PhotoRow(tr("Favoris"))
         root.addView(railFavorites.box, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
+        railNoFavorites = railHint(tr("Favoris"), Icon.Kind.STAR,
+            tr("Aucun favori pour l'instant.\nTouchez l'étoile d'une recette pour l'ajouter."))
+        root.addView(railNoFavorites, Ui.lp(Ui.MATCH, Ui.WRAP, t = 22))
         railRows = listOf(railPlan, railRecent, railMost, railFavorites)
 
         // Not used by this layout, kept so the shared refreshes have their views.
@@ -323,6 +338,28 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         t.isClickable = true
         t.setOnClickListener { onClick() }
         return t to text
+    }
+
+    /**
+     * In the place of a row that has no recipe yet: its heading over a quiet card with [text] (a first
+     * line, then what to do) and, if any, a [button]. Flat, unlike what is pressed.
+     */
+    private fun railHint(heading: String, icon: Icon.Kind, text: String, button: View? = null): LinearLayout {
+        val box = Ui.vertical(c)
+        box.addView(Ui.text(c, heading, 19f, Ui.TEXT, Ui.MEDIUM), Ui.lp(l = 16, b = 8))
+        val card = Ui.horizontal(c, Gravity.CENTER_VERTICAL)
+        card.setPadding(Ui.u(24), Ui.u(20), Ui.u(20), Ui.u(20))
+        card.minimumHeight = Ui.u(92)
+        card.background = Ui.round(Ui.SURFACE2, 20f)
+        card.addView(Icon(c, icon, Ui.TEXT3), LinearLayout.LayoutParams(Ui.u(36), Ui.u(36)))
+        val lines = text.split('\n', limit = 2)
+        val texts = Ui.vertical(c)
+        texts.addView(Ui.text(c, lines[0], 19f, Ui.TEXT))
+        if (lines.size > 1) texts.addView(Ui.text(c, lines[1], 16f, Ui.TEXT2), Ui.lp(t = 2))
+        card.addView(texts, LinearLayout.LayoutParams(0, Ui.WRAP, 1f).apply { leftMargin = Ui.u(18); rightMargin = Ui.u(16) })
+        if (button != null) card.addView(button)
+        box.addView(card, Ui.lp(Ui.MATCH, Ui.WRAP, l = 16, r = 24))
+        return box
     }
 
     private class Photo(val key: String, val title: String, val line: String, val lineColor: Int,
@@ -504,10 +541,12 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         railRecent.box.visibility = if (recent.isNotEmpty()) View.VISIBLE else View.GONE
         railMost.box.visibility = if (most.isNotEmpty()) View.VISIBLE else View.GONE
         railFavorites.box.visibility = if (favorites.isNotEmpty()) View.VISIBLE else View.GONE
-        // No row of photos (a robot that has not cooked yet): that line and the tiles sit in the
-        // middle of the screen instead of leaving its lower half empty.
-        val rows = planShown || recent.isNotEmpty() || most.isNotEmpty() || favorites.isNotEmpty()
-        railRoot.gravity = if (rows) Gravity.TOP else Gravity.CENTER_VERTICAL
+        // A robot that has not cooked yet: a card takes the place of the recent recipes, so the page keeps
+        // its shape. Not before the recipes are read: at start-up it would show for a moment. The card of
+        // the favourites only with it: later it would stay at the bottom for whoever stars no recipe.
+        val nothingCooked = recent.isEmpty() && a.app.recipes.loaded
+        railEmpty.visibility = if (nothingCooked) View.VISIBLE else View.GONE
+        railNoFavorites.visibility = if (nothingCooked && favorites.isEmpty()) View.VISIBLE else View.GONE
         val open = a.app.plan.shopping.open
         Ui.setText(railListLabel, if (open > 0) tr("Courses · %d", open) else tr("Liste de courses"))
         if (rebuilt || railSlots.isEmpty()) {
@@ -521,6 +560,7 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             for (v in railPlan.cards) slots += v to 14f
             for (v in railTiles) slots += v to 14f
             for (v in railRecent.cards) slots += v to 14f
+            slots += railEmptyButton to 31f
             for (v in railMost.cards) slots += v to 14f
             for (v in railFavorites.cards) slots += v to 14f
             for (v in a.railTargets) slots += v to 12f
