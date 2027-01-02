@@ -19,7 +19,7 @@ aide à le faire vivre.
 
 | Robot | Étiquette sous le robot | État | Installation |
 |---|---|---|---|
-| Monsieur Cuisine **Connect** | SKMC 1200 (A1, B2, C3, D4, E5, F6) | Pris en charge | [Agent IA](AGENTS.md) ou [guide d'installation](docs/INSTALLATION.fr.md), puis `Toque-x.y.z.apk`. L'étiquette ne dit pas la carte : tous les D4, E5 et F6 vus jusqu'ici et certains B2 et C3 ont celle du SKMC 1100 A1 (`spm188a`), avec la même étape en plus que la ligne suivante ; le script d'installation lit la carte et dit laquelle il voit ([#115](https://github.com/Wuki60/MrCuisineVibeConnect/issues/115), [#183](https://github.com/Wuki60/MrCuisineVibeConnect/issues/183)). F6 : installé par plusieurs propriétaires ([#166](https://github.com/Wuki60/MrCuisineVibeConnect/issues/166)) |
+| Monsieur Cuisine **Connect** | SKMC 1200 (A1, B2, C3, D4, E5, F6) | Pris en charge | [Agent IA](docs/AGENT-INSTALLATION.md) ou [guide d'installation](docs/INSTALLATION.fr.md), puis `Toque-x.y.z.apk`. L'étiquette ne dit pas la carte : tous les D4, E5 et F6 vus jusqu'ici et certains B2 et C3 ont celle du SKMC 1100 A1 (`spm188a`), avec la même étape en plus que la ligne suivante ; le script d'installation lit la carte et dit laquelle il voit ([#115](https://github.com/Wuki60/MrCuisineVibeConnect/issues/115), [#183](https://github.com/Wuki60/MrCuisineVibeConnect/issues/183)). F6 : installé par plusieurs propriétaires ([#166](https://github.com/Wuki60/MrCuisineVibeConnect/issues/166)) |
 | Monsieur Cuisine **Connect** | SKMC 1100 A1 | Pris en charge | Pareil, avec une étape de plus, `own-twrp` : TWRP reconstruit autour du noyau du robot ([#10](https://github.com/Wuki60/MrCuisineVibeConnect/issues/10)) |
 | Monsieur Cuisine **Smart** | SKMS 1200 (A1, carte MediaTek, Android 8.1) | **En test** : essayé par des propriétaires de Smart, retours dans [#59](https://github.com/Wuki60/MrCuisineVibeConnect/issues/59) | [Guide du Smart](docs/SMART.md), puis `Toque-smart-x.y.z.apk` |
 | Monsieur Cuisine **Smart** | SKMS 1200 C1 (Allwinner R818, Android 10) | **En test** : rooté et essayé sur de vrais C1, firmware V2.6.5 et V2.7.6 ([#59](https://github.com/Wuki60/MrCuisineVibeConnect/issues/59)) | [Guide du C1, en anglais](docs/SMART-C1-ROOT.en.md) (il faut ouvrir l'écran du robot), puis `Toque-smart-x.y.z.apk` |
@@ -100,10 +100,10 @@ sur MQTT : rien ne peut commander le robot par là. La connexion n'est pas chiff
 Le plus simple : confiez l'installation à un agent IA qui peut piloter votre PC Windows ou votre Mac
 (Claude, ChatGPT, Copilot…). Donnez-lui ce message :
 
-> Installe Toque sur mon Monsieur Cuisine Connect en suivant le fichier AGENTS.md de
+> Installe Toque sur mon Monsieur Cuisine Connect en suivant le fichier docs/AGENT-INSTALLATION.md de
 > https://github.com/Wuki60/MrCuisineVibeConnect
 
-Le fichier [AGENTS.md](AGENTS.md) lui décrit toute la procédure, et le script
+Le fichier [docs/AGENT-INSTALLATION.md](docs/AGENT-INSTALLATION.md) lui décrit toute la procédure, et le script
 [`tools/setup/toque-setup.ps1`](tools/setup/toque-setup.ps1) (Windows) ou
 [`tools/setup/toque-setup.sh`](tools/setup/toque-setup.sh) (macOS, Linux) fait le travail étape par étape
 (téléchargements vérifiés, pilote sous Windows, sauvegarde, root, installation, ADB par Wi-Fi).
@@ -384,7 +384,8 @@ tools/  setup/toque-setup.ps1 (Windows) et setup/toque-setup.sh (macOS, installa
         d'installation, de restauration (.ps1/.sh) et de publication, twin.py (jumeau numérique)
 docs/   INSTALLATION.md, INSTALLATION.fr.md (Connect, Windows) ; MACOS.md, MACOS.en.md (Connect,
         macOS) ; SMART.md, SMART.en.md (Smart)
-AGENTS.md  procédure d'installation pour un agent IA
+AGENTS.md  instructions pour les agents IA
+docs/AGENT-INSTALLATION.md  procédure d'installation pour un agent IA
 ```
 
 ## Compiler
@@ -442,7 +443,7 @@ déjà enregistrés pour git).
 
 ## Installer sur le robot
 
-- **Connect**, avec un agent IA : **[AGENTS.md](AGENTS.md)** (voir plus haut). À la main :
+- **Connect**, avec un agent IA : **[docs/AGENT-INSTALLATION.md](docs/AGENT-INSTALLATION.md)** (voir plus haut). À la main :
   **[docs/INSTALLATION.fr.md](docs/INSTALLATION.fr.md)** : root, installation, premier essai à vide,
   synchronisation des recettes, retour à l'appli d'origine.
 - **Smart** : **[docs/SMART.md](docs/SMART.md)** : guide de root de la communauté, APK du Smart,

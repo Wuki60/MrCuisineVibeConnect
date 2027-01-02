@@ -6,7 +6,7 @@
 > à la place de SP Flash Tool et PowerShell).
 
 > **Avec un agent IA** (Claude, ChatGPT…) qui pilote votre PC : donnez-lui le lien du dépôt et
-> demandez-lui de suivre [AGENTS.md](../AGENTS.md). Le script
+> demandez-lui de suivre [docs/AGENT-INSTALLATION.md](AGENT-INSTALLATION.md). Le script
 > [`tools/setup/toque-setup.ps1`](../tools/setup/toque-setup.ps1) automatise les étapes ci-dessous ;
 > vous pouvez aussi le lancer vous-même (`-Step status` dit où vous en êtes).
 

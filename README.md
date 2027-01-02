@@ -19,7 +19,7 @@ it going.
 
 | Robot | Label under the robot | Status | How to install |
 |---|---|---|---|
-| Monsieur Cuisine **Connect** | SKMC 1200 (A1, B2, C3, D4, E5, F6) | Supported | [AI agent](AGENTS.md) or [install guide](docs/INSTALLATION.md), then `Toque-x.y.z.apk`. The label does not tell the board: every D4, E5 and F6 seen so far and some B2 and C3 have the one of the SKMC 1100 A1 (`spm188a`), with the same extra step as the next line; the install script reads the board and says which one it sees ([#115](https://github.com/Wuki60/MrCuisineVibeConnect/issues/115), [#183](https://github.com/Wuki60/MrCuisineVibeConnect/issues/183)). F6: installed by several owners ([#166](https://github.com/Wuki60/MrCuisineVibeConnect/issues/166)) |
+| Monsieur Cuisine **Connect** | SKMC 1200 (A1, B2, C3, D4, E5, F6) | Supported | [AI agent](docs/AGENT-INSTALLATION.md) or [install guide](docs/INSTALLATION.md), then `Toque-x.y.z.apk`. The label does not tell the board: every D4, E5 and F6 seen so far and some B2 and C3 have the one of the SKMC 1100 A1 (`spm188a`), with the same extra step as the next line; the install script reads the board and says which one it sees ([#115](https://github.com/Wuki60/MrCuisineVibeConnect/issues/115), [#183](https://github.com/Wuki60/MrCuisineVibeConnect/issues/183)). F6: installed by several owners ([#166](https://github.com/Wuki60/MrCuisineVibeConnect/issues/166)) |
 | Monsieur Cuisine **Connect** | SKMC 1100 A1 | Supported | Same, with one more step, `own-twrp`: TWRP rebuilt around the robot's own kernel ([#10](https://github.com/Wuki60/MrCuisineVibeConnect/issues/10)) |
 | Monsieur Cuisine **Smart** | SKMS 1200 (A1, MediaTek board, Android 8.1) | **In test**: tested by Smart owners, reports in [#59](https://github.com/Wuki60/MrCuisineVibeConnect/issues/59) | [Smart guide](docs/SMART.en.md), then `Toque-smart-x.y.z.apk` |
 | Monsieur Cuisine **Smart** | SKMS 1200 C1 (Allwinner R818, Android 10) | **In test**: rooted and tested on real C1 units, firmware V2.6.5 and V2.7.6 ([#59](https://github.com/Wuki60/MrCuisineVibeConnect/issues/59)) | [C1 guide](docs/SMART-C1-ROOT.en.md) (the robot's screen has to be opened), then `Toque-smart-x.y.z.apk` |
@@ -100,10 +100,10 @@ the robot that way. The connection is not encrypted: keep it inside your network
 The easiest way: let an AI agent that can operate your Windows PC or Mac (Claude, ChatGPT,
 Copilot…) do the install. Give it this message:
 
-> Install Toque on my Monsieur Cuisine Connect by following AGENTS.md in
+> Install Toque on my Monsieur Cuisine Connect by following docs/AGENT-INSTALLATION.md in
 > https://github.com/Wuki60/MrCuisineVibeConnect
 
-[AGENTS.md](AGENTS.md) describes the whole procedure to the agent, and
+[docs/AGENT-INSTALLATION.md](docs/AGENT-INSTALLATION.md) describes the whole procedure to the agent, and
 [`tools/setup/toque-setup.ps1`](tools/setup/toque-setup.ps1) (Windows) or
 [`tools/setup/toque-setup.sh`](tools/setup/toque-setup.sh) (macOS, Linux) does the work step by step
 (verified downloads, driver on Windows, backup, root, install, ADB over Wi-Fi). The agent only
@@ -364,7 +364,8 @@ tools/  setup/toque-setup.ps1 (Windows) and setup/toque-setup.sh (macOS, full in
         scripts, twin.py (digital twin for testing on a PC)
 docs/   INSTALLATION.md, INSTALLATION.fr.md (Connect, Windows), MACOS.en.md, MACOS.md (Connect,
         macOS), SMART.en.md, SMART.md (Smart)
-AGENTS.md  install procedure for an AI agent
+AGENTS.md  instructions for AI agents
+docs/AGENT-INSTALLATION.md  install procedure for an AI agent
 ```
 
 ## Build
@@ -422,7 +423,7 @@ already stored for git).
 
 ## Install on the robot
 
-- **Connect**, with an AI agent: **[AGENTS.md](AGENTS.md)** (see above). By hand:
+- **Connect**, with an AI agent: **[docs/AGENT-INSTALLATION.md](docs/AGENT-INSTALLATION.md)** (see above). By hand:
   **[docs/INSTALLATION.md](docs/INSTALLATION.md)**: root, install, first run with an empty
   bowl, recipe sync, going back to the stock app.
 - **Smart**: **[docs/SMART.en.md](docs/SMART.en.md)**: community root guide, Smart APK, tests to do
