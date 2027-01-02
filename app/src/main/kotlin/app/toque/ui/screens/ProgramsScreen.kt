@@ -15,14 +15,13 @@ import app.toque.core.machine.Snapshot
 import app.toque.core.protocol.SmartProgram
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
-import app.toque.ui.HoldButton
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
 import app.toque.ui.Screen
 import app.toque.ui.Ui
 
 /**
- * Programmes automatiques : pétrir, vapeur, rissoler (ceux de l'appli d'origine), nettoyage (+ Turbo).
+ * Programmes automatiques : pétrir, vapeur, rissoler (ceux de l'appli d'origine), nettoyage.
  * Seulement ceux du robot choisi : le Smart a en plus ses propres programmes (mixer, sous-vide…).
  * [openOnCleaning] : ouvert sur le nettoyage (fin de recette) ; le programme part comme d'habitude, par « Démarrer » ou la molette.
  */
@@ -117,7 +116,6 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
     private var focusedIndex = selected
     private var editing = false
     private var lastStartMs = 0L
-    private lateinit var turbo: HoldButton
 
     companion object {
         /** Programmes de l'écran, dans son ordre, pour le robot choisi (Réglages › Cuisson). */
@@ -250,14 +248,6 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             root.addView(row, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
         }
 
-        val bottom = Ui.horizontal(c)
-        bottom.addView(Ui.text(c, tr("Turbo : impulsions à vitesse maximale, sans chauffe, 3 s maximum par appui."), 17f, Ui.TEXT2),
-            LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
-        turbo = HoldButton(c, tr("Maintenir pour Turbo"), onDown = {
-            a.turboDown(app.toque.core.machine.Accessory.BLADE)
-        }, onUp = { a.machine.turboUp() })
-        bottom.addView(turbo, Ui.lp(Ui.WRAP, Ui.u(64)))
-        root.addView(bottom, Ui.lp(t = 16))
         refresh()
         return root
     }
@@ -320,8 +310,6 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
 
     override fun onSnapshot(s: Snapshot) {
         for (p in progs) Ui.setButtonEnabled(p.start, !s.busy)
-        turbo.isEnabled = !s.busy || s.turboActive
-        turbo.alpha = if (turbo.isEnabled) 1f else 0.35f
     }
 
     override fun onKnob(delta: Int): Boolean {
