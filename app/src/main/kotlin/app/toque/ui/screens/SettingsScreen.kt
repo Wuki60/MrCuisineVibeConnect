@@ -23,7 +23,6 @@ import app.toque.companion.LanAddress
 import app.toque.companion.RobotCompanion
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
-import app.toque.core.machine.RootShell
 import app.toque.core.machine.Snapshot
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
@@ -33,7 +32,7 @@ import app.toque.keyboard.KeyboardJob
 import app.toque.keyboard.Keyboards
 import app.toque.recipes.LidlSync
 import app.toque.core.recipes.McOnline
-import app.toque.recipes.OnlineSync
+import app.toque.recipes.RecipeSyncJob
 import app.toque.recipes.SyncProgress
 import app.toque.recipes.RecipeFiles
 import app.toque.core.mealie.MealieRecipes
@@ -44,6 +43,7 @@ import app.toque.core.recipes.UserRecipes
 import app.toque.ui.AccentWheel
 import app.toque.ui.Icon
 import app.toque.ui.MainActivity
+import app.toque.ui.MachineModeSetup
 import app.toque.ui.QrView
 import app.toque.ui.Screen
 import app.toque.ui.Sounds
@@ -557,21 +557,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         buttons.addView(stopSyncBtn, Ui.lp(Ui.WRAP, Ui.WRAP, l = 10))
         p.addView(setting(texts, buttons), Ui.lp(t = 8, b = 8))
         line(p)
-        val recipeLangs = McOnline.RECIPE_LANGUAGES.map { code ->
-            code to when (code) {
-                "auto" -> tr("Automatique (selon l'interface)")
-                "es-ES" -> "Español"
-                "fr-FR" -> "Français"
-                "en-US" -> "English"
-                "de-DE" -> "Deutsch"
-                "it-IT" -> "Italiano"
-                "pt-PT" -> "Português"
-                "nl-NL" -> "Nederlands"
-                "pl-PL" -> "Polski"
-                else -> code
-            }
-        }
-        p.addView(choice(tr("Langue des recettes"), dropdown(recipeLangs, a.prefs.recipeLanguage) { code ->
+        p.addView(choice(tr("Langue des recettes"), dropdown(recipeLanguages(), a.prefs.recipeLanguage) { code ->
             a.prefs.recipeLanguage = code
             a.toast(tr("Pris en compte à la prochaine synchronisation"))
         }), Ui.lp(t = 8, b = 8))
@@ -909,19 +895,11 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun safetyPage(p: LinearLayout) {
-        p.addView(toggle(tr("Exiger la détection du bol"), a.prefs.requireBowl) { on ->
-            a.prefs.requireBowl = on
-            a.machine.reconfigure { a.refusal(it) }
-            a.app.companion?.setRequireBowl(on)
-        }, Ui.lp(t = 10))
+        p.addView(MachineModeSetup.bowlSwitch(a, invert = false), Ui.lp(t = 10))
         bowlText = hint("")
         p.addView(bowlText, Ui.lp(t = 4, b = 8))
         line(p)
-        p.addView(toggle(tr("Inverser le capteur du bol"), a.prefs.invertBowl) { on ->
-            a.prefs.invertBowl = on
-            a.machine.reconfigure { a.refusal(it) }
-            showInvertHint(a.snapshot)
-        }, Ui.lp(t = 8))
+        p.addView(MachineModeSetup.bowlSwitch(a, invert = true) { showInvertHint(a.snapshot) }, Ui.lp(t = 8))
         p.addView(hint(tr("À activer si le capteur indique « bol détecté » quand le bol est retiré, et l'inverse quand il est en place.")),
             Ui.lp(t = 4))
         // Affiché seulement quand le réglage contredit ce que le robot montre (voir onSnapshot).
@@ -956,7 +934,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         line(p)
         // Le réseau du robot : sa puce Wi-Fi, et l'état publié pour Home Assistant, chacun sur son écran.
         val net = Ui.horizontal(c)
-        val wifi = tile("Wi-Fi") { a.push(WifiScreen(a)) }
+        val wifi = tile(tr("Wi-Fi")) { a.push(WifiScreen(a)) }
         wifiDot = dot(wifi)
         val ha = tile("Home Assistant") { a.push(HomeAssistantScreen(a)) }
         haDot = dot(ha)
@@ -1136,11 +1114,13 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         line(p)
 
         val version = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName } catch (_: Exception) { "?" }
-        p.addView(hint(tr("Toque %s · protocole d'après le Monsieur Cuisine Developer SDK (licence MIT). " +
-            "Projet indépendant, non affilié à Lidl ni à SilverCrest.", version)), Ui.lp(t = 10))
+        val about = Ui.vertical(c)
+        about.addView(hint(tr("Toque %s · protocole d'après le Monsieur Cuisine Developer SDK (licence MIT). " +
+            "Projet indépendant, non affilié à Lidl ni à SilverCrest.", version)))
         a.prefs.robot.let { r -> r.credit?.let { who ->
-            p.addView(hint(tr("%s : protocole d'après %s (licence MIT).", r.displayName, who)), Ui.lp(t = 4))
+            about.addView(hint(tr("%s : protocole d'après %s (licence MIT).", r.displayName, who)), Ui.lp(t = 4))
         } }
+        p.addView(setting(about, tile(tr("Assistant de configuration")) { a.openSetup() }, Ui.u(270), Ui.u(52)), Ui.lp(t = 10))
     }
 
     // ------------------------------------------------------------------ les briques d'une page
@@ -1339,12 +1319,12 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     private lateinit var robotText: TextView
 
     private fun renderRobot() {
-        val p = a.prefs.robot
-        robotText.text = if (!a.prefs.robotConfirmed) tr("Pas encore choisi : la liaison avec la base reste fermée en « Machine réelle ».")
+        val p = a.prefs.confirmedRobot
+        robotText.text = if (p == null) tr("Pas encore choisi : la liaison avec la base reste fermée en « Machine réelle ».")
             else p.displayName + " (" + p.models.joinToString(", ") + ")" + if (p.tested) "" else
                 "\n" + tr("En test : le projet ne l'a pas essayé lui-même, vos retours sont attendus sur GitHub.")
         if (::emulateBox.isInitialized) {
-            emulateBox.visibility = if (p == RobotProfiles.MC_CONNECT) View.VISIBLE else View.GONE
+            emulateBox.visibility = if (a.prefs.robot == RobotProfiles.MC_CONNECT) View.VISIBLE else View.GONE
         }
     }
 
@@ -1366,87 +1346,38 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun applyMode() {
-        a.hideKeyboard()
-        if (a.snapshot.busy) {
-            a.toast(tr("Arrêtez d'abord le programme en cours"), Ui.WARN)
-            return
-        }
-        if (mode == Prefs.Mode.HARDWARE && !a.prefs.robotConfirmed) {
-            // Jamais de trame vers la base sans savoir quel robot c'est.
+        if (mode == Prefs.Mode.HARDWARE && !a.prefs.robotConfirmed && !a.snapshot.busy) {
             a.toast(tr("Choisissez d'abord votre robot"), Ui.WARN)
             a.askRobot()
             return
         }
-        if (mode == Prefs.Mode.HARDWARE && a.prefs.mode != Prefs.Mode.HARDWARE) {
-            a.confirm(
-                tr("Piloter la vraie machine"),
-                tr("Toque va prendre le contrôle du moteur et de la chauffe à la place de l'appli d'origine.\n\n" +
-                    "Premier essai : bol vide, couvercle fermé, à portée de l'interrupteur principal. " +
-                    "Si quoi que ce soit semble anormal, coupez l'interrupteur."),
-                tr("Continuer"), danger = true,
-            ) { prepareHardware() }
-            return
+        MachineModeSetup.apply(a, mode, host.text.toString(), port.text.toString().trim().toIntOrNull() ?: 0) {
+            renderMode()
         }
-        save()
-    }
-
-    private fun save() {
-        a.prefs.mode = mode
-        a.prefs.bootLaunch = true
-        a.prefs.twinHost = host.text.toString().trim().ifEmpty { "127.0.0.1" }
-        a.prefs.twinPort = port.text.toString().trim().toIntOrNull() ?: 8765
-        a.machine.reconfigure { v -> if (v.ok) a.toast(tr("Mode : %s", mode.label), Ui.OK) else a.refusal(v) }
-        a.refreshTitle()
-        renderMode()
-    }
-
-    private fun prepareHardware() {
-        a.toast(tr("Vérifications…"))
-        Thread {
-            val problems = ArrayList<String>()
-            if (!RootShell.available()) problems += tr("accès root refusé")
-            val sync = LidlSync(a, a.prefs, a.app.recipes, a.app.log)
-            if (problems.isEmpty() && sync.installed()) {
-                if (sync.components().hardwareService != null && !sync.setVendorHardware(false))
-                    problems += tr("impossible de couper l'appli d'origine du moteur")
-                sync.forceStop()
-            }
-            view.post {
-                if (problems.isNotEmpty()) {
-                    a.confirm(tr("Machine réelle indisponible"), problems.joinToString("\n") { "• $it" }, "OK", tr("Fermer")) {}
-                } else save()
-            }
-        }.start()
     }
 
     private fun restoreVendor() {
+        if (MachineModeSetup.applying) return
         a.confirm(
             tr("Revenir à l'appli d'origine"),
             tr("Toque libère le moteur, rend l'accès à l'appli Monsieur Cuisine d'origine et passe en mode Démo. " +
                 "Toque ne s'ouvrira plus au démarrage du robot."),
             tr("Revenir"),
         ) {
-            a.prefs.mode = Prefs.Mode.DEMO
-            a.prefs.bootLaunch = false
-            mode = Prefs.Mode.DEMO
-            renderModes()
-            renderMode()
-            a.machine.reconfigure {
-                Thread {
-                    val sync = LidlSync(a, a.prefs, a.app.recipes, a.app.log)
-                    sync.setVendorHardware(true)
-                    val launch = sync.components().launch
-                    view.post {
-                        if (launch != null) a.startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        else a.toast(tr("Appli d'origine introuvable"), Ui.WARN)
-                    }
-                }.start()
+            MachineModeSetup.restoreVendor(a) {
+                mode = a.prefs.mode
+                renderModes()
+                renderMode()
             }
         }
     }
 
     private fun sync(online: Boolean) {
         if (SyncProgress.running) return
+        if (online) {
+            RecipeSyncJob.start(a.app) { r -> a.toast(r.message, if (r.ok) Ui.OK else Ui.WARN) }
+            return
+        }
         if (!online && a.prefs.mode != Prefs.Mode.HARDWARE) {
             a.toast(tr("Disponible une fois Toque installé sur le robot (mode Machine réelle)"), Ui.WARN)
             return
@@ -1460,8 +1391,7 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         SyncProgress.start(tr("Synchronisation en cours… (quelques minutes)"), stoppable = online)
         val app = a.app
         Thread {
-            val r = if (online) OnlineSync(app, app.prefs, app.recipes, app.log).sync()
-            else try {
+            val r = try {
                 LidlSync(app, app.prefs, app.recipes, app.log).importNow { SyncProgress.report(it) }
             } finally {
                 SyncProgress.finished()
@@ -1781,4 +1711,19 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         /** Défilement d'un cran de molette, en pixels de référence. */
         private const val KNOB_STEP = 120
     }
+}
+
+internal fun recipeLanguages() = McOnline.RECIPE_LANGUAGES.map { it to recipeLanguageName(it) }
+
+internal fun recipeLanguageName(code: String) = when (code) {
+    "auto" -> tr("Automatique (selon l'interface)")
+    "es-ES" -> "Español"
+    "fr-FR" -> "Français"
+    "en-US" -> "English"
+    "de-DE" -> "Deutsch"
+    "it-IT" -> "Italiano"
+    "pt-PT" -> "Português"
+    "nl-NL" -> "Nederlands"
+    "pl-PL" -> "Polski"
+    else -> code
 }

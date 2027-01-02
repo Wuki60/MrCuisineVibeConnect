@@ -25,6 +25,8 @@ import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import app.toque.Prefs
+import app.toque.SetupState
+import app.toque.ui.screens.OnboardingScreen
 import app.toque.TimeSync
 import app.toque.ToqueApp
 import app.toque.companion.RobotCompanion
@@ -68,6 +70,7 @@ class MainActivity : Activity() {
     private lateinit var content: FrameLayout
     private lateinit var overlay: FrameLayout
     private lateinit var topBar: TopBar
+    private var languageStale = false
     private lateinit var machineBar: MachineBar
     private val visibleFrame = Rect()
     private val rootLoc = IntArray(2)
@@ -117,6 +120,7 @@ class MainActivity : Activity() {
     private var unsubscribeTimers: (() -> Unit)? = null
     private var activityStopped = false
     private var activityResumed = false
+    private var vendorRecoveryAttempted = false
     /** La fenêtre ouverte laisse la barre machine (et son bouton Stop) hors du voile. */
     private var overlaySparesBar = false
 
@@ -183,16 +187,30 @@ class MainActivity : Activity() {
         // Langue de l'interface, vue par les téléphones (l'activité est recréée quand elle change).
         app.companion?.refreshRobot()
         SyncService.schedule(this)
+        if (prefs.setupState == null) {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            prefs.initializeSetup(info.lastUpdateTime > info.firstInstallTime)
+            app.companion?.setRemoteStart(prefs.remoteStart)
+        }
         push(HomeScreen(this))
+        if (prefs.setupState == SetupState.ACTIVE) {
+            Splash.done = true
+            startScreenShown = true
+            reopenSettings = false
+            push(OnboardingScreen(this))
+            return
+        }
+        val setupPaused = prefs.setupState == SetupState.PAUSED
+        val legacySetup = prefs.setupState == SetupState.LEGACY
         // L'appli d'origine ouvre sur la cuisson manuelle. L'accueil reste dessous : le bouton
         // retour y ramène, et les cartes de l'accueil continuent de suivre la cuisson. Seulement au
         // démarrage de Toque : pas quand l'activité est recréée (langue, thème) ni sous les Réglages rouverts.
-        if (prefs.startManual && !startScreenShown && !reopenSettings) push(ManualScreen(this))
+        if (!setupPaused && prefs.startManual && !startScreenShown && !reopenSettings) push(ManualScreen(this))
         startScreenShown = true
         if (reopenSettings) {
             reopenSettings = false
             push(SettingsScreen.reopened(this))
-        } else if (!prefs.knobReady && !prefs.knobSetupShown) {
+        } else if (legacySetup && !prefs.knobReady && !prefs.knobSetupShown) {
             // Premier lancement : le bouton du robot n'envoie pas les mêmes touches partout.
             prefs.knobSetupShown = true
             push(KnobSetupScreen(this))
@@ -200,18 +218,20 @@ class MainActivity : Activity() {
         // Robot pas encore confirmé : on le reconnaît sans rien lui envoyer, la personne confirme.
         // Pas d'écran de démarrage alors : la base reste fermée jusqu'à la réponse, il cacherait la question.
         // Sinon, par-dessus l'accueil, le temps que la base soit prête.
-        if (!prefs.robotConfirmed) {
+        if (setupPaused || (!prefs.robotConfirmed && !legacySetup)) {
+            Splash.done = true
+        } else if (!prefs.robotConfirmed) {
             Splash.done = true
             root.post { askRobot() }
         } else {
             splash.start()
             // Ensuite (une seule fois) : proposer de relier un compte Toque.
-            if (!prefs.siteOffered) root.post { offerSite() }
+            if (!prefs.siteOffered && prefs.setupState == SetupState.LEGACY) root.post { offerSite() }
         }
         // Recettes de la communauté (sans compte) : une première fois sans attendre la nuit, puis une
         // fois par jour au plus. Un peu après le démarrage, pour ne pas le ralentir.
-        if (prefs.siteCommunity && System.currentTimeMillis() - prefs.siteLastMs > 24 * 3600_000L)
-            main.postDelayed({ app.site.sync() }, 20_000)
+        if (prefs.backgroundSyncAllowed && prefs.siteCommunity && System.currentTimeMillis() - prefs.siteLastMs > 24 * 3600_000L)
+            main.postDelayed({ if (prefs.backgroundSyncAllowed && prefs.siteCommunity) app.site.sync() }, 20_000)
     }
 
     /**
@@ -219,7 +239,7 @@ class MainActivity : Activity() {
      * demandé (Réglages › Recettes › toqueapp.org reste là). Sans compte, la communauté arrive quand même.
      */
     fun offerSite() {
-        if (prefs.siteOffered || prefs.siteLinked || overlayShown) return
+        if (prefs.siteOffered || prefs.siteLinked || overlayShown || prefs.setupState == SetupState.ACTIVE || prefs.setupState == SetupState.PAUSED) return
         val card = Ui.card(this, 28f, Ui.SURFACE2)
         card.setPadding(Ui.u(32), Ui.u(28), Ui.u(32), Ui.u(26))
         val head = Ui.horizontal(this)
@@ -245,7 +265,7 @@ class MainActivity : Activity() {
     }
 
     /** Ce que la tablette laisse voir (applis d'origine installées, Android, carte, ports), sans parler à la base. */
-    private fun deviceFacts(): DeviceFacts {
+    fun deviceFacts(): DeviceFacts {
         val pm = packageManager
         @Suppress("DEPRECATION")
         val flags = if (android.os.Build.VERSION.SDK_INT >= 24)
@@ -277,6 +297,10 @@ class MainActivity : Activity() {
         )
     }
 
+    private val detectionFacts by lazy { deviceFacts() }
+    /** Cache the device facts, not the reason shown in the current language. */
+    val detectedRobot get() = RobotDetector.detect(detectionFacts)
+
     /**
      * « Quel est votre robot ? » : le robot reconnu est proposé en premier ; la personne choisit.
      * Tant qu'elle n'a pas choisi, Toque n'ouvre pas la liaison avec la base en « Machine réelle ».
@@ -304,25 +328,33 @@ class MainActivity : Activity() {
     }
 
     /** Change de robot : relance la liaison avec la base et refiltre les recettes. Refusé pendant un programme. */
-    fun setRobot(p: RobotProfile) {
-        if (snapshot.busy) {
-            toast(tr("Impossible pendant un programme"), Ui.WARN)
-            return
+    fun setRobot(p: RobotProfile, simulation: Boolean = false, done: (Boolean) -> Unit = {}) {
+        val before = prefs.robot
+        MachineModeSetup.selectRobot(this, p, simulation) { ok ->
+            if (ok) robotChanged(before, p)
+            done(ok)
         }
-        val before = RobotProfiles.byId(prefs.robotId)
-        prefs.robotId = p.id
+    }
+
+    fun refreshActiveRobot(before: RobotProfile) {
+        val p = prefs.robot
         RobotProfiles.active = p
-        machine.reconfigure { v -> if (!v.ok) refusal(v) }
+        if (before === p) return
+        app.companion?.refreshRobot()
         // Catalogue déjà chargé : relu avec le filtre du nouveau robot (fiches courtes, sans relire chaque recette).
         app.recipes.refreshLater()
         refreshTitle()
+        if (before.lidlDevice != p.lidlDevice && app.recipes.count > 0)
+            toast(tr("Synchronisez les recettes Lidl pour avoir celles de ce robot."), Ui.WARN)
+    }
+
+    private fun robotChanged(before: RobotProfile, p: RobotProfile) {
+        refreshActiveRobot(before)
         // Les Réglages ouverts montrent des choses propres au robot (recettes Lidl, import) : on les refait.
-        if (current is SettingsScreen && before !== p) replace(SettingsScreen.reopened(this))
+        if (current is SettingsScreen) replace(SettingsScreen.reopened(this))
         val msg = if (!p.tested) tr("%s : en test. Vos retours sont attendus sur GitHub.", p.displayName) else tr("Robot : %s", p.displayName)
         toast(msg, if (p.tested) Ui.OK else Ui.WARN)
-        if (before != null && before.lidlDevice != p.lidlDevice && app.recipes.count > 0)
-            toast(tr("Synchronisez les recettes Lidl pour avoir celles de ce robot."), Ui.WARN)
-        if (!prefs.siteOffered) root.post { offerSite() }
+        if (!prefs.siteOffered && prefs.setupState == SetupState.LEGACY) root.post { offerSite() }
     }
 
     /**
@@ -402,15 +434,27 @@ class MainActivity : Activity() {
     }
 
     /** Applique la langue choisie dans les réglages : l'interface est reconstruite, on revient aux réglages. */
-    fun applyLanguage() {
+    fun applyLanguage(fromSetup: Boolean = false) {
         I18n.select(I18n.resolve(prefs.language, Locale.getDefault().language).code)
-        reopenSettings = true
+        if (fromSetup && current is OnboardingScreen) {
+            // Recreating the activity blanks the screen for a few frames: redraw only the assistant here
+            // and rebuild the rest of the interface once it is left.
+            languageStale = true
+            replace(OnboardingScreen(this))
+            return
+        }
+        reopenSettings = !fromSetup
         recreate()
     }
 
     override fun onStart() {
         super.onStart()
         unsubscribe = app.machine.onSnapshot { s ->
+            if (!vendorRecoveryAttempted && machine.connected && machine.heard &&
+                !MachineModeSetup.applying && prefs.vendorSetupRollback != null) {
+                vendorRecoveryAttempted = true
+                MachineModeSetup.recoverVendor(this)
+            }
             topBar.update(s)
             machineBar.update(s)
             if (!jobRuns(s)) closeJobQuestion()
@@ -659,6 +703,12 @@ class MainActivity : Activity() {
     }
 
     private fun show(s: Screen) {
+        if (languageStale && stack.none { it is OnboardingScreen }) {
+            languageStale = false
+            reopenSettings = s is SettingsScreen
+            recreate()
+            return
+        }
         closeOrphanHotQuestion()
         lastKnobPressTime = 0L
         main.removeCallbacks(knobLongPressRunnable)
@@ -666,10 +716,23 @@ class MainActivity : Activity() {
         val v = s.view
         (v.parent as? FrameLayout)?.removeView(v)
         content.addView(v, Ui.flp())
+        // First-run setup has its own navigation. Existing tool screens retain their back button.
+        topBar.visibility = if (s is OnboardingScreen && !prefs.reviewingSetup) View.GONE else View.VISIBLE
         topBar.setTitle(s.title, s.titleCounter, stack.size > 1)
         s.onShow()
         s.onKeyboard(false)
         s.onSnapshot(snapshot)
+    }
+
+    fun openSetup() {
+        if (MachineModeSetup.applying) return
+        if (snapshot.busy) {
+            toast(tr("Arrêtez d'abord le programme en cours"), Ui.WARN)
+            return
+        }
+        home()
+        prefs.startSetup()
+        push(OnboardingScreen(this))
     }
 
     fun refreshTitle() {
@@ -736,7 +799,7 @@ class MainActivity : Activity() {
         }
         if (!isBack && !overlayShown) {
             val k = knobKind(event.keyCode)
-            if (k != 0 && event.action == KeyEvent.ACTION_DOWN && !prefs.knobSetupDone) prefs.knobSetupDone = true
+            if (k != 0 && event.action == KeyEvent.ACTION_DOWN) prefs.markKnobDetected()
             val s = current
             // Programmes (#105), Recettes (#150) : appui long, double appui ; l'appui simple part au relâchement.
             if (k == PRESS && s != null && s.wantsKnobLongPress && currentFocus !is EditText) {
@@ -802,7 +865,8 @@ class MainActivity : Activity() {
             }
             if (v != 0f && now - lastKnobMs > 40) {
                 lastKnobMs = now
-                if (!prefs.knobSetupDone) prefs.knobSetupDone = true
+                // During setup a scroll only teaches rotation. The press is still missing.
+                if (knobListener == null) prefs.markKnobDetected()
                 if (current?.onKnob(if (v > 0) 1 else -1) == true) return true
             }
         }

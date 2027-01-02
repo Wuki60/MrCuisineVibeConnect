@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp" android:height="184dp"
+    android:viewportWidth="200" android:viewportHeight="184">
+    <!-- Socle et coque inclinée -->
+    <path android:fillColor="#182C42" android:pathData="M23,145L181,125L182,147Q182,157 169,162L129,179Q121,182 108,181L33,175Q24,174 23,164Z"/>
+    <path android:fillColor="#385268" android:pathData="M120,156L183,127L182,147Q182,155 174,159L137,175Q129,178 119,178Z"/>
+    <path android:fillColor="#BCD0DC" android:pathData="M45,76Q50,60 71,55L148,42Q184,43 185,69L188,141Q188,149 180,151L148,161Q138,178 119,178L30,171Q18,170 14,160L9,148Q7,143 12,132Z"/>
+    <path android:fillColor="#E0EBF0" android:pathData="M44,76Q48,64 63,59L147,43Q183,42 184,68L186,139Q186,144 180,146L146,157Q136,175 118,174L31,167Q17,166 13,153L10,141Z"/>
+    <path android:fillColor="#F9FCFC" android:pathData="M43,76Q47,63 67,58L143,43Q162,41 176,51Q184,57 173,63L154,78Q146,85 142,97L122,148Q119,157 107,157L23,150Q6,149 11,136Z"/>
+    <path android:fillColor="#D1DFE8" android:pathData="M142,97Q149,80 163,72L178,61Q180,66 175,69L163,79Q155,86 149,101L129,151Q125,162 112,162L24,155Q16,154 12,146Q19,151 27,151L108,157Q119,157 122,148Z"/>
+    <path android:fillColor="#A0B7C7" android:pathData="M48,157l20,1.5l-2,2l-20,-1.5zM44,161l20,1.5l-2,2l-20,-1.5zM73,159l20,1.5l-2,2l-20,-1.5zM69,163l20,1.5l-2,2l-20,-1.5z"/>
+    <path android:fillColor="#8DA5B9" android:pathData="M54,66C54,52 163,45 167,58C173,79 53,89 54,66"/>
+    <!-- Couvercle, poignées latérales et bol en inox -->
+    <path android:fillColor="#15283A" android:pathData="M38,32L43,43L52,44Q58,44 61,57L64,68L81,72L152,72L165,51Q167,44 176,44L182,43L181,30Z"/>
+    <path android:fillColor="#7892A7" android:pathData="M53,28L163,27L153,67C143,80 78,79 64,69Z"/>
+    <path android:fillColor="#D5E3EA" android:pathData="M59,31L149,31L141,72Q96,82 69,71Z"/>
+    <path android:fillColor="#A9BECB" android:pathData="M59,32L78,36L83,75Q70,73 65,69ZM116,37L140,35L135,73L114,76Z"/>
+    <path android:fillColor="#F9FCFC" android:pathData="M84,35L98,36L100,76L89,75ZM103,38L107,38L107,76H104ZM130,34L137,33L132,74L126,75Z"/>
+    <path android:fillColor="#526B81" android:pathData="M54,30Q97,46 159,29L157,38Q110,53 56,38Z"/>
+    <path android:fillColor="#263C50" android:pathData="M144,36L181,29L182,43L174,46Q166,48 163,57L159,67L141,72Z"/>
+    <path android:fillColor="#3E566C" android:pathData="M151,48Q153,43 161,44L169,45Q164,49 162,56L159,66L148,69Z"/>
+    <path android:fillColor="#203246" android:pathData="M38,21Q42,10 106,10Q169,9 181,21L183,32Q180,36 168,36L157,35Q110,47 51,34L37,34Z"/>
+    <path android:fillColor="#425B73" android:pathData="M38,21Q41,11 100,10Q175,7 181,21L181,26L161,27Q123,40 55,28L38,28Z"/>
+    <path android:fillColor="#607B92" android:pathData="M51,20C66,8 137,8 158,19C149,33 57,31 51,20Z"/>
+    <path android:fillColor="#263C50" android:pathData="M44,23L46,14Q47,10 51,10L66,11L73,15ZM142,14L148,8Q150,6 155,7L174,12Q180,14 180,23Z"/>
+    <path android:fillColor="#21364C" android:pathData="M84,20C84,12 128,12 128,20C128,27 84,27 84,20Z"/>
+    <path android:fillColor="#A7BFCE" android:pathData="M91,6Q105,2 121,6V19Q106,24 91,19Z"/>
+    <path android:fillColor="#E7F3F5" android:pathData="M91,6Q91,1 106,1Q121,1 121,6Q120,10 91,7ZM96,9H101V19H96Z"/>
+    <path android:fillColor="#7996A9" android:pathData="M95,5Q105,2 117,5Q109,8 95,5"/>
+    <!-- Écran : trois réglages de cuisson -->
+    <path android:fillColor="#D5E4EA" android:pathData="M47,84Q49,81 55,81L133,86Q141,87 137,95L119,140Q115,148 106,147L32,142Q18,141 24,130Z"/>
+    <path android:fillColor="#F3F8FA" android:pathData="M47,84Q49,81 55,81L133,86Q139,87 135,94L117,138Q114,145 107,144L31,139Q21,138 26,129Z"/>
+    <path android:fillColor="#162A40" android:pathData="M54,90L126,95L111,131L37,126Z"/>
+    <path android:fillColor="#36536D" android:pathData="M56,93L122,98L109,127L42,123Z"/>
+    <path android:strokeColor="#EDFAFF" android:strokeLineCap="round" android:strokeWidth="2" android:pathData="M58,97l18,1M111,101l4,0.3M53,118l12,1M75,120l12,1M96,121l10,1"/>
+    <path android:strokeColor="#FF9349" android:strokeWidth="2.6" android:pathData="M65,104c-7,-5 -17,8 -9,11c7,3 15,-7 9,-11M86,105c-7,-5 -17,8 -9,11c7,3 15,-7 9,-11"/>
+    <path android:strokeColor="#75D2B1" android:strokeWidth="2.6" android:pathData="M107,106c-7,-5 -17,8 -9,11c7,3 15,-7 9,-11"/>
+    <!-- Molette centrale et anneau lumineux -->
+    <path android:fillColor="#88A8BD" android:pathData="M83,139C83,157 56,160 56,143Q56,127 72,127Q83,127 83,139"/>
+    <path android:fillColor="#EFFBFF" android:strokeColor="#95DAEB" android:strokeWidth="1.6" android:pathData="M82,136C82,153 55,156 55,140C55,123 82,120 82,136Z"/>
+    <path android:fillColor="#637F94" android:pathData="M77,134C77,146 57,150 57,138C57,125 77,121 77,134Z"/>
+    <path android:fillColor="#BED2DD" android:pathData="M75,133C75,144 56,148 56,137C56,126 75,122 75,133Z"/>
+    <path android:fillColor="#FAFFFF" android:pathData="M60,130L66,135L69,126Q64,126 60,130M66,135L63,144Q69,143 72,139Z"/>
+</vector>

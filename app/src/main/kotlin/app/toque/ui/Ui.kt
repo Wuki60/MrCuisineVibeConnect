@@ -512,6 +512,10 @@ object Ui {
      * est à gauche (non) ou à droite (oui). Toute la ligne se touche.
      */
     fun switchRow(c: Context, label: String, initial: Boolean, onChange: (Boolean) -> Unit): LinearLayout {
+        return confirmedSwitchRow(c, label, initial) { on, confirm -> confirm(); onChange(on) }
+    }
+
+    fun confirmedSwitchRow(c: Context, label: String, initial: Boolean, request: (Boolean, () -> Unit) -> Unit): LinearLayout {
         val row = horizontal(c)
         row.addView(text(c, label, 18f, TEXT), LinearLayout.LayoutParams(0, WRAP, 1f))
         var state = initial
@@ -528,7 +532,10 @@ object Ui {
             sw.contentDescription = if (state) tr("Oui") else tr("Non")
         }
         paint()
-        val flip = { _: View -> state = !state; paint(); onChange(state) }
+        val flip = { _: View ->
+            val next = !state
+            request(next) { state = next; paint() }
+        }
         sw.setOnClickListener(flip)
         row.setOnClickListener(flip)
         row.minimumHeight = u(52)

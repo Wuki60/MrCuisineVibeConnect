@@ -44,6 +44,7 @@ class SyncService : IntentService("toque-synchro") {
 
     override fun onHandleIntent(intent: Intent?) {
         val app = ToqueApp.of(this)
+        if (!app.prefs.backgroundSyncAllowed || SyncProgress.running || OnlineSync.isRunning) return
         val d = decide(this, announce = true)
         if (d.run) OnlineSync(this, app.prefs, app.recipes, app.log).sync()
         // toqueapp.org : avec la synchro Lidl, ou seule quand celle-ci est déjà faite. Jamais pendant qu'elle
@@ -97,7 +98,7 @@ class SyncService : IntentService("toque-synchro") {
 
         /** Vérification régulière (chaque minute, depuis l'écran principal) : lance la synchro si c'est le moment. */
         fun consider(c: Context) {
-            if (OnlineSync.isRunning) return
+            if (OnlineSync.isRunning || SyncProgress.running || !ToqueApp.of(c).prefs.backgroundSyncAllowed) return
             if (decide(c, announce = false).run) startServiceCompat(c, Intent(c, SyncService::class.java))
         }
 

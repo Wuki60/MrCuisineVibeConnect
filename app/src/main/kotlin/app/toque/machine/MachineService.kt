@@ -47,6 +47,8 @@ class MachineService : Service() {
     private val main = Handler(Looper.getMainLooper())
     private val clients = ArrayList<Messenger>()
     private var loop: MachineLoop? = null
+    private var configurationTimeout: Runnable? = null
+    private var pendingConfiguration: Bundle? = null
     private var sim: SimBoard? = null
     private var lastSent: Snapshot? = null
     private var lastSentAt = 0L
@@ -93,6 +95,7 @@ class MachineService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacksAndMessages(null)
+        configurationTimeout = null
         clients.clear()
         loop?.shutdown()
         loop = null
@@ -117,34 +120,47 @@ class MachineService : Service() {
         }, "toque-boot-script").start()
     }
 
-    private fun createLoop() {
-        loop?.shutdown()
+    private fun createLoop(request: Bundle = Bundle.EMPTY): Verdict {
         prefs = Prefs(this) // relit le fichier écrit par l'interface
-        RobotProfiles.active = prefs.robot
-        val mode = prefs.mode
+        val mode = if (request.containsKey("mode")) {
+            Prefs.Mode.values().firstOrNull { it.key == request.getString("mode") }
+                ?: return Verdict.refuse("mode", tr("Erreur de la base (code %d)", Ipc.RECONFIGURE))
+        } else prefs.mode
+        if (mode == Prefs.Mode.HARDWARE && !prefs.robotConfirmed) {
+            if (!request.containsKey("mode")) {
+                loop?.shutdown()
+                loop = null
+                pendingConfiguration = null
+            }
+            log.write("machine", "robot non confirmé : liaison avec la base fermée")
+            return Verdict.refuse("robot", tr("Choisissez d'abord votre robot"))
+        }
+        if (mode == Prefs.Mode.TWIN && request.getInt("twinPort", prefs.twinPort) !in 1..65535)
+            return Verdict.refuse("port", tr("Port invalide"))
+        val robot = if (request.containsKey("robotId")) {
+            // A provisional model is for simulation only. The serial port always uses the confirmed profile.
+            if (mode == Prefs.Mode.HARDWARE || prefs.mode == Prefs.Mode.HARDWARE)
+                return Verdict.refuse("mode", tr("Passez d'abord en mode Démo pour changer de robot."))
+            RobotProfiles.byId(request.getString("robotId"))
+                ?: return Verdict.refuse("robot", tr("Choisissez d'abord votre robot"))
+        } else prefs.robotFor(mode)
+        loop?.shutdown()
+        RobotProfiles.active = robot
         sim = null
         val factory: () -> Transport = when (mode) {
             Prefs.Mode.DEMO -> {
                 val board = SimBoard(MonotonicClock)
                 sim = board
                 // Démo du robot choisi : ses règles, avec la base simulée du Connect.
-                val codec = DemoCodec.forRobot(prefs.robot.newCodec())
+                val codec = DemoCodec.forRobot(robot.newCodec())
                 ({ SimTransport(board, codec) })
             }
             Prefs.Mode.TWIN -> {
-                val host = prefs.twinHost
-                val port = prefs.twinPort
+                val host = request.getString("twinHost") ?: prefs.twinHost
+                val port = request.getInt("twinPort", prefs.twinPort)
                 ({ TcpTransport(host, port) })
             }
             Prefs.Mode.HARDWARE -> {
-                if (!prefs.robotConfirmed) {
-                    // Jamais de trame tant que la personne n'a pas confirmé son robot : une trame d'un
-                    // autre protocole pourrait être mal comprise par la base.
-                    log.write("machine", "robot non confirmé : liaison avec la base fermée")
-                    loop = null
-                    return
-                }
-                val robot = prefs.robot
                 val dev = prefs.serialDevice
                 val vendor = prefs.vendorPackage
                 log.write("machine", "robot : ${robot.displayName} ($dev, ${robot.baud} bauds)")
@@ -158,11 +174,13 @@ class MachineService : Service() {
         val l = MachineLoop(
             transportFactory = factory,
             config = ControllerConfig(
-                staleIdleMs = if (real) prefs.robot.staleIdleMs else 1_500L,
-                requireBowl = prefs.requireBowl, invertBowl = prefs.invertBowl, hotRamp = prefs.hotRamp,
+                staleIdleMs = if (real) robot.staleIdleMs else 1_500L,
+                requireBowl = request.getBoolean("requireBowl", prefs.requireBowl),
+                invertBowl = request.getBoolean("invertBowl", prefs.invertBowl),
+                hotRamp = prefs.hotRamp,
                 bowlAutoZero = prefs.bowlAutoZero, emptyBowlG = prefs.emptyBowlG, bowlBitSeated = seated),
             // Cadence du robot pour la vraie base ; la démo et le jumeau parlent comme le Connect.
-            periodMs = if (mode == Prefs.Mode.HARDWARE) prefs.robot.framePeriodMs else RobotProfiles.MC_CONNECT.framePeriodMs,
+            periodMs = if (real) robot.framePeriodMs else RobotProfiles.MC_CONNECT.framePeriodMs,
             onSnapshot = { s -> main.post { if (real) rememberBowlSense(s); publish(s) } },
             onEvent = { e -> main.post { broadcastEvent(e) } },
             log = { line -> log.write("machine", line) },
@@ -174,8 +192,12 @@ class MachineService : Service() {
             },
         )
         loop = l
+        pendingConfiguration = request.takeIf {
+            it.containsKey("mode") || it.containsKey("robotId") || it.containsKey("requireBowl") || it.containsKey("invertBowl")
+        }
         l.start()
         log.write("machine", "boucle démarrée en mode ${mode.label}")
+        return Verdict.OK
     }
 
     /** Retient le sens du capteur du bol constaté par le contrôleur, pour reconnaître un bol retiré dès le prochain démarrage. */
@@ -273,10 +295,36 @@ class MachineService : Service() {
     private fun handle(msg: Message) {
         val to = msg.replyTo
         val id = msg.arg1
+        if (msg.what == Ipc.REGISTER && to != null && clients.none { it.binder == to.binder }) {
+            // A request from the previous interface must not complete after the new one registers.
+            configurationTimeout?.let { main.removeCallbacks(it); it.run() }
+        }
+        // The UI can die between the reply and its commit. Never start with provisional settings.
+        val requested = pendingConfiguration
+        if (requested != null && (msg.what == Ipc.REGISTER || msg.what == Ipc.START_JOB || msg.what == Ipc.TURBO_DOWN)) {
+            val saved = Prefs(this)
+            val matches = (!requested.containsKey("mode") || saved.mode.key == requested.getString("mode")) &&
+                saved.twinHost == (requested.getString("twinHost") ?: saved.twinHost) &&
+                saved.twinPort == requested.getInt("twinPort", saved.twinPort) &&
+                saved.robot.id == (requested.getString("robotId") ?: saved.robot.id) &&
+                saved.requireBowl == requested.getBoolean("requireBowl", saved.requireBowl) &&
+                saved.invertBowl == requested.getBoolean("invertBowl", saved.invertBowl)
+            if (matches) {
+                pendingConfiguration = null
+            } else if (msg.what == Ipc.REGISTER) {
+                createLoop()
+            } else {
+                reply(to, id, Verdict.refuse("configuring", tr("Connexion en cours, patientez")))
+                return
+            }
+        }
+        if (configurationTimeout != null && (msg.what == Ipc.RECONFIGURE || msg.what == Ipc.START_JOB || msg.what == Ipc.TURBO_DOWN)) {
+            reply(to, id, Verdict.refuse("configuring", tr("Connexion en cours, patientez")))
+            return
+        }
         if (loop == null && msg.what == Ipc.RECONFIGURE) {
             // Pas de boucle (robot pas encore confirmé en « Machine réelle ») : rien ne tourne, on la crée.
-            createLoop()
-            reply(to, id, Verdict.OK)
+            reply(to, id, createLoop(msg.data))
             return
         }
         if (loop == null && msg.what == Ipc.REGISTER) {
@@ -330,16 +378,27 @@ class MachineService : Service() {
             }
             Ipc.FORGET_BOWL -> l.post { c -> c.forgetEmptyBowl() }
             Ipc.ACK_FAULT -> l.post { c -> reply(to, id, c.acknowledgeFault()) }
-            Ipc.RECONFIGURE -> Thread {
-                val busy = try { l.call { it.busy } } catch (_: Exception) { true }
-                main.post {
-                    if (busy) reply(to, id, Verdict.refuse("busy", tr("Impossible pendant un programme")))
-                    else {
-                        createLoop()
-                        reply(to, id, Verdict.OK)
+            Ipc.RECONFIGURE -> {
+                // Check on the loop's own executor. An expired check must never replace a newer loop.
+                val timeout = Runnable {
+                    configurationTimeout = null
+                    reply(to, id, Verdict.refuse("timeout", tr("La base ne répond pas")))
+                }
+                configurationTimeout = timeout
+                main.postDelayed(timeout, 3_000)
+                l.post { controller ->
+                    val busy = controller.busy
+                    main.post {
+                        if (configurationTimeout !== timeout) return@post
+                        main.removeCallbacks(timeout)
+                        configurationTimeout = null
+                        if (loop !== l)
+                            reply(to, id, Verdict.refuse("configuring", tr("Connexion en cours, patientez")))
+                        else if (busy) reply(to, id, Verdict.refuse("busy", tr("Impossible pendant un programme")))
+                        else reply(to, id, createLoop(data))
                     }
                 }
-            }.start()
+            }
             Ipc.SUSPEND_PORT -> Thread {
                 val ok = try { l.suspendPort() } catch (_: Exception) { false }
                 reply(to, id, if (ok) Verdict.OK else Verdict.refuse("busy", tr("Arrêtez d'abord le programme en cours")))

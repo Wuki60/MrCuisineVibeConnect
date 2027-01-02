@@ -25,7 +25,7 @@ import app.toque.ui.Ui
  * affiché ; un code expiré n'est pas remplacé tout seul (« Nouveau code »). Un téléphone appairé
  * (QR code ou code saisi) : message, puis retour à l'accueil, ce qui ferme l'appairage.
  */
-class PairingScreen(a: MainActivity) : Screen(a) {
+class PairingScreen(a: MainActivity, private val returnToCaller: Boolean = false) : Screen(a) {
     override val title = tr("Appairer un téléphone")
 
     private enum class State { SHOW, STARTING, SERVER_ERROR, NO_WIFI, FULL, EXPIRED, DEAD, CONSUMED }
@@ -214,7 +214,9 @@ class PairingScreen(a: MainActivity) : Screen(a) {
         // l'accueil ; quitter cet écran ferme l'appairage (onHide).
         added.maxByOrNull { it.pairedAt }?.let { a.toast(tr("%s appairé", it.name), Ui.OK) }
         if (a.overlayShown) a.closeOverlay()
-        if (a.current === this) a.home()
+        if (a.current === this) {
+            if (returnToCaller) a.back() else a.home()
+        }
     }
 
     // ------------------------------------------------------------------ affichage

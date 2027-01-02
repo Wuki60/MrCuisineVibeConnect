@@ -13,7 +13,7 @@ object SyncProgress {
     private val listeners = ArrayList<() -> Unit>()
 
     /** Dernier message d'avancement ; null quand aucune synchronisation n'est en cours. */
-    var message: String? = null
+    @Volatile var message: String? = null
         private set
 
     val running: Boolean get() = message != null

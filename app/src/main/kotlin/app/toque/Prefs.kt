@@ -1,5 +1,6 @@
 package app.toque
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.SharedPreferences
 import app.toque.ui.ThemePalettes
@@ -75,30 +76,69 @@ class Prefs(context: Context) {
     var twinHost: String by stringPref("twinHost", "127.0.0.1", sync = true)
     var twinPort: Int by intPref("twinPort", 8765, sync = true)
 
+    /** Commit the machine service's accepted settings as one change. */
+    internal fun saveMachineMode(mode: Mode, host: String, port: Int, launch: Boolean,
+                                 rollback: VendorSetupRollback? = null): Boolean {
+        val edit = p.edit().putString("mode", mode.key).putBoolean("bootLaunch", launch)
+        if (mode == Mode.TWIN) edit.putString("twinHost", host).putInt("twinPort", port)
+        if (mode == Mode.HARDWARE) edit.remove("vendorSetupComponent").remove("vendorSetupState")
+        else if (rollback != null) edit.putVendorSetupRollback(rollback)
+        return edit.commit()
+    }
+
+    internal data class VendorSetupRollback(val component: ComponentName, val state: Int)
+
+    internal val vendorSetupRollback: VendorSetupRollback?
+        get() = p.getString("vendorSetupComponent", null)?.let(ComponentName::unflattenFromString)
+            ?.let { VendorSetupRollback(it, p.getInt("vendorSetupState", 0)) }
+
+    internal fun saveVendorSetupRollback(rollback: VendorSetupRollback): Boolean =
+        p.edit().putVendorSetupRollback(rollback).commit()
+
+    private fun SharedPreferences.Editor.putVendorSetupRollback(rollback: VendorSetupRollback) =
+        putString("vendorSetupComponent", rollback.component.flattenToString()).putInt("vendorSetupState", rollback.state)
+
+    internal fun clearVendorSetupRollback(): Boolean =
+        p.edit().remove("vendorSetupComponent").remove("vendorSetupState").commit()
+
     /**
      * Robot confirmé par la personne (identifiant de [RobotProfiles]) ; vide tant qu'elle ne l'a pas
      * confirmé : la liaison avec la base reste alors fermée en « Machine réelle ».
      */
     var robotId: String by stringPref("robotId", "", sync = true)
 
-    val robotConfirmed: Boolean get() = RobotProfiles.byId(robotId) != null
+    val confirmedRobot: RobotProfile? get() = RobotProfiles.byId(robotId)
+    val robotConfirmed: Boolean get() = confirmedRobot != null
+    val simulationRobot: RobotProfile? get() = RobotProfiles.byId(p.getString("simulationRobotId", null))
+
+    fun saveRobotSelection(id: String, simulation: Boolean): Boolean =
+        p.edit().putString(if (simulation) "simulationRobotId" else "robotId", id).commit()
 
     /** Fiche du robot choisi (le Connect tant que rien n'est confirmé, comme avant les fiches). */
-    val robot: RobotProfile get() = RobotProfiles.byId(robotId) ?: RobotProfiles.MC_CONNECT
+    val robot: RobotProfile get() = robotFor(mode)
+
+    fun robotFor(mode: Mode): RobotProfile =
+        (if (mode == Mode.HARDWARE) null else simulationRobot) ?: confirmedRobot ?: RobotProfiles.MC_CONNECT
 
     /** Port série : réglage manuel sur le Connect (ancien réglage), sinon celui de la fiche. */
     var serialDevice: String
-        get() = (if (robot === RobotProfiles.MC_CONNECT) p.getString("serialDevice", null) else null) ?: robot.serialDevice
+        get() = robotFor(Mode.HARDWARE).let { r ->
+            (if (r === RobotProfiles.MC_CONNECT) p.getString("serialDevice", null) else null) ?: r.serialDevice
+        }
         set(v) { p.edit().putString("serialDevice", v).commit() }
 
     /** Appli d'origine : réglage manuel sur le Connect (ancien réglage), sinon celle de la fiche. */
     var vendorPackage: String
-        get() = (if (robot === RobotProfiles.MC_CONNECT) p.getString("vendorPackage", null) else null) ?: robot.vendorPackage
+        get() = robotFor(Mode.HARDWARE).let { r ->
+            (if (r === RobotProfiles.MC_CONNECT) p.getString("vendorPackage", null) else null) ?: r.vendorPackage
+        }
         set(v) { p.edit().putString("vendorPackage", v).commit() }
 
     var requireBowl: Boolean by boolPref("requireBowl", false, sync = true)
     /** Capteur du bol lu à l'envers (bases qui signalent « bol » quand il est retiré). */
     var invertBowl: Boolean by boolPref("invertBowl", false, sync = true)
+    fun saveBowlSettings(require: Boolean, invert: Boolean): Boolean =
+        p.edit().putBoolean("requireBowl", require).putBoolean("invertBowl", invert).commit()
     /** Montée progressive de la vitesse quand le contenu est chaud (≥ 60 °C). */
     var hotRamp: Boolean by boolPref("hotRamp", true, sync = true)
     /** Balance remise à zéro quand le bol vide est replacé sur le socle. */
@@ -107,6 +147,57 @@ class Prefs(context: Context) {
     var emptyBowlG: Int by intPref("emptyBowlG", 0, sync = true)
     /** Horodatage du dernier crash (commit pour survivre à killProcess). */
     var lastCrashMs: Long by longPref("lastCrashMs", 0L, sync = true)
+
+    /** Initialized before the first activity; old installations keep their settings and startup. */
+    val setupState: SetupState?
+        get() = SetupState.values().firstOrNull { it.name == p.getString("setupState", null) }
+    var setupStep: SetupStep
+        get() = SetupStep.read(p.getString("setupStep", "").orEmpty())
+        set(value) { p.edit().putString("setupStep", value.name).commit() }
+    var setupDemoSelected: Boolean by boolPref("setupDemoSelected", false)
+    val setupSourcesReady: Boolean get() = p.getBoolean("setupSourcesReady", true)
+    /** Pausing first run releases the normal scheduler, without triggering the first download. */
+    val backgroundSyncAllowed: Boolean get() = setupSourcesReady || setupState == SetupState.PAUSED
+    /** A reopened setup is only a settings visit. Keep its original status across activity recreation. */
+    private val setupReturnState: SetupState?
+        get() = listOf(SetupState.COMPLETE, SetupState.LEGACY).firstOrNull { it.name == p.getString("setupReturnState", null) }
+    val reviewingSetup: Boolean get() = setupState == SetupState.ACTIVE && (setupReturnState != null || setupSourcesReady)
+
+    fun initializeSetup(updated: Boolean) {
+        // Older assistant builds marked completed installations as paused when revisited.
+        if (setupState == SetupState.PAUSED && setupSourcesReady) {
+            p.edit().putString("setupState", (setupReturnState ?: SetupState.COMPLETE).name)
+                .remove("setupReturnState").commit()
+        }
+        if (setupState != null) return
+        val existing = updated || robotConfirmed || knobSetupShown || knobSetupDone || welcomeDone || siteOffered || p.contains("mode") ||
+            p.contains("lastSyncMs") || p.contains("language")
+        p.edit().putString("setupState", if (existing) SetupState.LEGACY.name else SetupState.ACTIVE.name)
+            .putBoolean("setupSourcesReady", existing).apply {
+                if (!existing) putBoolean("remoteStart", false)
+            }.commit()
+    }
+
+    fun startSetup() {
+        val before = setupState
+        p.edit().apply {
+            if (before == SetupState.COMPLETE || before == SetupState.LEGACY) {
+                putString("setupReturnState", before.name)
+                putString("setupStep", SetupStep.WELCOME.name)
+            }
+        }.putString("setupState", SetupState.ACTIVE.name).commit()
+    }
+
+    fun pauseSetup() {
+        val after = setupReturnState ?: if (setupSourcesReady) SetupState.COMPLETE else SetupState.PAUSED
+        p.edit().putString("setupState", after.name).remove("setupReturnState").commit()
+    }
+
+    fun finishSetup() {
+        p.edit().putString("setupState", SetupState.COMPLETE.name).putBoolean("setupSourcesReady", true)
+            .putBoolean("siteOffered", true).putBoolean("knobSetupShown", true)
+            .remove("setupDemoSelected").remove("setupReturnState").commit()
+    }
 
     // --- Réglages propres à l'interface (apply asynchrone) ---
 
@@ -283,6 +374,11 @@ class Prefs(context: Context) {
     var knobPress: Int by intPref("knobPress", -1)
     /** Vrai une fois le bouton rotatif réglé, vu en marche, ou déclaré absent de l'appareil. */
     var knobSetupDone: Boolean by boolPref("knobSetupDone", false)
+    var knobAbsent: Boolean by boolPref("knobAbsent", false)
+    fun markKnobDetected() {
+        if (knobAbsent) knobAbsent = false
+        if (!knobSetupDone) knobSetupDone = true
+    }
     /** Le réglage guidé n'est proposé d'office qu'une fois ; ensuite, l'accueil le rappelle. */
     var knobSetupShown: Boolean by boolPref("knobSetupShown", false)
     /** Faux tant que rien ne dit que le bouton rotatif fonctionne : l'accueil affiche alors un rappel. */
