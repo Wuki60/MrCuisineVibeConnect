@@ -719,6 +719,33 @@ class KnobLightAndSettingsTest {
         }
     }
 
+    @Test fun knobNavigationScrollsBetweenProgramRows() {
+        val app = start()
+        for (robot in listOf(RobotProfiles.MC_CONNECT, RobotProfiles.MC_SMART)) {
+            app.prefs.robotId = robot.id
+            RobotProfiles.active = robot
+            val programs = ProgramsScreen(activity)
+            activity.push(programs)
+            idle(3)
+            val root = activity.window.decorView
+            root.measure(View.MeasureSpec.makeMeasureSpec(1024, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(600, View.MeasureSpec.EXACTLY))
+            root.layout(0, 0, 1024, 600)
+            val scroll = (programs.view as ViewGroup).getChildAt(0) as ScrollView
+            assertEquals(0, scroll.scrollY)
+            repeat(3) { programs.onKnob(1) }
+            assertEquals(0, scroll.scrollY)
+            programs.onKnob(1)
+            assertTrue("${robot.id}: la deuxième ligne est visible", scroll.scrollY > 0)
+            programs.onKnob(-1)
+            assertEquals(0, scroll.scrollY)
+            activity.home()
+            idle(2)
+        }
+        app.prefs.robotId = RobotProfiles.MC_CONNECT.id
+        RobotProfiles.active = RobotProfiles.MC_CONNECT
+    }
+
     /** #130, partie « masquer » : Réglages › Cuisson et balance cache des programmes, jamais tous. */
     @Test fun hiddenProgramsLeaveTheProgramsScreen() {
         val app = start()
