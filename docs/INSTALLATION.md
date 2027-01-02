@@ -6,7 +6,7 @@
 > instead of SP Flash Tool and PowerShell).
 
 > **With an AI agent** (Claude, ChatGPT…) that operates your PC: give it the repository link and
-> ask it to follow [AGENTS.md](../AGENTS.md). The script
+> ask it to follow [docs/AGENT-INSTALLATION.md](AGENT-INSTALLATION.md). The script
 > [`tools/setup/toque-setup.ps1`](../tools/setup/toque-setup.ps1) automates the steps below; you can
 > also run it yourself (`-Step status` tells you where you are).
 

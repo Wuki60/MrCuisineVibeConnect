@@ -3,7 +3,7 @@
 🇫🇷 **[Version française](MACOS.md)**
 
 > **With an AI agent** (Claude, ChatGPT…) that operates your Mac: give it the repository link and
-> ask it to follow [AGENTS.md](../AGENTS.md). The script
+> ask it to follow [docs/AGENT-INSTALLATION.md](AGENT-INSTALLATION.md). The script
 > [`tools/setup/toque-setup.sh`](../tools/setup/toque-setup.sh) automates every step below
 > (`bash tools/setup/toque-setup.sh status` shows where you are).
 

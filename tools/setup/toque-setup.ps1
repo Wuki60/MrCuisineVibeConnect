@@ -1,5 +1,5 @@
 # Toque setup for the Monsieur Cuisine Connect (SKMC 1200 and SKMC 1100 A1), step by step, from a
-# Windows PC. Written to be driven by an AI agent (see AGENTS.md) or by hand. Every step is safe to
+# Windows PC. Written to be driven by an AI agent (see docs/AGENT-INSTALLATION.md) or by hand. Every step is safe to
 # re-run.
 #
 #   powershell -ExecutionPolicy Bypass -File tools\setup\toque-setup.ps1 -Step status
@@ -610,7 +610,7 @@ function Step-Backup {
         $cfg = Write-FlashConfig "readback" $rb ""
         $code = Invoke-FlashTool $cfg "read back boot and recovery"
         if (-not ((Test-Path $boot) -and (Test-Path $rec))) {
-            Fail ("Readback produced no files (exit code $code). Use the SP Flash Tool window instead: see AGENTS.md, 'GUI fallback: readback'. Save the files as $boot and $rec, then run 'backup' again.")
+            Fail ("Readback produced no files (exit code $code). Use the SP Flash Tool window instead: see docs/AGENT-INSTALLATION.md, 'GUI fallback: readback'. Save the files as $boot and $rec, then run 'backup' again.")
         }
     }
     Test-BootImage $boot "boot-original.img"
@@ -713,7 +713,7 @@ function Step-FlashTwrp {
     Set-State "twrp-choice" $choice
     $cfg = Write-DownloadConfig "flash-twrp" $twrp ""
     $code = Invoke-FlashTool $cfg ("TWRP into boot (" + (Split-Path $twrp -Leaf) + ")")
-    if ($code -ne 0) { Fail ("SP Flash Tool reported an error ($code). Use the GUI: AGENTS.md, 'GUI fallback: Download Only' with boot = $twrp only.") }
+    if ($code -ne 0) { Fail ("SP Flash Tool reported an error ($code). Use the GUI: docs/AGENT-INSTALLATION.md, 'GUI fallback: Download Only' with boot = $twrp only.") }
     Set-State "done-flash-twrp" (Get-Date).ToString("s")
     Human "Switch the robot OFF, UNPLUG the USB cable, switch it ON: TWRP (a blue/black recovery screen) appears. Then plug the cable back in. (Switched on with the cable in, the robot stops on a battery screen.)"
     Ok "flash-twrp done ('root' checks what the boot partition now holds). Next: root (with TWRP on the robot's screen)"
@@ -781,7 +781,7 @@ function Step-FlashRoot {
     Say ("TWRP image for this robot: " + $twrp)
     $cfg = Write-DownloadConfig "flash-root" $patched $twrp
     $code = Invoke-FlashTool $cfg ("Magisk boot into boot, TWRP into recovery (" + (Split-Path $twrp -Leaf) + ")")
-    if ($code -ne 0) { Fail ("SP Flash Tool reported an error ($code). Use the GUI: AGENTS.md, 'GUI fallback: Download Only' with boot = $patched and recovery = $twrp.") }
+    if ($code -ne 0) { Fail ("SP Flash Tool reported an error ($code). Use the GUI: docs/AGENT-INSTALLATION.md, 'GUI fallback: Download Only' with boot = $patched and recovery = $twrp.") }
     Set-State "done-flash-root" (Get-Date).ToString("s")
     Human "Switch the robot OFF, UNPLUG the USB cable, switch it ON: the stock Monsieur Cuisine app starts. Then plug the cable back in."
     Ok "flash-root done ('android' checks what boot and recovery now hold). Next: android"

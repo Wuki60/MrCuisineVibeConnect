@@ -3,7 +3,7 @@
 🇬🇧 **[English version](MACOS.en.md)**
 
 > **Avec un agent IA** (Claude, ChatGPT…) qui pilote votre Mac : donnez-lui le lien du dépôt et
-> demandez-lui de suivre [AGENTS.md](../AGENTS.md). Le script
+> demandez-lui de suivre [docs/AGENT-INSTALLATION.md](AGENT-INSTALLATION.md). Le script
 > [`tools/setup/toque-setup.sh`](../tools/setup/toque-setup.sh) automatise toutes les étapes
 > ci-dessous (`bash tools/setup/toque-setup.sh status` indique où vous en êtes).
 

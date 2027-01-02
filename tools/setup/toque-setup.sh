@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Toque setup for the Monsieur Cuisine Connect (SKMC 1200, SKMC 1100 A1), step by step, from a Mac or a Linux PC.
-# Written to be driven by an AI agent (see AGENTS.md) or by hand. Every step is safe to re-run.
+# Written to be driven by an AI agent (see docs/AGENT-INSTALLATION.md) or by hand. Every step is safe to re-run.
 #
 #   tools/setup/toque-setup.sh status
 #
 # Steps, in order: status, prepare, backup, flash-twrp, root, flash-root, android, install, wifi.
-# SKMC 1100 A1 only: one more step, own-twrp, right after backup (see AGENTS.md).
+# SKMC 1100 A1 only: one more step, own-twrp, right after backup (see docs/AGENT-INSTALLATION.md).
 # 'unroot' puts the original boot and recovery back. Lines starting with "HUMAN:" are actions only a
 # person can do (unscrewing, cables, power switch, a macOS prompt, one-time sudo commands on Linux,
 # a tap on the robot's screen).
@@ -612,7 +612,7 @@ step_backup() {
     rm -f "$MTK_RUN/boot-original.img" "$MTK_RUN/recovery-original.img"
     run_mtk_session backup "ro $BOOT_OFFSET $(hex $PARTITION_SIZE) boot-original.img --parttype user;ro $RECOVERY_OFFSET $(hex $PARTITION_SIZE) recovery-original.img --parttype user"
     [ -f "$MTK_RUN/boot-original.img" ] && [ -f "$MTK_RUN/recovery-original.img" ] ||
-      fail "Readback produced no files (see $MTK_OUT). Nothing was written to the robot. Switch the robot OFF (after a failed session it stays in download mode, black screen), check the cable and port, then run 'backup' again (see AGENTS.md, 'When mtkclient does not reach the robot')."
+      fail "Readback produced no files (see $MTK_OUT). Nothing was written to the robot. Switch the robot OFF (after a failed session it stays in download mode, black screen), check the cable and port, then run 'backup' again (see docs/AGENT-INSTALLATION.md, 'When mtkclient does not reach the robot')."
     # Checked where mtkclient wrote them: a bad readback never lands in the backup folder.
     check_boot_image "$MTK_RUN/boot-original.img" "the boot readback"
     check_boot_image "$MTK_RUN/recovery-original.img" "the recovery readback"
