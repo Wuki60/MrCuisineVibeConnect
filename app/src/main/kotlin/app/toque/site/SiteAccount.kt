@@ -101,7 +101,7 @@ class SiteAccount(private val app: ToqueApp) {
             }
             main.post { done(r) }
             changed()
-            if (r is ToqueSite.Link.Ok) syncNow()
+            if (r is ToqueSite.Link.Ok && prefs.backgroundSyncAllowed) syncNow()
         }
     }
 
@@ -168,8 +168,9 @@ class SiteAccount(private val app: ToqueApp) {
     }
 
     /** Recettes de la communauté activées ou non. Coupées : celles reçues partent (sauf les favorites). */
-    fun setCommunity(on: Boolean) {
+    fun setCommunity(on: Boolean, syncOnEnable: Boolean = true) {
         prefs.siteCommunity = on
+        if (on && !syncOnEnable) return
         exec.execute {
             if (on) {
                 syncNow()

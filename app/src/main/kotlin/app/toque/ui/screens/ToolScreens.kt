@@ -112,46 +112,36 @@ class LogScreen(a: MainActivity) : Screen(a) {
 }
 
 /**
- * Réglage guidé du bouton rotatif, proposé au premier lancement : droite, gauche, appui.
- * Les codes reçus sont retenus. « Plus tard » laisse le rappel sur l'accueil.
+ * Learns the rotary knob's keys: right, left, press. Shared by the knob screen and the setup assistant.
+ * [changed] follows each step, [done] the end (knob learnt, or "no knob on this device").
  */
-class KnobSetupScreen(a: MainActivity) : Screen(a) {
-    override val title = tr("Réglage du bouton")
-    private lateinit var stepView: TextView
-    private lateinit var ask: TextView
-    private var step = 0
+class KnobLearner(private val a: MainActivity, private val changed: () -> Unit, private val done: (Boolean) -> Unit) {
+    var step = 0
+        private set
     private var right = -1
     private var left = -1
     private var lastMs = 0L
+    private val listener: (KeyEvent) -> Unit = { onKey(it) }
 
-    override fun build(): View {
-        val root = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
-        root.setPadding(Ui.u(40), Ui.u(20), Ui.u(40), Ui.u(20))
-        root.addView(Ui.text(c, tr("Le bouton rotatif du robot règle les durées, les vitesses et les températures. Ce réglage ne se fait qu'une fois."),
-            20f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }, Ui.lp(Ui.MATCH, Ui.WRAP))
-        root.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
-        stepView = Ui.text(c, "", 22f, Ui.ACCENT_INK, Ui.MEDIUM)
-        root.addView(stepView, Ui.lp(Ui.WRAP, Ui.WRAP))
-        ask = Ui.text(c, "", 44f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER }
-        root.addView(ask, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
-        root.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
-        val row = Ui.horizontal(c, Gravity.CENTER)
-        row.addView(Ui.button(c, tr("Plus tard"), Ui.Style.GHOST, height = 60) { a.back() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
-        row.addView(Ui.button(c, tr("Pas de bouton sur cet appareil"), Ui.Style.GHOST, height = 60) { finish(-1) })
-        root.addView(row, Ui.lp(Ui.WRAP, Ui.WRAP))
-        refresh()
-        return root
+    val progress: String get() = tr("Étape %d sur 3", step + 1)
+    val prompt: String get() = when (step) {
+        0 -> tr("Tournez le bouton vers la droite")
+        1 -> tr("Tournez le bouton vers la gauche")
+        else -> tr("Appuyez sur le bouton")
     }
 
-    override fun onShow() {
-        a.knobListener = { e -> onKey(e) }
+    fun start() { a.knobListener = listener }
+
+    fun stop() { if (a.knobListener === listener) a.knobListener = null }
+
+    fun restart() {
+        step = 0
+        right = -1
+        left = -1
+        changed()
     }
 
-    override fun onHide() {
-        a.knobListener = null
-    }
-
-    /** Un cran peut envoyer plusieurs touches : on laisse passer la rafale avant l'étape suivante. */
+    /** One notch can send several keys: let the burst pass before the next step. */
     private fun settled(): Boolean {
         val now = System.currentTimeMillis()
         if (now - lastMs < 600) return false
@@ -167,37 +157,72 @@ class KnobSetupScreen(a: MainActivity) : Screen(a) {
             1 -> { left = k; step = 2 }
             else -> { finish(k); return }
         }
-        refresh()
+        changed()
     }
 
-    private fun finish(press: Int) {
+    /** [press] < 0: the device has no knob. */
+    fun finish(press: Int) {
+        stop()
         if (press >= 0) {
             a.prefs.knobRight = right
             a.prefs.knobLeft = left
             a.prefs.knobPress = press
             a.toast(tr("Bouton rotatif réglé"), Ui.OK)
         }
+        a.prefs.knobAbsent = press < 0
         a.prefs.knobSetupDone = true
-        a.back()
+        done(press >= 0)
     }
 
-    private fun refresh() {
-        stepView.text = tr("Étape %d sur 3", step + 1)
-        ask.text = when (step) {
-            0 -> tr("Tournez le bouton vers la droite")
-            1 -> tr("Tournez le bouton vers la gauche")
-            else -> tr("Appuyez sur le bouton")
-        }
-    }
-
-    /** Molette à défilement : déjà reconnue sans réglage, seul l'appui reste à apprendre. */
-    override fun onKnob(delta: Int): Boolean {
+    /** Scroll-wheel knob: recognised without learning, only the press remains to be learnt. */
+    fun onKnob(): Boolean {
         if (step < 2 && settled()) {
             step++
-            refresh()
+            changed()
         }
         return true
     }
+}
+
+/**
+ * Guided knob setup: right, left, press. The received key codes are kept.
+ * "Later" leaves the reminder on Home.
+ */
+class KnobSetupScreen(a: MainActivity) : Screen(a) {
+    override val title = tr("Réglage du bouton")
+    private lateinit var stepView: TextView
+    private lateinit var ask: TextView
+    private val learner = KnobLearner(a, { refresh() }) { a.back() }
+
+    override fun build(): View {
+        val root = Ui.vertical(c, Gravity.CENTER_HORIZONTAL)
+        root.setPadding(Ui.u(40), Ui.u(20), Ui.u(40), Ui.u(20))
+        root.addView(Ui.text(c, tr("Le bouton rotatif du robot règle les durées, les vitesses et les températures. Ce réglage ne se fait qu'une fois."),
+            20f, Ui.TEXT2).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f) }, Ui.lp(Ui.MATCH, Ui.WRAP))
+        root.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
+        stepView = Ui.text(c, "", 22f, Ui.ACCENT_INK, Ui.MEDIUM)
+        root.addView(stepView, Ui.lp(Ui.WRAP, Ui.WRAP))
+        ask = Ui.text(c, "", 44f, Ui.TEXT, Ui.LIGHT).apply { gravity = Gravity.CENTER }
+        root.addView(ask, Ui.lp(Ui.MATCH, Ui.WRAP, t = 12))
+        root.addView(Ui.spacer(c, weight = 1f), LinearLayout.LayoutParams(1, 0, 1f))
+        val row = Ui.horizontal(c, Gravity.CENTER)
+        row.addView(Ui.button(c, tr("Plus tard"), Ui.Style.GHOST, height = 60) { a.back() }, Ui.lp(Ui.WRAP, Ui.WRAP, r = 10))
+        row.addView(Ui.button(c, tr("Pas de bouton sur cet appareil"), Ui.Style.GHOST, height = 60) { learner.finish(-1) })
+        root.addView(row, Ui.lp(Ui.WRAP, Ui.WRAP))
+        refresh()
+        return root
+    }
+
+    override fun onShow() = learner.start()
+
+    override fun onHide() = learner.stop()
+
+    private fun refresh() {
+        stepView.text = learner.progress
+        ask.text = learner.prompt
+    }
+
+    override fun onKnob(delta: Int): Boolean = learner.onKnob()
 }
 
 /** Réglage du bouton rotatif : on tourne, l'appli retient les codes reçus. */
@@ -244,7 +269,7 @@ class KnobScreen(a: MainActivity) : Screen(a) {
             "right" -> a.prefs.knobRight = e.keyCode
             "press" -> a.prefs.knobPress = e.keyCode
         }
-        if (capture != null) a.prefs.knobSetupDone = true
+        if (capture != null) a.prefs.markKnobDetected()
         capture = null
         a.knobListener = null
         refresh()

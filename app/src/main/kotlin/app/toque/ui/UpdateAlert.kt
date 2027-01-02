@@ -4,6 +4,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.widget.LinearLayout
+import app.toque.SetupState
 import app.toque.core.i18n.tr
 import app.toque.core.update.Release
 import app.toque.ui.screens.CookScreen
@@ -110,7 +111,8 @@ class UpdateAlert(private val a: MainActivity) {
     /** Rien en cours : pas de programme, pas de recette guidée, pas de fenêtre, pas en veille. */
     private fun calm(): Boolean {
         val s = a.current
-        return !a.snapshot.busy && !a.asleep && !a.overlayShown && s !is CookScreen && s?.keepAwake != true
+        return a.prefs.setupState != SetupState.ACTIVE && !a.snapshot.busy && !a.asleep &&
+            !a.overlayShown && s !is CookScreen && s?.keepAwake != true
     }
 
     companion object {

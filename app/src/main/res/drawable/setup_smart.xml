@@ -1,0 +1,13 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:drawable="@drawable/setup_robot"/>
+    <item>
+        <vector android:width="200dp" android:height="184dp"
+            android:viewportWidth="200" android:viewportHeight="184">
+            <!-- Poignée avant du Smart -->
+            <path android:fillColor="#172A3C" android:pathData="M80,39C81,25 103,25 105,39L103,65Q102,74 95,80L90,86L72,84Z"/>
+            <path android:fillColor="#344D65" android:pathData="M68,44Q68,34 78,32Q92,30 92,44L92,80Q91,87 82,87Q71,87 71,80Z"/>
+            <path android:fillColor="#58728A" android:pathData="M70,42Q72,32 84,35L86,38Q75,38 75,46L77,80L74,80Z"/>
+            <path android:fillColor="#23384E" android:pathData="M85,43Q92,42 91,49L90,80Q88,86 80,84Q85,82 85,76Z"/>
+        </vector>
+    </item>
+</layer-list>

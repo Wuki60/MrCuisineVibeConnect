@@ -75,7 +75,8 @@ recipes), see [docs/INSTALLATION.md](INSTALLATION.md#4-first-run--empty-bowl).
    prompted; checks the boot partition).
 5. `bash tools/setup/toque-setup.sh install` (or `bash tools/install-robot.sh [--apk FILE] [--ip IP]`),
    then on the robot (**empty bowl**, lid closed, hand near the main switch):
-   **Settings › Advanced › Machine › Real machine › Apply**, and re-run `install` to confirm hardware mode.
+   **Drive my Monsieur Cuisine Connect** › **Confirm and connect** in the setup assistant (or Settings › Advanced › Machine › Real machine › Apply),
+   then re-run `install` to confirm hardware mode.
 6. Optional: `bash tools/setup/toque-setup.sh wifi` to enable ADB over Wi-Fi (port 5555, home
    network only) so you can remove the cable and close the cover.
 

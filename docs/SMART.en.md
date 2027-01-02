@@ -94,8 +94,11 @@ Connect's), nor any other step of that script on a Smart.
    Had a `0.8.0-smart.N` test version? Install 0.8.0 over it with the same command, once: the updater
    of those test versions does not offer it.
 3. On start, "Which robot is this?": **Monsieur Cuisine Smart**.
-4. Settings › Advanced › Machine › **Real machine** › Apply. **First run with an empty bowl**, hand on the main
-   switch.
+4. In the setup assistant choose **Drive my Monsieur Cuisine Smart** and tap **Confirm and connect**
+   (the real machine is also available in Settings › Advanced ›
+   Machine › Real machine › Apply). **First run with an empty bowl**, hand on the main switch. The
+   optional machine check in setup helps with the first checks below. You can resume setup in
+   Settings › Advanced › Setup assistant.
 
 ## What to test, in this order
 

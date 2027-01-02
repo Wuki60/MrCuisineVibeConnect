@@ -4,6 +4,8 @@ import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import app.toque.SetupState
+import app.toque.SetupStep
 import app.toque.companion.RobotCompanion
 import app.toque.core.companion.WaitingEnd
 import app.toque.core.i18n.I18n
@@ -86,7 +88,9 @@ class HomeScreen(a: MainActivity) : Screen(a) {
         // Rappel tant que le bouton rotatif n'est ni réglé ni vu en marche.
         knobChip = Ui.chip(c, tr("Bouton rotatif à régler"), Icon.Kind.WARNING, Ui.WARN, Ui.WARN_DIM, 18f)
         knobChip.isClickable = true
-        knobChip.setOnClickListener { a.push(KnobSetupScreen(a)) }
+        knobChip.setOnClickListener {
+            if (a.prefs.setupState == SetupState.PAUSED) a.openSetup() else a.push(KnobSetupScreen(a))
+        }
         left.addView(knobChip, Ui.lp(Ui.WRAP, Ui.WRAP, t = 12))
 
         val search = Ui.horizontal(c)
@@ -425,7 +429,11 @@ class HomeScreen(a: MainActivity) : Screen(a) {
             else -> tr("%d favoris", favs)
         }
         searchHint.text = if (repo.loaded) tr("Rechercher une recette…") else tr("Catalogue en préparation…")
-        knobChip.visibility = if (a.prefs.knobReady) View.GONE else View.VISIBLE
+        val setupPaused = a.prefs.setupState == SetupState.PAUSED
+        Ui.chipText(knobChip).text = if (setupPaused) tr("Reprendre la configuration") else tr("Bouton rotatif à régler")
+        val showKnob = setupPaused || (!a.prefs.knobReady &&
+            SetupStep.hasKnob(a.prefs.mode, a.prefs.robotConfirmed || a.detectedRobot.profile != null))
+        knobChip.visibility = if (showKnob) View.VISIBLE else View.GONE
         val update = a.updates.available
         settingsSub.text = if (update != null) tr("Version %s disponible", update.version) else ""
         settingsSub.visibility = if (update != null) View.VISIBLE else View.GONE

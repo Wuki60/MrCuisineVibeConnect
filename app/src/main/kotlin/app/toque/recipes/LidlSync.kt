@@ -1,5 +1,6 @@
 package app.toque.recipes
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -46,7 +47,7 @@ class LidlSync(private val context: Context, private val prefs: Prefs, private v
         }
         val services = info.services?.map { it.name } ?: emptyList()
         return Components(
-            hardwareService = services.firstOrNull { it.endsWith(prefs.robot.vendorHardwareService) },
+            hardwareService = services.firstOrNull { it.endsWith(prefs.robotFor(Prefs.Mode.HARDWARE).vendorHardwareService) },
             importService = services.firstOrNull { it.endsWith("RecipeImportService") },
             launch = pm.getLaunchIntentForPackage(pkg),
         )
@@ -64,9 +65,40 @@ class LidlSync(private val context: Context, private val prefs: Prefs, private v
         return su("pm ${if (enabled) "enable" else "disable"} $pkg/$c").ok
     }
 
-    fun forceStop() {
-        su("am force-stop $pkg")
+    internal fun disableForSetup(run: (String) -> Boolean = { su(it).ok }) {
+        val service = components().hardwareService ?: return
+        val component = ComponentName(pkg, service)
+        val state = when (val current = context.packageManager.getComponentEnabledSetting(component)) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> current
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.COMPONENT_ENABLED_STATE_DISABLED_USER,
+            PackageManager.COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED -> return
+            else -> error(tr("impossible de couper l'appli d'origine du moteur"))
+        }
+        // Persist before calling pm: the UI may die even if the command takes effect.
+        check(prefs.saveVendorSetupRollback(Prefs.VendorSetupRollback(component, state))) { tr("écriture impossible") }
+        if (!run("pm disable ${shellComponent(component)}"))
+            error(tr("impossible de couper l'appli d'origine du moteur"))
     }
+
+    internal fun restoreAfterSetup(run: (String) -> Boolean = { su(it).ok }): Boolean {
+        val rollback = prefs.vendorSetupRollback ?: return true
+        val command = when (rollback.state) {
+            PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> "default-state"
+            PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> "enable"
+            else -> error(tr("Le service moteur de l'appli d'origine n'a pas pu être rétabli."))
+        }
+        if (!run("pm $command ${shellComponent(rollback.component)}")) return false
+        if (!prefs.clearVendorSetupRollback()) {
+            if (!prefs.saveVendorSetupRollback(rollback)) log.write("machine", "échec d’écriture du retour à l’appli d’origine")
+            return false
+        }
+        return true
+    }
+
+    private fun shellComponent(component: ComponentName) =
+        "'" + component.flattenToString().replace("'", "'\\''") + "'"
+
+    fun forceStop(): Boolean = su("am force-stop $pkg").ok
 
     private val dbPath: String get() = "/data/data/$pkg/databases/Recipes"
     private val imagesPath: String get() = "/data/data/$pkg/files/recipe_images"

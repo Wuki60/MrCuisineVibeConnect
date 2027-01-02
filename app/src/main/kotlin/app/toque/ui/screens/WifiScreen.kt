@@ -24,7 +24,7 @@ import app.toque.wifi.WifiJob
  * signal) et accès direct aux réglages Wi-Fi d'Android.
  */
 class WifiScreen(a: MainActivity) : Screen(a) {
-    override val title = "Wi-Fi"
+    override val title = tr("Wi-Fi")
     private lateinit var sw: FrameLayout
     private lateinit var knob: View
     private lateinit var stateText: TextView
@@ -167,7 +167,7 @@ class WifiScreen(a: MainActivity) : Screen(a) {
 
         val ip = s?.ip?.ifEmpty { LanAddress.ipv4().orEmpty() } ?: LanAddress.ipv4().orEmpty()
         if (ip.isNotEmpty()) {
-            val ssid = s?.ssid?.ifEmpty { "Wi-Fi" } ?: "Wi-Fi"
+            val ssid = s?.ssid?.takeIf { it.isNotEmpty() } ?: tr("Wi-Fi")
             Ui.setText(netLabel, ssid)
             netLabel.setTextColor(Ui.TEXT)
             val details = ArrayList<String>()

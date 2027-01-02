@@ -28,7 +28,21 @@ Chaque [version](https://github.com/Wuki60/MrCuisineVibeConnect/releases/latest)
 même code : **`Toque-x.y.z.apk` pour le Connect** et **`Toque-smart-x.y.z.apk` pour le Smart** (son
 Android 8.1 a besoin du mode sûr de la machine virtuelle, qui ralentirait le Connect). Une fois Toque
 installé, *Réglages › Mises à jour* prend tout seul le bon. Au premier démarrage, Toque reconnaît le
-robot sans rien envoyer à sa base moteur et demande de le confirmer.
+robot sans rien envoyer à sa base moteur et demande de le confirmer. L’assistant de configuration
+permet de choisir le robot ou d’essayer la démo sans robot. La démo ignore la vérification de la machine
+et le réglage de la molette, même si vous choisissez un modèle à simuler. Ce choix ne confirme pas
+le robot physique. Pour changer de modèle après confirmation en mode Machine réelle, passez d’abord
+en mode Démo. Toque n’enregistre le nouveau mode qu’après validation par le service machine. Si le
+passage en mode Machine réelle est interrompu avant l’enregistrement, relancer Toque rétablit le
+service moteur de l’appli d’origine. Si le service machine refuse
+un changement de modèle, l’assistant reste sur la page de sélection et le profil précédent reste actif.
+Le jumeau numérique se trouve sous *Avancé*. Changer de mode conserve l’hôte et le port saisis
+sans les enregistrer avant validation. Dans *Vos recettes*, choisissez la langue des recettes Lidl et si vous
+souhaitez recevoir les recettes de la communauté de toqueapp.org. Les autres sources et filtres
+restent dans *Réglages › Recettes*. On peut reprendre l’assistant dans *Réglages › Avancé › Assistant de configuration*.
+Si vous passez la configuration, les synchronisations prévues suivent vos réglages sans lancer de
+téléchargement immédiat. Sur la dernière page, vérifiez vos réglages et appuyez sur *C’est parti !*.
+Si vous êtes en ligne, la première synchro se lance en arrière-plan si elle reste à faire.
 
 > Projet indépendant, non affilié à Lidl, SilverCrest ni Hoyer. Le pilotage du moteur repose
 > sur une analyse publique du protocole. Depuis octobre 2026, Toque tourne sur des SKMC 1200

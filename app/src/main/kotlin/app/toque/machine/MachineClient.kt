@@ -21,6 +21,8 @@ import app.toque.core.machine.LinkState
 import app.toque.core.machine.MachineEvent
 import app.toque.core.machine.Snapshot
 import app.toque.core.machine.Verdict
+import app.toque.core.robot.RobotProfile
+import java.util.ArrayDeque
 
 /** Côté interface : liaison avec [MachineService]. Tous les rappels arrivent sur le fil principal. */
 class MachineClient(private val context: Context) {
@@ -37,6 +39,7 @@ class MachineClient(private val context: Context) {
     private val snapshotListeners = ArrayList<(Snapshot) -> Unit>()
     private val eventListeners = ArrayList<(MachineEvent) -> Unit>()
     private val pending = HashMap<Int, (Verdict) -> Unit>()
+    private val configurations = ArrayDeque<() -> Unit>()
     private var nextId = 1
     private var service: Messenger? = null
     private var bound = false
@@ -143,7 +146,39 @@ class MachineClient(private val context: Context) {
 
     /** Smart : la personne confirme que le contenu est froid (température pas encore mesurée), avant le Turbo. */
     fun confirmCold(cb: (Verdict) -> Unit) = sendRaw(Ipc.CONFIRM_COLD, null, cb)
-    fun reconfigure(cb: (Verdict) -> Unit) = sendRaw(Ipc.RECONFIGURE, null, cb)
+    // Keep the head until its callback has committed (or reverted) preferences. A subsequent
+    // reconfigure reads those preferences in the service. Never queue ordinary machine commands.
+    private fun configure(data: Bundle?, cb: (Verdict) -> Unit) {
+        configurations.addLast {
+            sendRaw(Ipc.RECONFIGURE, data) { verdict ->
+                try {
+                    cb(verdict)
+                } finally {
+                    configurations.removeFirst()
+                    configurations.peekFirst()?.invoke()
+                }
+            }
+        }
+        if (configurations.size == 1) configurations.first.invoke()
+    }
+
+    fun reconfigure(cb: (Verdict) -> Unit) = configure(null, cb)
+    fun reconfigureMode(mode: Prefs.Mode, host: String, port: Int, cb: (Verdict) -> Unit) =
+        configure(Bundle().apply {
+            putString("mode", mode.key)
+            if (mode == Prefs.Mode.TWIN) {
+                putString("twinHost", host)
+                putInt("twinPort", port)
+            }
+        }, cb)
+
+    fun reconfigureModel(robot: RobotProfile, cb: (Verdict) -> Unit) =
+        configure(Bundle().apply { putString("robotId", robot.id) }, cb)
+    fun reconfigureBowl(requireBowl: Boolean, invertBowl: Boolean, cb: (Verdict) -> Unit) =
+        configure(Bundle().apply {
+            putBoolean("requireBowl", requireBowl)
+            putBoolean("invertBowl", invertBowl)
+        }, cb)
     fun suspendPort(cb: (Verdict) -> Unit) = sendRaw(Ipc.SUSPEND_PORT, null, cb)
     fun resumePort(cb: (Verdict) -> Unit = {}) = sendRaw(Ipc.RESUME_PORT, null, cb)
     fun setStandby(enabled: Boolean) =

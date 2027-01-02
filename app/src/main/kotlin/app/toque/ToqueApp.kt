@@ -76,6 +76,9 @@ open class ToqueApp : Application() {
         }
         log.write("interface", "démarrage")
         startBackground()
+        // Initialize before the companion and recipe services can act, even when Android starts us without an activity.
+        val installed = packageManager.getPackageInfo(packageName, 0)
+        prefs.initializeSetup(installed.lastUpdateTime > installed.firstInstallTime)
         companion = try {
             RobotCompanion(this).also {
                 configureCompanion(it)

@@ -135,9 +135,11 @@ par Wi-Fi (`tools\install-robot.ps1 -Ip <IP du robot>`).
 ## 4. Premier essai — bol VIDE
 
 1. Au premier démarrage, Toque demande « Quel est votre robot ? » : choisissez **Monsieur Cuisine
-   Connect** (jusque-là, il n'envoie rien à la base moteur). Puis **Réglages › Avancé › Machine › Machine réelle › Appliquer**
-   (en mode Démo, un point marque « Avancé » dans le menu à gauche des Réglages). Toque coupe l'appli
-   d'origine du moteur (réversible) et ouvre le port série.
+   Connect** (jusque-là, il n'envoie rien à la base moteur). Dans l'assistant, choisissez **Piloter mon
+   Monsieur Cuisine Connect** puis **Confirmer et connecter**. Ce choix reste disponible dans **Réglages › Avancé › Machine › Machine réelle
+   › Appliquer**. Toque coupe l'appli d'origine du moteur (réversible) et ouvre le port série.
+   L'assistant propose une vérification facultative de la machine. Si vous la passez, suivez les
+   tests ci-dessous. Vous pouvez reprendre la configuration dans **Réglages › Avancé › Assistant de configuration**.
 2. Réussite : la pastille en haut à droite doit afficher « Base prête » **sans marqueur Démo ni Jumeau**
    **et** le journal doit afficher la liaison réelle, par ex. `liaison ouverte : Base moteur (/dev/ttyMT…)` ;
    `Démo (base simulée)` signifie que le mode n'a pas été appliqué. Sinon : Réglages › Avancé ›
@@ -169,7 +171,10 @@ Pour ouvrir Toque depuis le PC : `adb shell am start -n app.toque/.ui.MainActivi
 recettes officielles du Monsieur Cuisine connect sur monsieur-cuisine.com, puis leurs photos :
 environ 15 minutes la première fois, ensuite seulement les recettes nouvelles ou modifiées. La
 synchro se refait chaque nuit à 3 h 30. Les recettes sont dans la langue de l'interface (le
-français par défaut).
+français par défaut). Une fois l'assistant terminé en Wi-Fi, il lance lui-même cette première synchro.
+**Vos recettes** permet de choisir la langue. Sans Wi-Fi, vous pouvez terminer l'installation et
+télécharger les recettes plus tard. La synchro manuelle, les mises à jour nocturnes et les sources
+supplémentaires se trouvent dans **Réglages › Recettes › Lidl**.
 
 Autre source : **« Importer de l'appli d'origine »** copie les recettes déjà présentes dans l'appli
 d'origine (elles remplacent celles du site). Si elle n'en a pas encore, **« Ouvrir l'appli
