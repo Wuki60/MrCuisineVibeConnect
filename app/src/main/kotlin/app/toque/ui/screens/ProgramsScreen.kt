@@ -4,6 +4,7 @@ import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import app.toque.core.i18n.tr
 import app.toque.core.machine.ConnectPrograms
@@ -112,6 +113,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
             }
         }
     }
+    private var programScroll: ScrollView? = null
     private val cleaning = progs.indexOfFirst { it.feature == Feature.CLEANING }
     private var selected = if (openOnCleaning && cleaning >= 0) cleaning else 0
     private var focusedIndex = selected
@@ -236,6 +238,7 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         if (many) {
             rows.addView(row, Ui.lp(Ui.MATCH, rowHeight(row)))
             val scroll = Ui.scroll(c, rows)
+            programScroll = scroll
             root.addView(scroll, LinearLayout.LayoutParams(Ui.MATCH, 0, 1f))
             // Ouvert sur un programme d'une ligne plus bas (le nettoyage, en fin de recette) : sa ligne est amenée
             // à l'écran. Sinon la molette lancerait un programme qu'on ne voit pas.
@@ -330,8 +333,13 @@ class ProgramsScreen(a: MainActivity, openOnCleaning: Boolean = false) : Screen(
         } else {
             val next = (focusedIndex + delta).coerceIn(0, progs.size - 1)
             if (next != focusedIndex) {
+                val rowChanged = next / 4 != focusedIndex / 4
                 focusedIndex = next
                 refresh()
+                if (rowChanged) {
+                    val row = progs[next].card.parent as View
+                    programScroll?.scrollTo(0, row.top)
+                }
             }
         }
         return true
