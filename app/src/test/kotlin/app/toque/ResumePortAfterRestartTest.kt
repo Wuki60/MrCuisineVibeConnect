@@ -3,6 +3,8 @@ package app.toque
 import android.content.ComponentName
 import android.content.Intent
 import android.os.Looper
+import app.toque.core.machine.Accessory
+import app.toque.core.machine.Verdict
 import app.toque.machine.MachineClient
 import app.toque.machine.MachineService
 import app.toque.ui.MainActivity
@@ -17,6 +19,8 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import java.net.InetAddress
+import java.net.ServerSocket
 
 /**
  * L'interface meurt après avoir libéré le port (mise à jour en cours de téléchargement) ; le processus machine
@@ -66,6 +70,45 @@ class ResumePortAfterRestartTest {
         suspendThenDie()
         val after = MachineClient(app).apply { connect() }
         waitFor("liaison rétablie") { after.snapshot.ready }
+    }
+
+    @Test fun aRestartedInterfaceRecoversTheLastCommittedMode() {
+        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
+        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
+            service.onBind(Intent(app, MachineService::class.java)))
+        val before = MachineClient(app).apply { connect() }
+        waitFor("base simulée prête") { before.snapshot.ready }
+        val demoName = before.snapshot.transportName
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            var accepted = false
+            // Simulate a lost UI process: the service accepts the request, but nobody saves it.
+            before.reconfigureMode(Prefs.Mode.TWIN, "127.0.0.1", server.localPort) { accepted = it.ok }
+            waitFor("jumeau provisoire") {
+                accepted && before.snapshot.transportUp && before.snapshot.transportName.contains(":${server.localPort}")
+            }
+            var blocked: Verdict? = null
+            before.turboDown(Accessory.BLADE) { blocked = it }
+            waitFor("refus avant validation") { blocked != null }
+            assertTrue(blocked?.has("configuring") == true)
+            val after = MachineClient(app).apply { connect() }
+            waitFor("retour à la démo") { after.snapshot.ready && after.snapshot.transportName == demoName }
+        }
+    }
+
+    @Test fun aRestartedInterfaceRecoversTheLastCommittedBowlSettings() {
+        val service = Robolectric.buildService(MachineService::class.java).create().also { serviceController = it }.get()
+        shadowOf(app).setComponentNameAndServiceForBindService(ComponentName(app, MachineService::class.java),
+            service.onBind(Intent(app, MachineService::class.java)))
+        val before = MachineClient(app).apply { connect() }
+        waitFor("bol détecté") { before.snapshot.ready && before.snapshot.bowlDetected }
+        var accepted = false
+        before.reconfigureBowl(requireBowl = true, invertBowl = true) { accepted = it.ok }
+        waitFor("lecture inversée provisoire") { accepted && before.snapshot.ready && !before.snapshot.bowlDetected }
+        var denied: Verdict? = null
+        before.turboDown(Accessory.BLADE) { denied = it }
+        waitFor("refus avant validation") { denied?.has("configuring") == true }
+        val after = MachineClient(app).apply { connect() }
+        waitFor("lecture du bol rétablie") { after.snapshot.ready && after.snapshot.bowlDetected }
     }
 
     @Test fun thePortStaysFreeWhileTheOriginalAppHasIt() {
