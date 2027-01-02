@@ -1077,6 +1077,7 @@ differ, so compute countdowns from the moment the response arrived, not from `se
 | `endReason` | why it ended ("Terminé", "Arrêté", "Pause trop longue : programme annulé", fault text) |
 | `phaseIndex`, `phaseCount` | current phase; a manual job has 1 phase (only those are adjustable) |
 | `ferment` | `true` for a fermentation (the Connect's Yaourt program): a `MANUAL` job with one phase, blade stopped, lukewarm, that lasts hours (up to 12 h) and is not tuned like a manual cooking; show it as a program. Written only when `true`; absent on an older robot, where such a job is the only `MANUAL` one longer than 99 min |
+| `stopwatch` | `true` for a manual cooking started without a duration (setting « Durée au départ » on 0): show `elapsedMs`, which grows while `counting`; `totalMs` and `remainingMs` lead to the automatic stop. `totalMs` or `addMs` in `POST /api/machine/adjust` turns it into a countdown (`addMs`: that much more from now). Written only when `true`; an older phone shows the time left before the automatic stop |
 | `elapsedMs`, `totalMs`, `remainingMs` | job timer |
 | `speed`, `tempLevel`, `tempC`, `reverse` | current phase setting (level 0–19, °C from the robot's table) |
 | `accessory` | `BLADE` or `WHISK` |

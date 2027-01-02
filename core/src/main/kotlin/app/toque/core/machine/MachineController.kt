@@ -623,7 +623,9 @@ class MachineController(
     fun adjust(speed: Int? = null, temperatureLevel: Int? = null, direction: Direction? = null,
                totalMs: Long? = null, hotBlendConfirmed: Boolean = false,
                /** Smart, avec [temperatureLevel] : niveau de sa table (40 °C) ; null = celui de Toque. */
-               smartLevel: Int? = null): Verdict {
+               smartLevel: Int? = null,
+               /** Sans [totalMs] : un compte à rebours continue en chronomètre, depuis le début de la cuisson. */
+               stopwatch: Boolean = false): Verdict {
         val now = clock.nowMs()
         val j = job ?: return Verdict.refuse("idle", tr("Aucun programme"))
         if (j.ended || j.state == JobState.STOPPING) return Verdict.refuse("state", tr("Programme terminé"))
@@ -638,16 +640,21 @@ class MachineController(
             direction = Programs.manualDirection(newSpeed, direction ?: old.direction),
             smartLevel = if (temperatureLevel != null) smartLevel else old.smartLevel,
         )
-        val newTotal = totalMs ?: j.spec.totalMs
+        // Chronomètre : sa limite suit la vitesse ; une durée demandée en fait un compte à rebours.
+        val countUp = (j.spec.stopwatch || stopwatch) && totalMs == null
+        val newTotal = totalMs ?: if (countUp) SafetyPolicy.stopwatchMs(newSpeed) else j.spec.totalMs
         val spec = j.spec.copy(
             phases = listOf(Phase(s, newTotal)),
             totalMs = newTotal,
             hotBlendConfirmed = j.spec.hotBlendConfirmed || hotBlendConfirmed,
+            stopwatch = countUp,
         )
         val v = ArrayList(SafetyPolicy.checkJob(spec, actualTemp()))
         if (!codec.accepts(s.operation, s.speed, s.temperatureLevel, s.direction, s.program, s.smartLevel, s.programCelsius))
             v += Violation("unsupported", tr("Programme pas encore pris en charge sur ce robot"))
-        if (newTotal < j.totalElapsed + 1_000) v += Violation("past", tr("Durée déjà écoulée"))
+        if (newTotal < j.totalElapsed + 1_000) v += if (countUp)
+            Violation("too_long", tr("Durée maximale : %s", SafetyPolicy.formatDuration(newTotal)))
+            else Violation("past", tr("Durée déjà écoulée"))
         if (v.isNotEmpty()) return Verdict.refuse(v)
         j.spec = spec
         // Changement de sens, ou passage entre chauffe avec et sans mélange : par un arrêt confirmé.
@@ -1099,6 +1106,7 @@ class MachineController(
             accessory = j?.spec?.accessory?.name ?: Accessory.BLADE.name,
             hotBlendConfirmed = j?.spec?.hotBlendConfirmed ?: false,
             jobFerment = j?.spec?.ferment ?: false,
+            jobStopwatch = j?.spec?.stopwatch ?: false,
             turboActive = turboStartedAt != null,
             turboRemainingMs = turboStartedAt?.let { (Limits.MAX_MS_TURBO_PRESS - (now - it)).coerceIn(0, Limits.MAX_MS_TURBO_PRESS) } ?: 0,
             wireOperation = lastWire.operation.name,

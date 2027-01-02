@@ -124,6 +124,12 @@ data class JobSpec(
      * qui peut durer [Limits.MAX_MS_FERMENT]. Gardé par [SafetyPolicy.checkJob], réglages en cours compris.
      */
     val ferment: Boolean = false,
+    /**
+     * Cuisson manuelle sans durée choisie : l'écran montre le temps écoulé au lieu du temps restant. [totalMs]
+     * reste une vraie limite, la durée maximale de cette vitesse ([SafetyPolicy.stopwatchMs]) : le robot
+     * s'arrête de lui-même si personne ne le fait.
+     */
+    val stopwatch: Boolean = false,
 ) {
     /** Programme à étapes de l'appli d'origine du Smart : chaque phase est une trame capturée. */
     val capturedSteps: Boolean get() = phases.size > 1 && phases.all { it.setting.program != null }
@@ -320,6 +326,9 @@ object SafetyPolicy {
         }
     }
 
+    /** Chronomètre : au bout de combien de temps il s'arrête de lui-même à cette vitesse. */
+    fun stopwatchMs(speed: Int): Long = if (speed > 6) Limits.MAX_MS_HIGH_SPEED else Limits.MAX_MS_DEFAULT
+
     fun checkJob(spec: JobSpec, actualTemperatureC: Int?): List<Violation> {
         val v = ArrayList<Violation>()
         if (spec.phases.isEmpty()) v += Violation("no_phase", tr("Programme vide"))
@@ -343,6 +352,9 @@ object SafetyPolicy {
         if (spec.ferment && (spec.kind != JobKind.MANUAL || spec.phases.size != 1 || spec.phases.any {
                 it.setting.speed != 0 || !it.setting.heated || it.setting.temperatureC > Limits.MAX_C_FERMENT }))
             v += Violation("ferment", tr("Fermentation : lame à l'arrêt, %d °C maximum", Limits.MAX_C_FERMENT))
+        // Chronomètre : une cuisson manuelle ordinaire, rien d'autre.
+        if (spec.stopwatch && (spec.kind != JobKind.MANUAL || spec.phases.size != 1 || spec.ferment))
+            v += Violation("program", tr("Programme incohérent"))
         val max = maxDurationMs(spec)
         if (spec.totalMs > max) v += Violation("too_long", tr("Durée maximale : %s", formatDuration(max)))
         for (p in spec.phases) {

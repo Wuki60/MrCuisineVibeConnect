@@ -273,7 +273,10 @@ distributions pas encore essayées.
   1 min), l'appli d'origine (1 s, 10 s, 30 s, 1 min) ou un pas fin (*Réglages › Molette et sons › Pas
   de la durée*). Toque peut ouvrir directement sur la cuisson manuelle, comme l'appli d'origine
   (*Réglages › Écran › Démarrage*), qui a un bouton Balance ; après une cuisson, OK peut remettre le
-  réglage d'ouverture (*Réglages › Cuisson › Cuisson manuelle*, coupé par défaut). Sur le Connect, **la
+  réglage d'ouverture (*Réglages › Cuisson › Cuisson manuelle*, coupé par défaut).
+  *Durée au départ*, au même endroit, choisit la durée à l'ouverture ; 0 en fait un **chronomètre** : « Démarrer » montre le temps
+  écoulé, et le robot s'arrête de lui-même à sa durée maximale (99 min, 15 min au-dessus de la vitesse 6).
+  Sur le Connect, **la
   vapeur commence par un préchauffage**, comme l'appli d'origine : son temps ne compte qu'une fois
   l'eau à ébullition (95 °C mesurés, 10 min au plus), la température du bol s'affiche en attendant, et
   le préchauffage peut être passé (*Passer le préchauffage*) ou coupé (*Réglages › Cuisson*). L'écran

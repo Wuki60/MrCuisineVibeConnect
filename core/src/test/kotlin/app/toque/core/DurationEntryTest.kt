@@ -28,6 +28,15 @@ class DurationEntryTest {
         assertEquals("00:07", typed(0, 7).display)
     }
 
+    @Test fun aLoneZeroCountsOnlyWhenItMeansSomething() {
+        val z = DurationEntry(zero = true)
+        assertTrue(z.isEmpty)
+        assertEquals(false, z.type(0).isEmpty)
+        assertEquals(0, z.type(0).type(0).totalSeconds)
+        assertEquals("00:45", z.type(0).type(4).type(5).display)
+        assertTrue(z.type(0).back().isEmpty)
+    }
+
     @Test fun backspaceRemovesTheLastDigit() {
         assertEquals("00:13", typed(1, 3, 0).back().display)
         assertTrue(DurationEntry().back().isEmpty)

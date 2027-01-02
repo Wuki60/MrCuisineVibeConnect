@@ -59,6 +59,8 @@ data class Snapshot(
     val hotBlendConfirmed: Boolean = false,
     /** Fermentation en cours (yaourt) : sa durée maximale est [Limits.MAX_MS_FERMENT], pas 99 min. */
     val jobFerment: Boolean = false,
+    /** Chronomètre ([JobSpec.stopwatch]) : on montre [elapsedMs] ; [remainingMs] mène à l'arrêt automatique. */
+    val jobStopwatch: Boolean = false,
     /**
      * Préchauffage de la vapeur en cours (Connect) : [remainingMs] reste la durée de cuisson entière,
      * qui partira à sa fin ; [preheatElapsedMs] dit depuis combien de temps il chauffe.
@@ -92,6 +94,8 @@ data class Snapshot(
         !motorOn && !bladeMoving && !turboActive && !standby
     /** La base ne pèse pas en ce moment : 0 g rendu lame en marche (Connect). Le Smart, qui pèse en mélangeant, garde son poids. */
     val weightMissing: Boolean get() = weightG == 0 && (motorOn || bladeMoving || turboActive)
+    /** Le temps à montrer : ce qui reste, ou, au chronomètre, les secondes entières écoulées. */
+    val shownMs: Long get() = if (jobStopwatch) elapsedMs / 1000 * 1000 else remainingMs
     val hot: Boolean get() = hasSample && actualTempC >= Limits.HOT_C
 
     /**
@@ -121,6 +125,7 @@ data class Snapshot(
         "waitingStop" to waitingStop, "jobSpeed" to jobSpeed, "jobTempLevel" to jobTempLevel,
         "jobTempC" to jobTempC, "jobProgram" to jobProgram,
         "jobReverse" to jobReverse, "accessory" to accessory, "hotBlendConfirmed" to hotBlendConfirmed, "jobFerment" to jobFerment,
+        "jobStopwatch" to jobStopwatch,
         "preheating" to preheating, "preheatElapsedMs" to preheatElapsedMs,
         "turboActive" to turboActive, "turboRemainingMs" to turboRemainingMs, "wireOperation" to wireOperation, "wireSpeed" to wireSpeed,
         "wireTempLevel" to wireTempLevel, "txHex" to txHex, "txFrames" to txFrames,
@@ -150,6 +155,7 @@ data class Snapshot(
                 jobTempC = i("jobTempC"), jobProgram = s("jobProgram"),
                 jobReverse = b("jobReverse"), accessory = s("accessory").ifEmpty { Accessory.BLADE.name },
                 hotBlendConfirmed = b("hotBlendConfirmed"), jobFerment = b("jobFerment"),
+                jobStopwatch = b("jobStopwatch"),
                 preheating = b("preheating"), preheatElapsedMs = l("preheatElapsedMs"), turboActive = b("turboActive"),
                 turboRemainingMs = l("turboRemainingMs"),
                 wireOperation = s("wireOperation"), wireSpeed = i("wireSpeed"), wireTempLevel = i("wireTempLevel"),

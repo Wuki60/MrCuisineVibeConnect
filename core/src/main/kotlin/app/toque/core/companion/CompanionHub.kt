@@ -658,7 +658,7 @@ class CompanionHub(
     }
 
     private fun jobSummary(s: Snapshot): String = buildString {
-        append(SafetyPolicy.formatDuration(s.totalMs))
+        append(if (s.jobStopwatch) tr("Chronomètre") else SafetyPolicy.formatDuration(s.totalMs))
         if (s.kind == JobKind.MANUAL && s.phaseCount == 1) {
             if (s.jobTempLevel > 0) append(" · ").append(s.jobTempC).append(" °C")
             append(" · ").append(if (s.jobSpeed == 0) tr("sans mélange") else tr("vitesse %d", s.jobSpeed))
@@ -1281,7 +1281,12 @@ class CompanionHub(
         if (s.hot && newSpeed >= 4 && (speedChange || directionChange))
             return no(Permission.no(SafetyPolicy.HOT_BLEND, tr("Contenu chaud : changez la vitesse sur le robot")))
         val t = totalSent
-        val base = if (t != null && t.generation == generation && s.totalMs == t.before) t.after else s.totalMs
+        val base = when {
+            t != null && t.generation == generation && s.totalMs == t.before -> t.after
+            // Chronomètre : « + 1 min » veut dire encore une minute à partir de maintenant.
+            s.jobStopwatch -> s.elapsedMs
+            else -> s.totalMs
+        }
         val total = when {
             req.totalMs != null -> req.totalMs
             req.addMs != null -> base + req.addMs
@@ -1368,7 +1373,7 @@ class CompanionHub(
             JobWire(s.jobKind, runCatching { JobKind.valueOf(s.jobKind).label }.getOrElse { s.jobKind }, s.jobLabel,
                 s.jobState, s.state == JobState.RUNNING && !s.preheating, s.endReason, s.phaseIndex, s.phaseCount, s.elapsedMs, s.totalMs,
                 s.remainingMs, s.jobSpeed, s.jobTempLevel, s.jobTempC, s.jobReverse, s.accessory,
-                s.hotBlendConfirmed, jobStartedAt, s.waitingStop, pause, s.jobFerment, s.preheating)
+                s.hotBlendConfirmed, jobStartedAt, s.waitingStop, pause, s.jobFerment, s.preheating, s.jobStopwatch)
         }
         val sess = session?.let { sessionWire(it, sessionStartedAt) }
         val left = if (session == null) suspended?.let { sessionWire(it, suspendedStartedAt) } else null

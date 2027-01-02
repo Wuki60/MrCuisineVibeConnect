@@ -25,6 +25,8 @@ data class ManualLimits(
     val heatNoStir: Boolean = true,
     /** Pas de la durée à chaque cran de la molette ou appui sur +/− (réglage « Pas de la durée »). */
     val durationSteps: DurationSteps = DurationSteps.TOQUE,
+    /** Une durée de 0 est permise et lance un chronomètre ([JobSpec.stopwatch]) : réglage « Durée au départ » du robot. */
+    val stopwatch: Boolean = false,
 ) {
     fun maxSpeed(accessory: Accessory): Int = if (accessory == Accessory.WHISK) whiskMaxSpeed else accessory.maxSpeed
 
@@ -89,8 +91,15 @@ data class ManualSettings(
     val maxSeconds: Int get() = if (speed > limits.highSpeedAbove) limits.maxSecondsHighSpeed else limits.maxSeconds
 
     /** Durée suivante (+1) ou précédente (−1), sur la grille choisie ([ManualLimits.durationSteps]) ; par défaut 5 s sous la minute, 30 s sous 10 min, puis 1 min. */
-    fun nextSeconds(s: Int, dir: Int): Int =
-        limits.durationSteps.next(s, dir).coerceIn(limits.minSeconds, maxSeconds)
+    fun nextSeconds(s: Int, dir: Int): Int {
+        val next = limits.durationSteps.next(s, dir)
+        // Sous la durée minimale : le chronomètre, s'il est permis.
+        if (dir < 0 && limits.stopwatch && next < limits.minSeconds) return 0
+        return next.coerceIn(limits.minSeconds, maxSeconds)
+    }
+
+    /** Pas de durée choisie : la cuisson part avec un chronomètre. */
+    val isStopwatch: Boolean get() = limits.stopwatch && seconds == 0
 
     /** Un cran de plus ([dir] = 1) ou de moins (−1) sur la carte [card] : 0 durée, 1 température, 2 vitesse. */
     fun change(card: Int, dir: Int): Edit {
@@ -159,6 +168,7 @@ data class ManualSettings(
      * cette vitesse), avec le message qui le dit. Hors de la grille des pas : la valeur est prise telle quelle.
      */
     fun withSeconds(s: Int): Edit = when {
+        s == 0 && limits.stopwatch -> Edit(copy(seconds = 0))
         s < limits.minSeconds -> Edit(copy(seconds = limits.minSeconds),
             listOf(tr("Durée minimale : %s", SafetyPolicy.formatDuration(limits.minSeconds * 1000L))))
         s > maxSeconds -> Edit(copy(seconds = maxSeconds),
@@ -258,7 +268,8 @@ data class ManualSettings(
     val direction: Direction get() = if (reverse) Direction.COUNTER_CLOCKWISE else Direction.CLOCKWISE
 
     fun spec(hotBlendConfirmed: Boolean = false, label: String = JobKind.MANUAL.label): JobSpec =
-        Programs.manual(speed, tempLevel, direction, seconds * 1000L, accessory, hotBlendConfirmed, label, smartLevel = smartLevel)
+        Programs.manual(speed, tempLevel, direction, if (isStopwatch) SafetyPolicy.stopwatchMs(speed) else seconds * 1000L,
+            accessory, hotBlendConfirmed, label, smartLevel = smartLevel).copy(stopwatch = isStopwatch)
 
     /** Ce qui s'oppose au démarrage, mixage à chaud compris ([bowlC] : température du bol, null si inconnue). */
     fun violations(bowlC: Int?): List<Violation> = SafetyPolicy.checkJob(spec(), bowlC)
@@ -270,7 +281,7 @@ data class ManualSettings(
     fun outOfBounds(): Violation? = when {
         speed !in 0..10 -> Violation("speed_range", tr("Vitesse hors plage (0 à 10)"))
         tempLevel !in 0 until Mcc.TEMPERATURE_LEVELS.size -> Violation("temp_range", tr("Température hors table"))
-        seconds < limits.minSeconds -> Violation("too_short", tr("Durée trop courte"))
+        seconds < limits.minSeconds && !isStopwatch -> Violation("too_short", tr("Durée trop courte"))
         seconds > maxSeconds -> Violation("too_long", tr("Durée maximale : %s", SafetyPolicy.formatDuration(maxSeconds * 1000L)))
         speed == 0 && tempLevel == 0 -> Violation("speed_min", tr("Vitesse minimale : 1"))
         speed == 0 && !limits.heatNoStir -> Violation("speed_min", tr("Vitesse minimale : 1"))

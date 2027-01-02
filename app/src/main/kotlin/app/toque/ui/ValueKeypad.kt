@@ -36,13 +36,14 @@ class ValueKeypad private constructor(
         fun clear(): Input
     }
 
-    private class Time(val e: DurationEntry = DurationEntry()) : Input {
+    private class Time(val e: DurationEntry) : Input {
         override val isEmpty get() = e.isEmpty
         override val text get() = e.display
         override val value get() = if (e.isEmpty) null else e.totalSeconds
         override fun type(d: Int) = Time(e.type(d))
         override fun back() = Time(e.back())
-        override fun clear() = Time()
+        // Là où 0 veut dire chronomètre, « Effacer » le met : 00:00 s'affiche et se valide.
+        override fun clear() = Time(DurationEntry(if (e.zero) "0" else "", e.zero))
     }
 
     private class Number(val e: NumberEntry, val unit: String) : Input {
@@ -122,10 +123,13 @@ class ValueKeypad private constructor(
 
     companion object {
         /** La durée, actuellement [current] s ; [onDone] reçoit la durée tapée (s), non bornée. */
-        fun time(a: MainActivity, current: Int, minSeconds: Int, maxSeconds: Int, onDone: (Int) -> Unit) =
+        fun time(a: MainActivity, current: Int, minSeconds: Int, maxSeconds: Int, stopwatch: Boolean = false, onDone: (Int) -> Unit) =
             ValueKeypad(a, tr("Durée"), Icon.Kind.CLOCK, Ui.clock(current * 1000L),
-                tr("De %s à %s", SafetyPolicy.formatDuration(minSeconds * 1000L), SafetyPolicy.formatDuration(maxSeconds * 1000L)),
-                Time(), onDone).show()
+                SafetyPolicy.formatDuration(minSeconds * 1000L).let { min ->
+                    val max = SafetyPolicy.formatDuration(maxSeconds * 1000L)
+                    if (stopwatch) tr("De %s à %s, 0 : chronomètre", min, max) else tr("De %s à %s", min, max)
+                },
+                Time(DurationEntry(zero = stopwatch)), onDone).show()
 
         /** La température, actuellement [currentC] °C (0 : sans chauffe) ; [onDone] reçoit les °C tapés. */
         fun temperature(a: MainActivity, currentC: Int, lowestC: Int, highestC: Int, onDone: (Int) -> Unit) =

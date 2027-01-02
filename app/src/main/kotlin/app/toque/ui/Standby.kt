@@ -365,7 +365,7 @@ class Standby(private val a: MainActivity, private val root: FrameLayout) {
             set(it, if (job) s.jobLabel else "")
             it.visibility = if (job && s.jobLabel.isNotEmpty()) View.VISIBLE else View.GONE
         }
-        clock?.let { set(it, if (job) Ui.clock(s.remainingMs) else WallClock.text()) }
+        clock?.let { set(it, if (job) Ui.clock(s.shownMs) else WallClock.text()) }
         val temp = s.actualTempC
         hot?.let {
             set(it, if (temp >= 50) tr("Bol chaud : %d °C", temp) else "")

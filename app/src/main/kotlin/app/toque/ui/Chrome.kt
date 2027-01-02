@@ -544,6 +544,7 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             Ui.setText(state, tr("Relâchez pour arrêter"))
             state.setTextColor(Ui.TEXT2)
             progress.color = Ui.WARN
+            progress.visibility = View.VISIBLE
             // Le temps qu'il reste à l'appui (3 s au plus), et la barre qui se vide avec lui.
             turboEndsAt = SystemClock.uptimeMillis() + s.turboRemainingMs
             showTurbo(s.turboRemainingMs)
@@ -577,9 +578,11 @@ class MachineBar(private val a: MainActivity) : FrameLayout(a) {
             else -> Ui.TEXT2
         }
         if (state.currentTextColor != stCol) state.setTextColor(stCol)
-        Ui.setText(time, if (st == JobState.FINISHED) "00:00" else Ui.clock(s.remainingMs))
+        Ui.setText(time, if (st == JobState.FINISHED && !s.jobStopwatch) "00:00" else Ui.clock(s.shownMs))
         // Seulement quand le temps décompte vraiment : pas pendant un préchauffage, une pause ou un arrêt.
-        showEnd(if (st == JobState.RUNNING && !s.preheating && !s.waitingStop) s.remainingMs else -1L)
+        showEnd(if (st == JobState.RUNNING && !s.preheating && !s.waitingStop && !s.jobStopwatch) s.remainingMs else -1L)
+        // Chronomètre : pas de fin prévue, donc pas de barre qui se remplit.
+        progress.visibility = if (s.jobStopwatch) View.INVISIBLE else View.VISIBLE
         progress.progress = if (s.totalMs > 0) s.elapsedMs.toFloat() / s.totalMs else 0f
         progress.color = if (s.jobTempLevel > 0) Ui.ACCENT else Ui.COOL
         Ui.setText(Ui.chipText(speedChip), when {
