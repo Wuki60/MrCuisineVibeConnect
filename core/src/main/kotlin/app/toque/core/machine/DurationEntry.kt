@@ -6,18 +6,21 @@ package app.toque.core.machine
  * (99:59). Des secondes au-delà de 59 comptent comme des secondes (0:90 → 1 min 30) : la valeur lue
  * est toujours `minutes × 60 + secondes`. Rien n'est borné ici : [ManualSettings.withSeconds] s'en charge.
  */
-data class DurationEntry(val digits: String = "") {
+data class DurationEntry(val digits: String = "",
+    /** Un « 0 » tapé seul compte (le chronomètre) ; sinon il est ignoré, comme tout zéro en tête. */
+    val zero: Boolean = false) {
     init { require(digits.length <= MAX_DIGITS && digits.all { it in '0'..'9' }) }
 
     /** Ajoute le chiffre [d] (0 à 9) ; sans effet une fois quatre chiffres tapés, ou pour un 0 en tête. */
     fun type(d: Int): DurationEntry {
         require(d in 0..9)
-        if (digits.length >= MAX_DIGITS || digits.isEmpty() && d == 0) return this
-        return DurationEntry(digits + d)
+        if (digits == "0") return copy(digits = d.toString())
+        if (digits.length >= MAX_DIGITS || digits.isEmpty() && d == 0 && !zero) return this
+        return copy(digits = digits + d)
     }
 
     /** Efface le dernier chiffre tapé. */
-    fun back(): DurationEntry = DurationEntry(digits.dropLast(1))
+    fun back(): DurationEntry = copy(digits = digits.dropLast(1))
 
     val isEmpty: Boolean get() = digits.isEmpty()
 

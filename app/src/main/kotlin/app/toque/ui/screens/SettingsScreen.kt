@@ -23,7 +23,10 @@ import app.toque.companion.LanAddress
 import app.toque.companion.RobotCompanion
 import app.toque.core.i18n.I18n
 import app.toque.core.i18n.tr
+import app.toque.core.machine.ManualLimits
+import app.toque.core.machine.ManualSettings
 import app.toque.core.machine.RootShell
+import app.toque.core.machine.SafetyPolicy
 import app.toque.core.machine.Snapshot
 import app.toque.core.robot.Feature
 import app.toque.core.robot.RobotProfiles
@@ -49,6 +52,7 @@ import app.toque.ui.Screen
 import app.toque.ui.Sounds
 import app.toque.ui.Ui
 import app.toque.ui.UpdateFlow
+import app.toque.ui.ValueKeypad
 import app.toque.update.Updater
 
 /**
@@ -751,6 +755,25 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
     }
 
     private fun cookingPage(p: LinearLayout) {
+        // Cuisson manuelle : durée à l'ouverture, et remettre le réglage d'ouverture après une cuisson.
+        group(p, tr("Cuisson manuelle"))
+        fun startText() = a.prefs.manualStartSeconds.let { if (it == 0) tr("0 · chronomètre") else SafetyPolicy.formatDuration(it * 1000L) }
+        lateinit var startButton: LinearLayout
+        startButton = Ui.button(c, startText(), Ui.Style.SECONDARY, Icon.Kind.CLOCK, height = 52, textSize = 18f) {
+            val limits = ManualLimits(stopwatch = true)
+            ValueKeypad.time(a, a.prefs.manualStartSeconds, limits.minSeconds, limits.maxSeconds, stopwatch = true) { typed ->
+                val e = ManualSettings(limits = limits).withSeconds(typed)
+                e.messages.forEach { a.toast(it) }
+                a.prefs.manualStartSeconds = e.settings.seconds
+                Ui.chipText(startButton).text = startText()
+            }
+        }
+        p.addView(setting(Ui.text(c, tr("Durée au départ"), 18f, Ui.TEXT), startButton), Ui.lp(t = 8))
+        p.addView(hint(tr("La durée affichée à l'ouverture de la cuisson manuelle. À 0, « Démarrer » lance un chronomètre qui montre depuis combien de temps le robot tourne ; il s'arrête de lui-même à la durée maximale : 99 min, ou 15 min au-dessus de la vitesse 6.")), Ui.lp(t = 4, b = 8))
+        line(p)
+        p.addView(toggle(tr("Réinitialiser après cuisson manuelle"), a.prefs.resetManualAfterCook) { a.prefs.resetManualAfterCook = it }, Ui.lp(t = 8))
+        p.addView(hint(tr("Après une cuisson manuelle, le bouton OK remet la durée, la température et la vitesse à leur réglage d'ouverture.")), Ui.lp(t = 4, b = 8))
+
         group(p, tr("Pendant une recette"))
         p.addView(toggle(tr("Enchaîner les étapes machine des recettes"), a.prefs.chainSteps) { a.prefs.chainSteps = it }, Ui.lp(t = 8))
         p.addView(hint(tr("Les réglages qui se suivent sans geste à faire entre eux partent ensemble d'un seul appui sur Lancer : la lame passe directement à la vitesse et à la température suivantes.")),
@@ -804,11 +827,6 @@ class SettingsScreen(a: MainActivity, private val startOn: Family? = null) : Scr
         bowl.addView(bowlState, LinearLayout.LayoutParams(0, Ui.WRAP, 1f))
         bowl.addView(button, Ui.lp(Ui.WRAP, Ui.WRAP, l = 16))
         p.addView(bowl, Ui.lp(t = 2, b = 8))
-
-        // Cuisson manuelle : remettre le réglage d'ouverture après une cuisson.
-        group(p, tr("Cuisson manuelle"))
-        p.addView(toggle(tr("Réinitialiser après cuisson manuelle"), a.prefs.resetManualAfterCook) { a.prefs.resetManualAfterCook = it }, Ui.lp(t = 8))
-        p.addView(hint(tr("Après une cuisson manuelle, le bouton OK remet la durée, la température et la vitesse à leur réglage d'ouverture.")), Ui.lp(t = 4, b = 8))
 
         // Programmes affichés (#130) et leur ordre : au moins un reste visible, ▲ ▼ déplacent d'un cran.
         group(p, tr("Programmes"))

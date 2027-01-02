@@ -260,6 +260,8 @@ distributions not tested yet.
   30 s, 1 min) or a fine one (*Settings › Knob and sounds › Time step*). Toque can open straight on
   manual cooking, like the stock app (*Settings › Screen › Startup*), which has a Scale button; after a
   cooking, OK can put back the opening setting (*Settings › Cooking › Manual cooking*, off by default).
+  *Starting duration*, in the same place, sets the duration it opens on; 0 makes it a **stopwatch**: Start shows the elapsed time, and the
+  robot stops by itself at its maximum duration (99 min, 15 min above speed 6).
   On the Connect, **steaming starts with a preheat**, like the stock app: its time only counts once
   the water boils (95 °C measured, 10 min at most), the bowl temperature shows meanwhile, and the
   preheat can be skipped (*Skip preheat*) or turned off (*Settings › Cooking*). The Programs screen

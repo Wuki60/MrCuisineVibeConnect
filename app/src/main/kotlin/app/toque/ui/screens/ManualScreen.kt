@@ -50,10 +50,20 @@ class ManualScreen(
     // Le même départ que l'éditeur d'étape du téléphone (StepSettings.manualStart) : température de la
     // table juste en dessous, vitesse 0 seulement avec une température et si le robot le permet.
     private val manualLimits = ManualLimits(temperaturesC = caps.temperaturesC, heatNoStir = caps.has(Feature.HEAT_NO_STIR),
-        durationSteps = DurationSteps.of(a.prefs.durationSteps))
+        durationSteps = DurationSteps.of(a.prefs.durationSteps),
+        // Une étape de recette a toujours une durée.
+        stopwatch = a.prefs.manualStartSeconds == 0 && onPick == null)
+    /**
+     * Pendant une cuisson : un compte à rebours ne redescend pas jusqu'au chronomètre. Qui le raccourcit veut
+     * l'arrêter bientôt, pas le laisser tourner jusqu'à la durée maximale.
+     */
+    private val countdownLimits = manualLimits.copy(stopwatch = false)
+    private val stopwatchLimits = manualLimits.copy(stopwatch = true)
+    private fun limitsFor(seconds: Int) = if (seconds == 0) stopwatchLimits else manualLimits
     /** Pendant un yaourt suivi ici : sa durée maximale (12 h), sinon toucher un réglage le ramènerait à 99 min. */
     private val fermentLimits = manualLimits.copy(maxSeconds = (Limits.MAX_MS_FERMENT / 1000).toInt())
     private var set = app.toque.core.recipes.StepSettings.manualStart(preset, manualLimits)
+        .let { if (preset == null && onPick == null) it.withSeconds(a.prefs.manualStartSeconds).settings else it }
     /** Réglage d'ouverture, pour le remettre après une cuisson manuelle. */
     private val initialSet = set
     private val seconds get() = set.seconds
@@ -150,7 +160,11 @@ class ManualScreen(
         return root
     }
 
-    private fun change(card: Int, dir: Int) = applyEdit(card, set.change(card, dir))
+    private fun change(card: Int, dir: Int) = applyEdit(card,
+        // Chronomètre en marche : + ou − sur la durée repasse en compte à rebours, encore une minute.
+        if (card == ManualSettings.CARD_TIME && following && set.isStopwatch)
+            ManualSettings.Edit(set.copy(seconds = 60, limits = countdownLimits))
+        else set.change(card, dir))
 
     /**
      * Le pavé numérique d'une carte déjà choisie (0 durée, 1 température, 2 vitesse) : la valeur tapée est
@@ -158,12 +172,22 @@ class ManualScreen(
      */
     private fun typeValue(card: Int) {
         when (card) {
-            0 -> ValueKeypad.time(a, seconds, set.limits.minSeconds, set.maxSeconds) { applyEdit(0, set.withSeconds(it)) }
+            0 -> ValueKeypad.time(a, if (following && set.isStopwatch) (a.snapshot.shownMs / 1000).toInt() else seconds,
+                set.limits.minSeconds, set.maxSeconds, canCountUp()) { applyEdit(0, typedSeconds(it)) }
             1 -> ValueKeypad.temperature(a, set.tempC, set.limits.temperaturesC.first(), set.limits.temperaturesC.last()) {
                 applyEdit(1, set.withTypedCelsius(it))
             }
             else -> ValueKeypad.speed(a, speed, set.speedRange) { applyEdit(2, set.withTypedSpeed(it)) }
         }
+    }
+
+    /** 0 tapé au pavé lance (ou relance) le chronomètre, sauf pour une étape de recette ou un yaourt, qui ont une durée. */
+    private fun canCountUp(): Boolean = onPick == null && !(following && a.snapshot.jobFerment)
+
+    private fun typedSeconds(s: Int): ManualSettings.Edit = when {
+        s == 0 && canCountUp() -> ManualSettings.Edit(set.copy(seconds = 0, limits = stopwatchLimits))
+        following -> set.copy(limits = set.limits.copy(stopwatch = false)).withSeconds(s)
+        else -> set.copy(limits = manualLimits).withSeconds(s)
     }
 
     private fun applyEdit(card: Int, e: ManualSettings.Edit) {
@@ -236,7 +260,8 @@ class ManualScreen(
         if (!s.jobActive || s.kind?.name != "MANUAL") return
         // Seuls les réglages touchés ici partent ; la durée n'est renvoyée que si elle a été modifiée :
         // changer la vitesse ne relance pas le minuteur.
-        val total: Long? = if (timeEdited) s.elapsedMs + seconds * 1000L else null
+        val total: Long? = if (timeEdited && !set.isStopwatch) s.elapsedMs + seconds * 1000L else null
+        val countUp = timeEdited && set.isStopwatch
         val sp = if (touchedSpeed) speed else null
         val tl = if (touchedTemp) tempLevel else null
         val rv = if (touchedDir) reverse else null
@@ -244,19 +269,19 @@ class ManualScreen(
         touchedSpeed = false
         touchedTemp = false
         touchedDir = false
-        if (sp == null && tl == null && rv == null && total == null) return
+        if (sp == null && tl == null && rv == null && total == null && !countUp) return
         // Smart, 40 °C : le niveau de sa table part avec la température.
         val sl = if (tl != null) smartLevel else null
         // L'instantané qui suivra la réponse porte le réglage : les cartes l'attendent encore un peu.
         ownTargetUntil = maxOf(ownTargetUntil, SystemClock.uptimeMillis() + 1_500)
-        a.machine.adjust(sp, tl, rv, total, s.hotBlendConfirmed, sl) { v ->
+        a.machine.adjust(sp, tl, rv, total, s.hotBlendConfirmed, sl, countUp) { v ->
             if (!v.ok && v.has(SafetyPolicy.HOT_BLEND)) {
                 // La confirmation envoie le réglage demandé à l'ouverture de la fenêtre, quoi qu'il arrive entre-temps.
                 val shown = sp ?: a.snapshot.jobSpeed
                 val q = if (RobotProfiles.active.capabilities.measuresTemperature) tr("Le bol est à %d °C. Passer à la vitesse %d ?", a.snapshot.actualTempC, shown)
                     else tr("Ce robot ne mesure pas toujours la température du bol : Toque considère le contenu comme chaud. Passer à la vitesse %d ?", shown)
                 a.confirmForJob(tr("Contenu chaud"), q, tr("Confirmer")) {
-                    a.machine.adjust(sp, tl, rv, total, true, sl) { a.refusal(it) }
+                    a.machine.adjust(sp, tl, rv, total, true, sl, countUp) { a.refusal(it) }
                 }
                 resync()
             } else {
@@ -273,9 +298,16 @@ class ManualScreen(
         onSnapshot(a.snapshot)
     }
 
+    /** Carte Durée au chronomètre : 00:00 au départ, puis le temps écoulé (en minutes au-delà d'une heure, pour tenir sur une ligne). */
+    private fun showStopwatch(s: Snapshot) {
+        val t = if (following && s.jobStopwatch) s.shownMs / 1000 else 0L
+        timeCard.set(String.format("%02d:%02d", t / 60, t % 60), "", if (following) tr("écoulé") else tr("Chronomètre"))
+    }
+
     private fun refresh() {
         val maxS = if (speed > 6) "max 15 min" else "max 99 min"
-        timeCard.set(Ui.clock(seconds * 1000L), "", if (live && !pendingEdit) tr("restant") else maxS)
+        if (set.isStopwatch) showStopwatch(a.snapshot)
+        else timeCard.set(Ui.clock(seconds * 1000L), "", if (live && !pendingEdit) tr("restant") else maxS)
         if (tempLevel == 0) tempCard.set("—", "", tr("Sans chauffe"), Ui.TEXT2)
         else {
             val t = tempC
@@ -347,21 +379,29 @@ class ManualScreen(
             // affiche le temps restant.
             val remaining = ((s.remainingMs + 999) / 1000).toInt().coerceAtLeast(1)
             val acc = runCatching { Accessory.valueOf(s.accessory) }.getOrElse { accessory }
-            val job = set.copy(seconds = remaining, speed = s.jobSpeed, reverse = s.jobReverse, accessory = acc,
-                limits = if (s.jobFerment) fermentLimits else manualLimits)
+            val job = set.copy(seconds = if (s.jobStopwatch) 0 else remaining, speed = s.jobSpeed, reverse = s.jobReverse, accessory = acc,
+                limits = if (s.jobFerment) fermentLimits else if (s.jobStopwatch) stopwatchLimits else countdownLimits)
                 .withCelsius(if (s.jobTempLevel > 0) s.jobTempC else 0)
-            if (!startedHere) configuredSeconds = (s.totalMs / 1000).toInt().coerceIn(ManualLimits.MIN_SECONDS, job.maxSeconds)
+            if (!startedHere) configuredSeconds = if (s.jobStopwatch) 0
+                else (s.totalMs / 1000).toInt().coerceIn(ManualLimits.MIN_SECONDS, job.maxSeconds)
             if (job != set || !wasFollowing) {
                 val onlyTime = job.copy(seconds = seconds) == set
                 set = job
                 if (onlyTime) timeCard.set(Ui.clock(seconds * 1000L), "", tr("restant")) else refresh()
-            }
+            } else if (s.jobStopwatch) showStopwatch(s)
         }
         if (wasLive && !live && !manualJob) {
-            set = set.copy(seconds = configuredSeconds.coerceAtMost(manualLimits.maxSeconds), limits = manualLimits)
+            set = set.copy(seconds = configuredSeconds.coerceAtMost(manualLimits.maxSeconds), limits = limitsFor(configuredSeconds))
             refresh()
         }
-        if (wasFollowing && !following) startedHere = false
+        if (wasFollowing && !following) {
+            startedHere = false
+            // Les bornes d'avant la cuisson reviennent.
+            if (set.limits != limitsFor(seconds)) {
+                set = set.copy(limits = limitsFor(seconds))
+                refresh()
+            }
+        }
         wasLive = live
         wasFollowing = following
         val busy = s.busy

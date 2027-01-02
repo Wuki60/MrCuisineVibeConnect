@@ -41,7 +41,7 @@ object RobotStatus {
         "target_temperature" to (if (s.busy) s.targetTempC else 0).toString(),
         "speed" to (if (s.busy) s.speedLevel else 0).toString(),
         "weight" to s.weightG.toString(),
-        "remaining" to (if (s.busy) (s.remainingMs + 999) / 1000 else 0).toString(),
+        "remaining" to (if (s.busy && !s.jobStopwatch) (s.remainingMs + 999) / 1000 else 0).toString(),
         "lid" to (if (s.lidOpen) "ON" else "OFF"),
         "fault" to (if (s.hasFault) s.faultMessage.ifEmpty { s.faultCode } else "none"),
     )

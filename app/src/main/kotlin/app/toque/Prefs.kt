@@ -145,6 +145,8 @@ class Prefs(context: Context) {
     var startManual: Boolean by boolPref("startManual", false)
     /** Après une cuisson manuelle, OK remet durée, température et vitesse à leur réglage d'ouverture. */
     var resetManualAfterCook: Boolean by boolPref("resetManualAfterCook", false)
+    /** Durée (s) à l'ouverture de la cuisson manuelle ; 0 : « Démarrer » lance un chronomètre. */
+    var manualStartSeconds: Int by intPref("manualStartSeconds", 60)
     /** Un téléphone appairé peut lancer une cuisson manuelle (Réglages › Compagnon). */
     var remoteStart: Boolean by boolPref("remoteStart", true)
     /** Recettes : tare automatique en arrivant sur une étape de pesée. */

@@ -368,13 +368,19 @@ data class JobWire(
      * durée de cuisson entière, qui ne décompte pas encore ([counting] faux). Écrit seulement quand c'est vrai.
      */
     val preheating: Boolean = false,
+    /**
+     * Chronomètre : cuisson manuelle sans durée choisie. Montrer [elapsedMs], qui avance avec [counting] ;
+     * [remainingMs] mène à l'arrêt automatique. Une durée envoyée en fait un compte à rebours. Écrit seulement quand c'est vrai.
+     */
+    val stopwatch: Boolean = false,
 ) {
     fun toMap(): Map<String, Any?> = linkedMapOf<String, Any?>("kind" to kind, "kindLabel" to kindLabel, "label" to label,
         "state" to state, "counting" to counting, "endReason" to endReason, "phaseIndex" to phaseIndex,
         "phaseCount" to phaseCount, "elapsedMs" to elapsedMs, "totalMs" to totalMs, "remainingMs" to remainingMs,
         "speed" to speed, "tempLevel" to tempLevel, "tempC" to tempC, "reverse" to reverse, "accessory" to accessory,
         "hotBlendConfirmed" to hotBlendConfirmed, "startedAt" to startedAt, "waitingStop" to waitingStop,
-        "pause" to pause?.toMap()).apply { if (ferment) put("ferment", true); if (preheating) put("preheating", true) }
+        "pause" to pause?.toMap()).apply { if (ferment) put("ferment", true); if (preheating) put("preheating", true)
+            if (stopwatch) put("stopwatch", true) }
 
     companion object {
         fun fromMap(m: Map<String, Any?>) = JobWire(W.s(m, "kind"), W.s(m, "kindLabel"), W.s(m, "label"),
@@ -382,7 +388,7 @@ data class JobWire(
             W.l(m, "elapsedMs"), W.l(m, "totalMs"), W.l(m, "remainingMs"), W.i(m, "speed"), W.i(m, "tempLevel"),
             W.i(m, "tempC"), W.b(m, "reverse"), W.s(m, "accessory").ifEmpty { "BLADE" }, W.b(m, "hotBlendConfirmed"),
             W.l(m, "startedAt"), W.b(m, "waitingStop"), W.o(m, "pause")?.let { PauseWire.fromMap(it) }, W.b(m, "ferment"),
-            W.b(m, "preheating"))
+            W.b(m, "preheating"), W.b(m, "stopwatch"))
     }
 }
 

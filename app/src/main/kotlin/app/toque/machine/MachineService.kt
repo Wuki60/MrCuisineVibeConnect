@@ -217,7 +217,7 @@ class MachineService : Service() {
             a.waitingStop == b.waitingStop && a.jobSpeed == b.jobSpeed && a.jobTempLevel == b.jobTempLevel &&
             a.jobTempC == b.jobTempC && a.jobProgram == b.jobProgram && a.jobReverse == b.jobReverse &&
             a.accessory == b.accessory && a.hotBlendConfirmed == b.hotBlendConfirmed &&
-            a.jobFerment == b.jobFerment && a.preheating == b.preheating && a.preheatElapsedMs == b.preheatElapsedMs &&
+            a.jobFerment == b.jobFerment && a.jobStopwatch == b.jobStopwatch && a.preheating == b.preheating && a.preheatElapsedMs == b.preheatElapsedMs &&
             a.turboActive == b.turboActive &&
             a.wireOperation == b.wireOperation && a.wireSpeed == b.wireSpeed &&
             a.wireTempLevel == b.wireTempLevel && a.invalidFrames == b.invalidFrames
@@ -225,6 +225,7 @@ class MachineService : Service() {
     private fun updateNotification(s: Snapshot) {
         val text = when {
             s.hasFault -> tr("Alerte : %s", s.faultMessage)
+            s.state == JobState.RUNNING && s.jobStopwatch -> tr("%s · depuis %s", s.jobLabel, formatClock(s.shownMs))
             s.state == JobState.RUNNING -> tr("%s · reste %s", s.jobLabel, formatClock(s.remainingMs))
             s.state == JobState.PAUSED -> tr("%s en pause", s.jobLabel)
             else -> s.link.label + if (s.transportName.isNotEmpty()) " · ${s.transportName}" else ""
@@ -316,7 +317,7 @@ class MachineService : Service() {
                 val total = if (data.containsKey("totalMs")) data.getLong("totalMs") else null
                 val hot = data.getBoolean("hot")
                 val smartLevel = if (data.containsKey("smartLevel")) data.getInt("smartLevel") else null
-                l.post { c -> reply(to, id, c.adjust(speed, temp, dir, total, hot, smartLevel)) }
+                l.post { c -> reply(to, id, c.adjust(speed, temp, dir, total, hot, smartLevel, data.getBoolean("stopwatch"))) }
             }
             Ipc.TURBO_DOWN -> {
                 val acc = try { Accessory.valueOf(data.getString("accessory") ?: "") } catch (_: Exception) { Accessory.BLADE }

@@ -150,7 +150,7 @@ class MachineClient(private val context: Context) {
         sendRaw(Ipc.STANDBY, Bundle().apply { putBoolean("standby", enabled) }, null)
 
     fun adjust(speed: Int? = null, temp: Int? = null, reverse: Boolean? = null, totalMs: Long? = null,
-               hot: Boolean = false, smartLevel: Int? = null, cb: (Verdict) -> Unit) {
+               hot: Boolean = false, smartLevel: Int? = null, stopwatch: Boolean = false, cb: (Verdict) -> Unit) {
         val b = Bundle()
         speed?.let { b.putInt("speed", it) }
         temp?.let { b.putInt("temp", it) }
@@ -159,6 +159,7 @@ class MachineClient(private val context: Context) {
         reverse?.let { b.putBoolean("reverse", it) }
         totalMs?.let { b.putLong("totalMs", it) }
         b.putBoolean("hot", hot)
+        b.putBoolean("stopwatch", stopwatch)
         sendRaw(Ipc.ADJUST, b, cb)
     }
 
