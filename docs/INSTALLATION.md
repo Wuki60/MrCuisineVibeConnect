@@ -132,9 +132,12 @@ USB cable and perform the next steps and updates over Wi-Fi (`tools\install-robo
 ## 4. First run — EMPTY bowl
 
 1. At first start, Toque asks *Which robot is this?*: choose **Monsieur Cuisine Connect** (until then
-   it sends nothing to the motor base). Then **Settings › Advanced › Machine › Real machine › Apply** (in demo mode, a dot marks
-   *Advanced* in the menu on the left of Settings). Toque turns off the stock app's motor service (reversible) and opens the
-   serial port.
+   it sends nothing to the motor base). In the setup assistant, choose **Drive my Monsieur Cuisine Connect** and tap
+   **Confirm and connect**.
+   The same choice is available in **Settings › Advanced › Machine › Real machine › Apply**. Toque
+   turns off the stock app's motor service (reversible) and opens the serial port. The assistant
+   offers an optional machine check. If you skip it, follow the checks below. You can resume setup
+   in **Settings › Advanced › Setup assistant**.
 2. Success: the badge at the top right must read Ready with **no Demo or Twin marker** **and** the
    journal must show the real link, e.g. `liaison ouverte : Base moteur (/dev/ttyMT…)`; `Démo (base simulée)`
    means the mode was not applied. If not: Settings › Advanced › Motor base diagnostics (are frames
@@ -164,7 +167,10 @@ To open Toque from the PC: `adb shell am start -n app.toque/.ui.MainActivity`.
 **Settings › Recipes › Lidl › Sync** (the robot needs Wi-Fi). Toque downloads the official
 Monsieur Cuisine connect recipes from monsieur-cuisine.com, then their photos: about 15 minutes the
 first time, then only new or changed recipes. After that, the sync runs every night at 3:30 am.
-Recipes are in the interface language (French by default).
+Recipes are in the interface language (French by default). When the setup assistant is finished on
+Wi-Fi, it starts this first sync by itself. **Your recipes** lets you choose the language; without Wi-Fi,
+you can finish setup and download the recipes later. Manual sync, nightly updates and extra sources
+are in **Settings › Recipes › Lidl**.
 
 Other source: **Import from the stock app** copies the recipes already in the stock app (they
 replace the website's). If the stock app has none yet, **Open the stock app** lets it sync with

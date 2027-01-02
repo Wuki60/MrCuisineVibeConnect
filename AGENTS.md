@@ -41,7 +41,8 @@ either robot. On a Smart, an agent once prepared the Connect's files before the 
   safe mode, which its Android 8.1 needs (its JIT compiler miscompiles some code) and which would make
   a Connect much slower. Once installed, *Settings › Updates* takes the right one by itself.
 - On first start, Toque asks *Which robot is this?* (the detected one is listed first). The person
-  confirms the robot on the label; until then Toque sends nothing to the motor base.
+  confirms the robot on the label; until then Toque sends nothing to the motor base. The setup
+  assistant guides the remaining choices and is resumable from Settings › Advanced › Setup assistant.
 
 ## What you are doing (Connect)
 
@@ -126,13 +127,14 @@ A log is kept in `C:\Toque\setup-log.txt`, state in `C:\Toque\state.json`.
 | 6 | `flash-root` | agent + person | Writes `boot-magisk.img` into `boot` and TWRP into `recovery`. Power cycle as above → stock app. |
 | 7 | `android` | agent + person | Checks Magisk, installs its app; the person taps **Grant** on the robot once. Reads `boot` and `recovery` back and stops if they are not what `flash-root` wrote. |
 | 8 | `install` | agent | Installs Toque and checks that the file on the robot is the one sent, allows it in Magisk, installs the boot script, starts it. |
-| 9 | first run | person | *Which robot is this?*: **Monsieur Cuisine Connect**. Empty bowl: Settings › Advanced › Machine › Real machine › Apply (in demo mode a dot marks *Advanced* in the menu on the left of Settings). Success: badge **not** in demo mode **and** journal line showing the real link, e.g. `liaison ouverte : Base moteur (/dev/ttyMT…)`; then manual cooking 10 s speed 2. |
+| 9 | first run | person | *Which robot is this?*: **Monsieur Cuisine Connect**. Empty bowl: in the setup assistant's robot step, **Drive my Monsieur Cuisine Connect** › **Confirm and connect** (or Settings › Advanced › Machine › Real machine › Apply). Success: badge **not** in demo mode **and** journal line showing the real link, e.g. `liaison ouverte : Base moteur (/dev/ttyMT…)`; then manual cooking 10 s speed 2. |
 | 10 | `wifi` | agent | ADB over Wi-Fi (port 5555), so the cable can go and the cover go back on. Toque turns it off at every restart: after one, *Settings › Advanced › ADB over Wi-Fi* on the robot turns it on again. |
 | 11 | `cleanup` | agent + person | Removes the MediaTek driver; the person can turn memory integrity back on. |
 
-Then: Toque › Settings › Recipes › Lidl › **Sync** (about 15 minutes the first time). The recipe count
-stays at 0 and "never synced" stays shown until every recipe has been fetched: that is normal, do not
-restart the sync.
+When the setup assistant is finished on Wi-Fi, it starts the first recipe sync by itself. Offline,
+the person can finish setup and start the download later. Manual sync and extra options are in Toque › Settings › Recipes
+› Lidl › **Sync** (about 15 minutes the first time). The recipe count and last-sync timestamp may
+remain unchanged while it runs; follow the progress message and do not restart the sync.
 
 ### Which TWRP: the robot's own kernel on an SKMC 1100 A1 (and on the SKMC 1200 with that board)
 
@@ -337,7 +339,7 @@ starting. The full guide, with the tests to run, is [docs/SMART.en.md](docs/SMAR
    signature: `adb uninstall app.toque` removes it, **with its settings and own recipes**. Ask the
    person first, and suggest exporting those recipes in that app.
 5. **On the robot**: *Which robot is this?* → **Monsieur Cuisine Smart (SKMS 1200)**.
-6. **First run, empty bowl, hand on the main switch**: Settings › Advanced › Machine › Real machine › Apply.
+6. **First run, empty bowl, hand on the main switch**: in the setup assistant's robot step, **Drive my Monsieur Cuisine Smart** › **Confirm and connect** (or Settings › Advanced › Machine › Real machine › Apply).
    Then the tests of [docs/SMART.en.md](docs/SMART.en.md), in their order. Help the person write
    what they saw for #59; they post it.
 

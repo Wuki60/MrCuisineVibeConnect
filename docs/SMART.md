@@ -98,8 +98,11 @@ scatter (ceux du Connect), ni aucune autre étape de ce script sur un Smart.
    Vous aviez une version de test `0.8.0-smart.N` ? Installez la 0.8.0 par-dessus avec la même
    commande, une seule fois : l'outil de mise à jour de ces versions de test ne la propose pas.
 3. Au démarrage, « Quel est votre robot ? » : **Monsieur Cuisine Smart**.
-4. Réglages › Avancé › Machine › **Machine réelle** › Appliquer. **Premier essai bol vide**, main sur
-   l'interrupteur principal.
+4. Dans l’assistant, choisissez **Piloter mon Monsieur Cuisine Smart** puis **Confirmer et connecter**
+   (la machine réelle est aussi disponible dans
+   Réglages › Avancé › Machine › Machine réelle › Appliquer). **Premier essai bol vide**, main sur
+   l’interrupteur principal. La vérification facultative de l’assistant aide aux premiers tests
+   ci-dessous. On peut reprendre l’assistant dans Réglages › Avancé › Assistant de configuration.
 
 ## À tester, dans l'ordre
 

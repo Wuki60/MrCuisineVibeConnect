@@ -28,7 +28,21 @@ Each [release](https://github.com/Wuki60/MrCuisineVibeConnect/releases/latest) h
 the same code: **`Toque-x.y.z.apk` for the Connect** and **`Toque-smart-x.y.z.apk` for the Smart**
 (its Android 8.1 needs the virtual machine's safe mode, which would slow the Connect down). Once Toque
 is installed, *Settings › Updates* takes the right one by itself. On first start, Toque recognises the
-robot without sending anything to its motor base and asks you to confirm it.
+robot without sending anything to its motor base and asks you to confirm it. The setup assistant
+lets you choose your robot or try the demo without one. Demo skips the machine check and rotary knob
+setup even if you select a model to simulate. A simulation profile does not confirm your physical
+robot. To change a confirmed model on a real machine, switch to Demo first. Toque saves a new mode
+only after the machine service accepts it. If the switch to real-machine mode is interrupted before
+it is saved, restarting Toque restores the original app's motor service.
+If the machine service rejects a model change, setup
+stays on the selection page with the previous profile still active. The PC twin is under *Advanced*;
+switching between modes keeps the host and port you entered until you apply them.
+Under *Your recipes*, choose the language for Lidl recipes and whether to receive community recipes
+from toqueapp.org. Other sources and filters remain in *Settings › Recipes*.
+Resume or open it again in *Settings › Advanced › Setup assistant*.
+Skipping setup keeps scheduled recipe syncs enabled according to your settings, without forcing an
+immediate download. On the last page, review your settings and tap *Get started*. If you're online
+and haven't synced yet, the first download starts in the background.
 
 > Independent project, not affiliated with Lidl, SilverCrest or Hoyer. Motor control is based on
 > a public analysis of the serial protocol. Since October 2026 Toque has been running on SKMC 1200

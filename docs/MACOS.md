@@ -78,8 +78,8 @@ voir [docs/INSTALLATION.fr.md](INSTALLATION.fr.md#4-premier-essai--bol-vide).
    sur le robot ; vérifie la partition `boot`).
 5. `bash tools/setup/toque-setup.sh install` (ou `bash tools/install-robot.sh [--apk FICHIER] [--ip IP]`),
    puis sur le robot (**bol vide**, couvercle fermé, main près de l'interrupteur) :
-   **Réglages › Avancé › Machine › Machine réelle › Appliquer**, puis relancer `install` pour vérifier le mode
-   réel.
+   **Piloter mon Monsieur Cuisine Connect** › **Confirmer et connecter** dans l’assistant (ou Réglages › Avancé › Machine › Machine réelle › Appliquer),
+   puis relancer `install` pour vérifier le mode réel.
 6. Facultatif : `bash tools/setup/toque-setup.sh wifi` pour activer ADB par Wi-Fi (port 5555, réseau
    domestique uniquement), retirer le câble et refermer la trappe.
 
